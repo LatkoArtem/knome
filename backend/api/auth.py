@@ -1,18 +1,31 @@
-"""Auth endpoints: register, login, me."""
-from datetime import datetime, timezone
+"""Sign-in: register, login, guest, refresh, logout, me.
 
-from fastapi import APIRouter, HTTPException, Depends, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+The browser gets a short access token in the answer and a refresh token in an httpOnly cookie.
+Every refresh replaces the refresh token, see auth/db.py.
+"""
+import hashlib
+import secrets
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, field_validator
 
 from api.limiter import limiter
-
-from auth.db import create_auth_user, get_auth_by_email, get_auth_by_user_id, email_exists
-from auth.security import hash_password, verify_password, create_access_token, decode_token
+from auth.db import (
+    create_auth_user, email_exists, get_auth_by_email, get_auth_by_user_id,
+    revoke_session, save_refresh_token, use_refresh_token,
+)
+from auth.deps import current_user_id
+from auth.security import IS_PRODUCTION, create_access_token, hash_password, verify_password
 from graph.queries import create_user, get_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-_bearer = HTTPBearer(auto_error=False)
+
+_COOKIE = "knome_refresh"
+_COOKIE_PATH = "/api/auth"
+_REFRESH_TTL = timedelta(days=30)
 
 
 class RegisterRequest(BaseModel):
@@ -47,56 +60,91 @@ class AuthResponse(BaseModel):
     token: str
 
 
-def _get_current_user_id(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str:
-    if not credentials:
-        raise HTTPException(status_code=401, detail="Потрібна авторизація")
-    payload = decode_token(credentials.credentials)
-    if not payload or "sub" not in payload:
-        raise HTTPException(status_code=401, detail="Недійсний токен")
-    return payload["sub"]
+class TokenResponse(BaseModel):
+    user_id: str
+    token: str
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _start_session(response: Response, user_id: str, family: str | None = None) -> str:
+    """Set a new refresh cookie and return an access token."""
+    refresh_token = secrets.token_urlsafe(32)
+    save_refresh_token(
+        _hash(refresh_token), user_id, family or uuid.uuid4().hex, time.time() + _REFRESH_TTL.total_seconds()
+    )
+    response.set_cookie(
+        _COOKIE, refresh_token, max_age=int(_REFRESH_TTL.total_seconds()), path=_COOKIE_PATH,
+        httponly=True, samesite="strict", secure=IS_PRODUCTION,
+    )
+    return create_access_token(user_id)
 
 
 @router.post("/register", response_model=AuthResponse)
 @limiter.limit("3/minute")
-async def register(request: Request, body: RegisterRequest):
+async def register(request: Request, response: Response, body: RegisterRequest):
     if email_exists(body.email):
         raise HTTPException(status_code=409, detail="Email вже використовується")
 
     user_id = create_user(name=body.name, language="ua")
-    pw_hash = hash_password(body.password)
     create_auth_user(
         user_id=user_id,
         email=body.email,
-        password_hash=pw_hash,
+        password_hash=hash_password(body.password),
         created_at=datetime.now(timezone.utc).isoformat(),
     )
-    token = create_access_token(user_id, body.email)
-    return AuthResponse(user_id=user_id, name=body.name, email=body.email, token=token)
+    return AuthResponse(user_id=user_id, name=body.name, email=body.email, token=_start_session(response, user_id))
 
 
 @router.post("/login", response_model=AuthResponse)
 @limiter.limit("10/minute")
-async def login(request: Request, body: LoginRequest):
+async def login(request: Request, response: Response, body: LoginRequest):
     auth = get_auth_by_email(body.email)
     if not auth or not verify_password(body.password, auth["password_hash"]):
         raise HTTPException(status_code=401, detail="Невірний email або пароль")
 
-    user = get_user(auth["user_id"])
+    user_id = auth["user_id"]
+    user = get_user(user_id)
     name = user["name"] if user else ""
-    token = create_access_token(auth["user_id"], body.email)
-    return AuthResponse(user_id=auth["user_id"], name=name, email=body.email, token=token)
+    return AuthResponse(user_id=user_id, name=name, email=body.email, token=_start_session(response, user_id))
+
+
+@router.post("/guest", response_model=TokenResponse)
+@limiter.limit("10/minute")
+async def guest(request: Request, response: Response):
+    """A session without an account. The profile itself appears after the onboarding chat."""
+    user_id = str(uuid.uuid4())
+    return TokenResponse(user_id=user_id, token=_start_session(response, user_id))
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(response: Response, knome_refresh: str = Cookie(default="")):
+    session = use_refresh_token(_hash(knome_refresh))
+    if not session:
+        raise HTTPException(status_code=401, detail="Сесія завершилась, увійди знову")
+    user_id = session["user_id"]
+    return TokenResponse(user_id=user_id, token=_start_session(response, user_id, session["family"]))
+
+
+@router.post("/logout")
+async def logout(response: Response, knome_refresh: str = Cookie(default="")):
+    revoke_session(_hash(knome_refresh))
+    response.delete_cookie(_COOKIE, path=_COOKIE_PATH)
+    return {"ok": True}
 
 
 @router.get("/me")
-async def me(user_id: str = Depends(_get_current_user_id)):
+async def me(user_id: str = Depends(current_user_id)):
     user = get_user(user_id)
-    auth = get_auth_by_user_id(user_id)
-    if not user or not auth:
+    if not user:
         raise HTTPException(status_code=404, detail="Користувача не знайдено")
+    auth = get_auth_by_user_id(user_id)
     return {
         "user_id": user_id,
         "name": user["name"],
-        "email": auth["email"],
+        "email": auth["email"] if auth else None,  # a guest has no email
         "language": user["language"],
         "created_at": user["created_at"],
     }
