@@ -1,4 +1,5 @@
 """Sign-in, short access tokens and refresh tokens that work once."""
+import os
 import subprocess
 import sys
 import time
@@ -85,7 +86,7 @@ def test_logout_ends_the_session(person):
 
 def _secret_of_a_new_process(tmp_path, **env):
     code = "from auth.security import _SECRET; print(_SECRET)"
-    env = {"SYSTEMROOT": "C:\\Windows", "AUTH_DB_PATH": str(tmp_path / "auth.db"), **env}
+    env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "AUTH_DB_PATH": str(tmp_path / "auth.db"), **env}
     return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
 
 

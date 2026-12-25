@@ -10,6 +10,7 @@ import pytest
 from agents.financial import _parse_amount_currency
 from agents.learning import _extract_topic
 from agents.onboarding import _extract_name
+from graph.queries import add_checkin
 from llm import client as llm
 from triggers import engine, store
 
@@ -60,6 +61,13 @@ def test_study_session_plans_a_review(person):
     summary = person.get("/api/learning/summary/{id}").json()
     assert (summary["total_minutes"], summary["recent_sessions"][0]["topic"]) == (45, "Python")
     assert person.get("/api/learning/due/{id}").json()["all"][0]["topic_name"] == "python"
+
+
+def test_week_counts_every_checkin(person):
+    for mood in [10] * 8 + [2] * 2:
+        add_checkin(person.id, 8, mood, 5)
+    summary = person.get("/api/health-domain/summary/{id}").json()
+    assert (summary["checkin_count"], summary["avg_mood_7d"]) == (10, 8.4)
 
 
 def test_examples_of_the_english_interface_work(person):

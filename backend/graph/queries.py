@@ -313,7 +313,7 @@ def add_transaction(
 
 # --- Health ---
 
-def get_recent_checkins(user_id: str, limit: int = 7, since: str = "") -> list[dict]:
+def get_recent_checkins(user_id: str, limit: int = 1000, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
