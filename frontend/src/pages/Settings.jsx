@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api, logout } from '../api'
 
 function Section({ title, children }) {
   return (
@@ -36,7 +35,6 @@ export default function Settings() {
   const userEmail = useStore((s) => s.userEmail)
   const language = useStore((s) => s.language)
   const setLanguage = useStore((s) => s.setLanguage)
-  const logout = useStore((s) => s.logout)
 
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -45,7 +43,7 @@ export default function Settings() {
   const handleExport = async () => {
     setExporting(true)
     try {
-      const res = await fetch(`${API}/user/export/${userId}`)
+      const res = await api(`/user/export/${userId}`)
       if (!res.ok) return
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -59,7 +57,8 @@ export default function Settings() {
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      await fetch(`${API}/user/delete/${userId}`, { method: 'DELETE' })
+      const res = await api(`/user/delete/${userId}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(`Delete failed: ${res.status}`)
       logout(); navigate('/login')
     } catch (e) { console.error(e) }
     finally { setDeleting(false) }

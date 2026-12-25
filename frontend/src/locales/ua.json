@@ -1,4 +1,10 @@
 {
+  "error": {
+    "title": "Щось пішло не так",
+    "unknown": "Невідома помилка",
+    "back": "Повернутись до чату"
+  },
+
   "nav": {
     "chat": "Чат",
     "dashboard": "Дашборд",
@@ -23,9 +29,10 @@
   },
 
   "dashboard": {
+    "forecast_note": "Середнє за день за {{days}} дн., помножене на 30",
     "title": "Дашборд",
     "greeting": "Привіт, {{name}} 👋",
-    "subtitle": "Твій персональний AI-огляд",
+    "subtitle": "Навчання, гроші й здоров'я на одній сторінці",
     "card_learning": "Навчання",
     "card_finance": "Фінанси",
     "card_health": "Здоров'я",
@@ -44,19 +51,21 @@
     "burnout_no_data": "Потрібні check-ini для аналізу",
     "forecast_title": "Прогноз (30 дн.)",
     "forecast_no_data": "Потрібно більше транзакцій",
-    "insights_title": "AI Інсайти",
+    "insights_title": "Інсайти",
     "insights_loading": "Аналізую твої дані...",
     "insights_empty_title": "Інсайти з'являться після накопичення даних",
     "insights_empty_sub": "Починай записувати check-ini і транзакції",
-    "report_title": "Тижневий AI-звіт",
+    "report_title": "Тижневий звіт",
     "report_generating": "Генеруємо...",
     "report_refresh": "↻ Оновити",
     "report_generate": "✨ Згенерувати",
-    "report_hint": "AI-звіт підсумує твій тиждень — навчання, здоров'я, фінанси."
+    "report_hint": "Короткий підсумок тижня: навчання, здоров'я, фінанси."
   },
 
   "login": {
-    "subtitle": "Персональний AI-агент",
+    "error": "Помилка",
+    "error_connection": "Не вдалося підключитись до сервера",
+    "subtitle": "Персональний помічник",
     "tab_login": "Вхід",
     "tab_register": "Реєстрація",
     "name_label": "Ім'я",
@@ -73,17 +82,32 @@
   },
 
   "chat": {
+    "send": "Надіслати",
     "title": "Чат",
-    "subtitle": "Knome AI",
+    "subtitle": "відповідає українською",
     "placeholder": "Напиши повідомлення...",
     "hint": "Enter — надіслати · Shift+Enter — новий рядок",
     "empty_title": "Привіт! Я Knome",
-    "empty_sub": "Твій особистий AI-агент. Розкажи про витрати, самопочуття або навчання — я все запам'ятаю.",
+    "empty_sub": "Твій особистий помічник. Розкажи про витрати, самопочуття або навчання — я все запам'ятаю.",
     "empty_try": "Спробуй написати:",
     "trigger_morning": "☀️ Ранкове нагадування",
     "trigger_weekly": "📊 Тижневий звіт",
     "trigger_other": "💡 Knome",
-    "label_me": "Я"
+    "label_me": "Я",
+    "mode_rules": "правила, без моделі",
+    "mode_hint": "Хто пише відповіді: вбудовані правила чи локальна мовна модель",
+    "connecting": "З'єднання з сервером..."
+  },
+
+  "categories": {
+    "їжа": "їжа",
+    "транспорт": "транспорт",
+    "розваги": "розваги",
+    "навчання": "навчання",
+    "здоров'я": "здоров'я",
+    "комунальні": "комунальні",
+    "одяг": "одяг",
+    "інше": "інше"
   },
 
   "finance": {
@@ -114,7 +138,7 @@
     "budget_limit": "Ліміт",
     "budget_over": "Перевищено!",
     "budget_empty": "Встанови місячний ліміт для категорій щоб відстежувати бюджет",
-    "summary_title": "Загальні витрати",
+    "summary_title": "Витрати за 30 днів",
     "recent_title": "Останні транзакції",
     "no_transactions_title": "Транзакцій ще немає",
     "no_transactions_sub": "Напиши у чаті або натисни «+ Додати»",
@@ -251,6 +275,8 @@
   },
 
   "workout": {
+    "saved": "Тренування збережено",
+    "days_per_week": "{{n}} дн/тиж",
     "title": "Тренування",
     "subtitle": "Програми і трекінг вправ",
     "btn_log": "Записати",
@@ -278,6 +304,9 @@
   },
 
   "productivity": {
+    "mode_focus": "фокус",
+    "mode_break": "перерва",
+    "delete": "Видалити",
     "title": "Продуктивність",
     "subtitle": "Задачі і фокус-сесії",
     "btn_add": "Задача",
@@ -304,6 +333,7 @@
   },
 
   "quickadd": {
+    "toggle": "Швидке додавання",
     "expense": "Витрата",
     "checkin": "Check-in",
     "session": "Сесія",
@@ -349,7 +379,7 @@
   "relationships": {
     "title": "Контакти",
     "subtitle": "Підтримуй важливі зв'язки",
-    "btn_add": "+ Контакт",
+    "btn_add": "Контакт",
     "btn_cancel": "Скасувати",
     "form_name": "Ім'я",
     "form_name_placeholder": "Ім'я контакту",
@@ -384,12 +414,18 @@
   },
 
   "career": {
+    "cat_technical": "Технічні",
+    "cat_soft": "Комунікація",
+    "cat_management": "Управління",
+    "cat_design": "Дизайн",
+    "cat_data": "Дані",
+    "cat_general": "Загальні",
     "title": "Кар'єра",
     "subtitle": "Навички, досягнення, зростання",
     "tab_skills": "Навички",
     "tab_achievements": "Досягнення",
-    "btn_add_skill": "+ Навичка",
-    "btn_add_achievement": "+ Досягнення",
+    "btn_add_skill": "Навичка",
+    "btn_add_achievement": "Досягнення",
     "btn_cancel": "Скасувати",
     "skill_name": "Назва навички",
     "skill_name_placeholder": "Наприклад: React, Python...",
@@ -420,8 +456,8 @@
     "subtitle": "Активи та борги",
     "tab_assets": "Активи",
     "tab_debts": "Борги",
-    "btn_add_asset": "+ Актив",
-    "btn_add_debt": "+ Борг",
+    "btn_add_asset": "Актив",
+    "btn_add_debt": "Борг",
     "btn_cancel": "Скасувати",
     "btn_saving": "Зберігаю...",
     "net_worth_label": "Чистий капітал",
@@ -470,7 +506,7 @@
     "stat_total": "Задачі",
     "stat_overdue": "Прострочені",
     "stat_done_today": "Зроблено сьогодні",
-    "btn_add_task": "+ Задача",
+    "btn_add_task": "Задача",
     "task_form_title": "Нова домашня задача",
     "task_name_placeholder": "Напр.: пилосос, замінити фільтр...",
     "task_category": "Категорія",
@@ -491,7 +527,7 @@
     "freq_monthly": "Щомісяця",
     "freq_quarterly": "Раз у квартал",
     "freq_yearly": "Раз на рік",
-    "btn_add_item": "+ Товар",
+    "btn_add_item": "Товар",
     "item_form_title": "Новий товар",
     "item_name_placeholder": "Молоко, яйця, хліб...",
     "item_qty": "Кількість",
@@ -527,7 +563,7 @@
   "trips": {
     "title": "Подорожі",
     "subtitle": "Плануй і відстежуй свої мандрівки",
-    "btn_add": "+ Подорож",
+    "btn_add": "Подорож",
     "btn_cancel": "Скасувати",
     "btn_save": "Додати подорож",
     "btn_saving": "Зберігаю...",
@@ -567,8 +603,8 @@
     "subtitle": "Цілі на все життя і bucket list",
     "tab_life": "Цілі",
     "tab_bucket": "Bucket List",
-    "btn_add_goal": "+ Ціль",
-    "btn_add_bucket": "+ В список",
+    "btn_add_goal": "Ціль",
+    "btn_add_bucket": "В список",
     "btn_cancel": "Скасувати",
     "goal_title": "Назва цілі",
     "goal_title_placeholder": "Чого ти хочеш досягти?",
@@ -603,9 +639,10 @@
   },
 
   "subscriptions": {
+    "per_month": "/міс",
     "title": "Підписки",
     "subtitle": "Регулярні платежі під контролем",
-    "btn_add": "+ Підписка",
+    "btn_add": "Підписка",
     "btn_cancel": "Скасувати",
     "form_name": "Назва сервісу",
     "form_name_placeholder": "Netflix, Spotify...",

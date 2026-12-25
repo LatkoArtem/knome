@@ -1,4 +1,10 @@
 {
+  "error": {
+    "title": "Something went wrong",
+    "unknown": "Unknown error",
+    "back": "Back to the chat"
+  },
+
   "nav": {
     "chat": "Chat",
     "dashboard": "Dashboard",
@@ -23,9 +29,10 @@
   },
 
   "dashboard": {
+    "forecast_note": "Average per day over {{days}} days, times 30",
     "title": "Dashboard",
     "greeting": "Hi, {{name}} 👋",
-    "subtitle": "Your personal AI overview",
+    "subtitle": "Learning, money and health on one page",
     "card_learning": "Learning",
     "card_finance": "Finance",
     "card_health": "Health",
@@ -44,19 +51,21 @@
     "burnout_no_data": "Need check-ins for analysis",
     "forecast_title": "Forecast (30 days)",
     "forecast_no_data": "More transactions needed",
-    "insights_title": "AI Insights",
+    "insights_title": "Insights",
     "insights_loading": "Analyzing your data...",
     "insights_empty_title": "Insights will appear after data accumulates",
     "insights_empty_sub": "Start logging check-ins and transactions",
-    "report_title": "Weekly AI Report",
+    "report_title": "Weekly report",
     "report_generating": "Generating...",
     "report_refresh": "↻ Refresh",
     "report_generate": "✨ Generate",
-    "report_hint": "AI report will summarize your week — learning, health, finances."
+    "report_hint": "A short summary of your week: learning, health, finances."
   },
 
   "login": {
-    "subtitle": "Personal AI agent",
+    "error": "Something went wrong",
+    "error_connection": "The server does not answer",
+    "subtitle": "Personal assistant",
     "tab_login": "Sign in",
     "tab_register": "Register",
     "name_label": "Name",
@@ -73,17 +82,32 @@
   },
 
   "chat": {
+    "send": "Send",
     "title": "Chat",
-    "subtitle": "Knome AI",
+    "subtitle": "answers in Ukrainian",
     "placeholder": "Write a message...",
     "hint": "Enter — send · Shift+Enter — new line",
     "empty_title": "Hi! I'm Knome",
-    "empty_sub": "Your personal AI agent. Tell me about expenses, wellbeing or learning — I'll remember everything.",
+    "empty_sub": "Your personal assistant. Tell me about expenses, wellbeing or learning — I'll remember everything.",
     "empty_try": "Try writing:",
     "trigger_morning": "☀️ Morning reminder",
     "trigger_weekly": "📊 Weekly report",
     "trigger_other": "💡 Knome",
-    "label_me": "Me"
+    "label_me": "Me",
+    "mode_rules": "rules, no model",
+    "mode_hint": "What writes the answers: built-in rules or a local language model",
+    "connecting": "Connecting to the server..."
+  },
+
+  "categories": {
+    "їжа": "food",
+    "транспорт": "transport",
+    "розваги": "fun",
+    "навчання": "learning",
+    "здоров'я": "health",
+    "комунальні": "utilities",
+    "одяг": "clothes",
+    "інше": "other"
   },
 
   "finance": {
@@ -114,7 +138,7 @@
     "budget_limit": "Limit",
     "budget_over": "Over budget!",
     "budget_empty": "Set monthly limits per category to track your budget",
-    "summary_title": "Total spending",
+    "summary_title": "Spending, last 30 days",
     "recent_title": "Recent transactions",
     "no_transactions_title": "No transactions yet",
     "no_transactions_sub": "Write in chat or tap «+ Add»",
@@ -247,10 +271,12 @@
     "delete_confirm_btn": "🗑️ Yes, delete everything",
     "delete_loading": "Deleting...",
     "cancel": "Cancel",
-    "version": "Knome v0.5 · Made with ❤️"
+    "version": "Knome"
   },
 
   "workout": {
+    "saved": "Workout saved",
+    "days_per_week": "{{n}} days a week",
     "title": "Workout",
     "subtitle": "Programs and exercise tracking",
     "btn_log": "Log",
@@ -278,6 +304,9 @@
   },
 
   "productivity": {
+    "mode_focus": "focus",
+    "mode_break": "break",
+    "delete": "Delete",
     "title": "Productivity",
     "subtitle": "Tasks and focus sessions",
     "btn_add": "Task",
@@ -304,6 +333,7 @@
   },
 
   "quickadd": {
+    "toggle": "Quick add",
     "expense": "Expense",
     "checkin": "Check-in",
     "session": "Session",
@@ -349,7 +379,7 @@
   "relationships": {
     "title": "Contacts",
     "subtitle": "Maintain important connections",
-    "btn_add": "+ Contact",
+    "btn_add": "Contact",
     "btn_cancel": "Cancel",
     "form_name": "Name",
     "form_name_placeholder": "Contact name",
@@ -384,12 +414,18 @@
   },
 
   "career": {
+    "cat_technical": "Technical",
+    "cat_soft": "Communication",
+    "cat_management": "Management",
+    "cat_design": "Design",
+    "cat_data": "Data",
+    "cat_general": "General",
     "title": "Career",
     "subtitle": "Skills, achievements, growth",
     "tab_skills": "Skills",
     "tab_achievements": "Achievements",
-    "btn_add_skill": "+ Skill",
-    "btn_add_achievement": "+ Achievement",
+    "btn_add_skill": "Skill",
+    "btn_add_achievement": "Achievement",
     "btn_cancel": "Cancel",
     "skill_name": "Skill name",
     "skill_name_placeholder": "E.g. React, Python...",
@@ -420,8 +456,8 @@
     "subtitle": "Assets and debts",
     "tab_assets": "Assets",
     "tab_debts": "Debts",
-    "btn_add_asset": "+ Asset",
-    "btn_add_debt": "+ Debt",
+    "btn_add_asset": "Asset",
+    "btn_add_debt": "Debt",
     "btn_cancel": "Cancel",
     "btn_saving": "Saving...",
     "net_worth_label": "Net Worth",
@@ -470,7 +506,7 @@
     "stat_total": "Tasks",
     "stat_overdue": "Overdue",
     "stat_done_today": "Done today",
-    "btn_add_task": "+ Task",
+    "btn_add_task": "Task",
     "task_form_title": "New home task",
     "task_name_placeholder": "E.g.: vacuum, change filter...",
     "task_category": "Category",
@@ -491,7 +527,7 @@
     "freq_monthly": "Monthly",
     "freq_quarterly": "Quarterly",
     "freq_yearly": "Yearly",
-    "btn_add_item": "+ Item",
+    "btn_add_item": "Item",
     "item_form_title": "New shopping item",
     "item_name_placeholder": "Milk, eggs, bread...",
     "item_qty": "Qty",
@@ -527,7 +563,7 @@
   "trips": {
     "title": "Trips",
     "subtitle": "Plan and track your travels",
-    "btn_add": "+ Trip",
+    "btn_add": "Trip",
     "btn_cancel": "Cancel",
     "btn_save": "Add trip",
     "btn_saving": "Saving...",
@@ -567,8 +603,8 @@
     "subtitle": "Life goals and bucket list",
     "tab_life": "Goals",
     "tab_bucket": "Bucket List",
-    "btn_add_goal": "+ Goal",
-    "btn_add_bucket": "+ Add Item",
+    "btn_add_goal": "Goal",
+    "btn_add_bucket": "Add Item",
     "btn_cancel": "Cancel",
     "goal_title": "Goal title",
     "goal_title_placeholder": "What do you want to achieve?",
@@ -603,9 +639,10 @@
   },
 
   "subscriptions": {
+    "per_month": "/month",
     "title": "Subscriptions",
     "subtitle": "Regular payments under control",
-    "btn_add": "+ Subscription",
+    "btn_add": "Subscription",
     "btn_cancel": "Cancel",
     "form_name": "Service name",
     "form_name_placeholder": "Netflix, Spotify...",

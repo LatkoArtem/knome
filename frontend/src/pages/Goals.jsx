@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Target, ListChecks, Plus, X, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const GOAL_CATEGORIES = ['personal', 'career', 'health', 'finance', 'learning', 'relationships']
 const BUCKET_CATEGORIES = ['adventure', 'travel', 'personal', 'career', 'health', 'learning']
@@ -26,7 +25,7 @@ function LifeGoalsTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
-    fetch(`${API}/goals/life/${userId}`)
+    api(`/goals/life/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setGoals(d?.goals || [])).catch(() => {})
   }
@@ -35,7 +34,7 @@ function LifeGoalsTab({ userId }) {
   const addGoal = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/goals/life/${userId}`, {
+    await api(`/goals/life/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim(), description: desc, category, target_date: deadline }),
@@ -46,7 +45,7 @@ function LifeGoalsTab({ userId }) {
   }
 
   const markDone = async (goalId) => {
-    await fetch(`${API}/goals/life/${goalId}/status`, {
+    await api(`/goals/life/${goalId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),
@@ -170,7 +169,7 @@ function BucketTab({ userId }) {
   const [completing, setCompleting] = useState(null)
 
   const load = () => {
-    fetch(`${API}/goals/bucket/${userId}`)
+    api(`/goals/bucket/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setItems(d?.items || [])).catch(() => {})
   }
@@ -179,7 +178,7 @@ function BucketTab({ userId }) {
   const addItem = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/goals/bucket/${userId}`, {
+    await api(`/goals/bucket/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim(), category }),
@@ -191,7 +190,7 @@ function BucketTab({ userId }) {
 
   const complete = async (itemId) => {
     setCompleting(itemId)
-    await fetch(`${API}/goals/bucket/${itemId}/complete`, { method: 'PATCH' }).catch(() => {})
+    await api(`/goals/bucket/${itemId}/complete`, { method: 'PATCH' }).catch(() => {})
     setCompleting(null)
     load()
   }
@@ -294,7 +293,7 @@ export default function Goals() {
 
   useEffect(() => {
     if (!userId) return
-    fetch(`${API}/goals/summary/${userId}`)
+    api(`/goals/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
   }, [userId])
 

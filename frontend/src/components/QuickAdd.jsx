@@ -18,7 +18,7 @@ export default function QuickAdd() {
     { label: t('quickadd.task'),    Icon: CheckSquare, color: 'bg-violet-600 hover:bg-violet-500',   ring: 'ring-violet-500/30',  action: 'productivity' },
   ]
 
-  const hidden = ['/login', '/onboarding'].includes(location.pathname)
+  const hidden = ['/login', '/onboarding', '/chat'].includes(location.pathname)
   if (hidden) return null
 
   const handleAction = (action) => {
@@ -46,6 +46,8 @@ export default function QuickAdd() {
       {/* FAB */}
       <button
         onClick={() => setOpen(!open)}
+        aria-label={t('quickadd.toggle')}
+        aria-expanded={open}
         className={`w-12 h-12 rounded-full flex items-center justify-center shadow-xl ring-2 transition-all duration-200 ${
           open
             ? 'bg-zinc-700 ring-zinc-600/40 rotate-45'

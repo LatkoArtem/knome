@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash2, TrendingUp, TrendingDown, Scale } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const ASSET_CATS = ['cash', 'real_estate', 'investment', 'vehicle', 'crypto', 'other_asset']
 const DEBT_CATS  = ['loan', 'credit_card', 'mortgage', 'other_debt']
@@ -48,16 +47,16 @@ export default function NetWorth() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/networth/assets/${userId}`).then(r => r.ok ? r.json() : []).then(setAssets).catch(() => {})
-    fetch(`${API}/networth/debts/${userId}`).then(r => r.ok ? r.json() : []).then(setDebts).catch(() => {})
-    fetch(`${API}/networth/summary/${userId}`).then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
+    api(`/networth/assets/${userId}`).then(r => r.ok ? r.json() : []).then(setAssets).catch(() => {})
+    api(`/networth/debts/${userId}`).then(r => r.ok ? r.json() : []).then(setDebts).catch(() => {})
+    api(`/networth/summary/${userId}`).then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
   }
   useEffect(() => { load() }, [userId])
 
   const addAsset = async () => {
     if (!aName.trim() || !aVal || saving) return
     setSaving(true)
-    await fetch(`${API}/networth/asset/${userId}`, {
+    await api(`/networth/asset/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: aName, category: aCat, value: parseFloat(aVal), currency: aCur, notes: aNotes }),
     })
@@ -69,7 +68,7 @@ export default function NetWorth() {
   const addDebt = async () => {
     if (!dName.trim() || !dAmt || saving) return
     setSaving(true)
-    await fetch(`${API}/networth/debt/${userId}`, {
+    await api(`/networth/debt/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: dName, category: dCat, amount: parseFloat(dAmt),
@@ -82,15 +81,15 @@ export default function NetWorth() {
   }
 
   const deleteAsset = async (id) => {
-    await fetch(`${API}/networth/asset/${id}`, { method: 'DELETE' })
+    await api(`/networth/asset/${id}`, { method: 'DELETE' })
     load()
   }
   const deleteDebt = async (id) => {
-    await fetch(`${API}/networth/debt/${id}`, { method: 'DELETE' })
+    await api(`/networth/debt/${id}`, { method: 'DELETE' })
     load()
   }
   const markPaid = async (id) => {
-    await fetch(`${API}/networth/debt/${id}/paid`, { method: 'PATCH' })
+    await api(`/networth/debt/${id}/paid`, { method: 'PATCH' })
     load()
   }
 

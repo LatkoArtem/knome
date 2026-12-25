@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { Zap } from 'lucide-react'
 
-const API = 'http://localhost:8000/api'
-
 export default function Login() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -28,15 +26,15 @@ export default function Login() {
       ? { email: form.email, password: form.password }
       : { name: form.name, email: form.email, password: form.password }
     try {
-      const res = await fetch(`${API}${endpoint}`, {
+      const res = await fetch(`/api${endpoint}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.detail || 'Помилка'); return }
+      if (!res.ok) { setError(data.detail?.[0]?.msg ?? data.detail ?? data.error ?? t('login.error')); return }
       setAuth({ user_id: data.user_id, token: data.token, email: data.email, name: data.name })
       navigate('/chat')
-    } catch { setError('Не вдалося підключитись до сервера') }
+    } catch { setError(t('login.error_connection')) }
     finally { setLoading(false) }
   }
 

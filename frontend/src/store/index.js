@@ -7,7 +7,7 @@ export const useStore = create(
   persist(
     (set) => ({
       userId: null,
-      token: null,
+      token: null, // never written to localStorage, see partialize
       userEmail: null,
       userName: null,
       messages: [],
@@ -17,9 +17,11 @@ export const useStore = create(
       language: 'ua',
       theme: 'dark',
 
-      setUserId: (id) => set({ userId: id }),
-      setAuth: ({ user_id, token, email, name }) => set({ userId: user_id, token, userEmail: email, userName: name }),
-      logout: () => set({ userId: null, token: null, userEmail: null, userName: null, messages: [], streamingContent: '', isLoading: false }),
+      setAuth: ({ user_id, token, email = null, name }) => set((s) => ({
+        userId: user_id, token, userEmail: email, userName: name,
+        messages: s.userId === user_id ? s.messages : [],
+      })),
+      clearSession: () => set({ userId: null, token: null, userEmail: null, userName: null, messages: [], streamingContent: '', isLoading: false }),
       setMessages: (messages) => set({ messages }),
       addMessage: (msg) => set((s) => ({
         messages: [...s.messages, msg].slice(-MAX_MESSAGES),
@@ -41,7 +43,6 @@ export const useStore = create(
       name: 'knome-store',
       partialize: (s) => ({
         userId: s.userId,
-        token: s.token,
         userEmail: s.userEmail,
         userName: s.userName,
         messages: s.messages.slice(-MAX_MESSAGES),

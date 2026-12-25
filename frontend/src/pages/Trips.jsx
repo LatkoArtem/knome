@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plane, Plus, X, MapPin, Calendar, Wallet, CheckCircle2, Clock, Luggage } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const CURRENCIES = ['UAH', 'USD', 'EUR', 'GBP', 'PLN']
 
@@ -53,7 +52,7 @@ export default function Trips() {
   const [filter, setFilter]       = useState('all')   // all | planned | ongoing | done
 
   const load = () => {
-    fetch(`${API}/trips/${userId}`)
+    api(`/trips/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         if (d) {
@@ -70,7 +69,7 @@ export default function Trips() {
   const save = async () => {
     if (!destination.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/trips/trip/${userId}`, {
+    await api(`/trips/trip/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -91,7 +90,7 @@ export default function Trips() {
   const advanceStatus = async (trip) => {
     const next = NEXT_STATUS[trip.status]
     if (!next) return
-    await fetch(`${API}/trips/trip/${trip.id}/status`, {
+    await api(`/trips/trip/${trip.id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: next }),
@@ -100,7 +99,7 @@ export default function Trips() {
   }
 
   const del = async (id) => {
-    await fetch(`${API}/trips/trip/${id}`, { method: 'DELETE' })
+    await api(`/trips/trip/${id}`, { method: 'DELETE' })
     load()
   }
 
@@ -122,7 +121,7 @@ export default function Trips() {
       </div>
 
       {/* Toolbar */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Filter tabs */}
         <div className="flex gap-1 bg-zinc-900 rounded-lg p-0.5 border border-white/[0.06]">
           {['all', 'planned', 'ongoing', 'done'].map(f => (
@@ -144,7 +143,7 @@ export default function Trips() {
 
       {/* Add form */}
       {showForm && (
-        <div className="card space-y-3">
+        <div className="card p-4 space-y-3">
           <p className="font-medium text-sm text-zinc-200">{t('trips.form_title')}</p>
 
           <div className="flex items-center gap-2">
@@ -219,7 +218,7 @@ export default function Trips() {
             const canAdvance = !!NEXT_STATUS[trip.status]
 
             return (
-              <div key={trip.id} className="card group">
+              <div key={trip.id} className="card p-4 group">
                 <div className="flex items-start gap-3">
                   {/* Icon */}
                   <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0 mt-0.5">
