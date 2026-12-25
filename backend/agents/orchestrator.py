@@ -27,14 +27,14 @@ class KnomeState(TypedDict):
 
 
 _LEARNING_KW = [
-    "навч", "вивч", "урок", "курс", "learn", "study", "topic", "skill",
+    "навч", "вивч", "урок", "курс", "learn", "study", "studied", "topic", "skill",
     "книг", "позаймав", "читав", "прогрес навч", "вчив", "що я вчив",
     "хочу вчитися", "хочу повчитися", "що вчити", "що повторити",
     "хочу навчатися", "хочу позайматися",
 ]
 _FINANCE_KW = [
     "витрат", "куп", "заплат", "гроші", "бюджет", "транзакц",
-    "spent", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
+    "spent", "spend", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
 ]
 _HEALTH_KW = [
     "спав", "спала", "сон", "настрій", "їжа", "з'їв", "здоров",
@@ -241,14 +241,14 @@ async def run_general(state: KnomeState) -> dict:
     # Multi-domain weekly summary
     if any(w in text_lower for w in _WEEKLY_KW):
         from graph.queries import (
-            get_recent_transactions, get_recent_checkins,
+            days_ago, get_spending, get_recent_checkins,
             get_learning_sessions, get_recent_workout_sessions, get_life_goals,
         )
-        uid = state["user_id"]
+        uid, week = state["user_id"], days_ago(6)
         domain_parts: list[str] = []
 
         try:
-            checkins = get_recent_checkins(uid, limit=7)
+            checkins = get_recent_checkins(uid, since=week)
             if checkins:
                 avg_sleep = sum(c["sleep_hours"] for c in checkins) / len(checkins)
                 avg_mood = sum(c["mood"] for c in checkins) / len(checkins)
@@ -257,15 +257,14 @@ async def run_general(state: KnomeState) -> dict:
             pass
 
         try:
-            txs = get_recent_transactions(uid, limit=20)
-            if txs:
-                total = sum(t["amount"] for t in txs)
-                domain_parts.append(f"Фінанси: витрачено {total:.0f} {txs[0]['currency']}")
+            spending = get_spending(uid, since=week)
+            if spending["count"]:
+                domain_parts.append(f"Фінанси: витрачено {spending['total']:.0f} {spending['currency']}")
         except Exception:
             pass
 
         try:
-            sessions = get_learning_sessions(uid, limit=7)
+            sessions = get_learning_sessions(uid, limit=100, since=week)
             if sessions:
                 total_min = sum(s["duration"] for s in sessions)
                 domain_parts.append(f"Навчання: {total_min} хвилин ({len(sessions)} сесій)")
@@ -273,7 +272,7 @@ async def run_general(state: KnomeState) -> dict:
             pass
 
         try:
-            ws = get_recent_workout_sessions(uid, limit=7)
+            ws = [w for w in get_recent_workout_sessions(uid, limit=30) if w["date"] >= week]
             if ws:
                 domain_parts.append(f"Тренування: {len(ws)} сесій цього тижня")
         except Exception:

@@ -52,7 +52,7 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
         elif p == "mood_spending_risk:low_mood_with_active_spending":
             mood = health.get("last_mood", 0)
             insights.append({
-                "text": f"Настрій {mood}/10 і кілька витрат сьогодні — стережись імпульсних покупок.",
+                "text": f"Настрій {mood}/10 і кілька витрат за тиждень — стережись імпульсних покупок.",
                 "domains": ["health", "finance"], "type": "pattern", "priority": 1,
             })
         elif p == "no_learning_this_week":
@@ -80,14 +80,14 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
         if sessions >= 3 and avg_sleep:
             sleep_quality = "добре" if avg_sleep >= 7 else "недостатньо"
             insights.append({
-                "text": f"Середній сон {avg_sleep}г ({sleep_quality}) і {total_min} хв навчання за тиждень — непогана комбінація.",
+                "text": f"За тиждень: сон у середньому {avg_sleep} год ({sleep_quality}), навчання {total_min} хв.",
                 "domains": ["health", "learning"], "type": "correlation", "priority": 3,
             })
 
     if nutrition and nutrition.get("total_calories") and health.get("avg_mood"):
         kcal = nutrition["total_calories"]
         insights.append({
-            "text": f"Сьогодні {kcal} ккал. Харчування впливає на енергію та концентрацію.",
+            "text": f"Сьогодні {kcal:.0f} ккал. Харчування впливає на енергію та концентрацію.",
             "domains": ["health"], "type": "tip", "priority": 3,
         })
 

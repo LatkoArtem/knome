@@ -2,17 +2,22 @@
 Trigger condition evaluators.
 Each rule returns a message string if triggered, None otherwise.
 """
-from datetime import date, timedelta
+import logging
+from datetime import date
 from typing import Optional
 
+from api.ml import get_burnout_result
 from graph.queries import (
     get_user_context,
     get_recent_checkins,
     get_learning_sessions,
     get_recent_transactions,
-    get_all_users,
+    days_ago,
+    in_main_currency,
 )
 from llm.client import llm_respond
+
+logger = logging.getLogger(__name__)
 
 
 async def _llm_or(system: str, prompt: str, fallback: str) -> str:
@@ -94,7 +99,7 @@ async def rule_low_mood_streak(user_id: str) -> Optional[str]:
 
 async def rule_spending_anomaly(user_id: str) -> Optional[str]:
     """Event: today's spending > 2x the daily average for this week."""
-    txs = get_recent_transactions(user_id, limit=50)
+    txs = in_main_currency(get_recent_transactions(user_id, limit=1000, since=days_ago(7)))
     if len(txs) < 5:
         return None
 
@@ -104,8 +109,7 @@ async def rule_spending_anomaly(user_id: str) -> Optional[str]:
         return None
 
     # Average daily spending (last 7 days excluding today)
-    week_ago = (date.today() - timedelta(days=7)).isoformat()
-    past = [t["amount"] for t in txs if week_ago <= t["date"][:10] < today]
+    past = [t["amount"] for t in txs if t["date"][:10] < today]
     if not past:
         return None
     daily_avg = sum(past) / 7
@@ -145,20 +149,7 @@ async def rule_weekly_report(user_id: str) -> Optional[str]:
 
 async def rule_burnout_risk(user_id: str) -> Optional[str]:
     """Pattern: burnout score >= 60 (high risk)."""
-    from datetime import date, timedelta
-    from graph.queries import get_learning_sessions
-    from ml.burnout import predict as burnout_predict
-
-    checkins = get_recent_checkins(user_id, limit=14)
-    sessions = get_learning_sessions(user_id, limit=30)
-
-    today = date.today()
-    def _count(offset: int, window: int) -> int:
-        start = (today - timedelta(days=offset + window)).isoformat()
-        end   = (today - timedelta(days=offset)).isoformat()
-        return sum(1 for s in sessions if start <= s["date"][:10] <= end)
-
-    result = burnout_predict(checkins, _count(0, 7), _count(7, 7))
+    result = get_burnout_result(user_id)
     if result.level != "high":
         return None
 
@@ -194,5 +185,5 @@ async def evaluate_all(user_id: str) -> list[tuple[str, str]]:
             if msg:
                 results.append((trigger_type, msg))
         except Exception:
-            pass
+            logger.exception("Trigger %s failed", trigger_type)
     return results

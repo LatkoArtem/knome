@@ -1,5 +1,5 @@
 import re
-from graph.queries import add_checkin, add_food_entry, get_recent_checkins
+from graph.queries import add_checkin, add_food_entry, days_ago, get_recent_checkins
 from llm.client import llm_respond
 from llm.prompts import HEALTH_SYSTEM
 from llm.context import format_context
@@ -14,7 +14,7 @@ _SUMMARY_KW = ["здоров", "самопочуття", "настрій", "heal
 
 
 def _parse_sleep(text: str) -> float:
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(годин|год\b|h\b|г\b)", text)
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(годин|год\b|hours?\b|h\b|г\b)", text)
     if m:
         return float(m.group(1).replace(",", "."))
     return 0.0
@@ -136,7 +136,8 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         metrics.append(f"energy {energy}/10")
 
         fallback_parts = [f"Сон: {sleep}г" + (" (замало!)" if sleep and sleep < 6 else "") if sleep else "",
-                          f"Настрій: {mood}/10", f"Енергія: {energy}/10"]
+                          f"Настрій: {mood}/10" + ("" if re.search(r"настрій|mood|\d\s*/\s*10", text) else " (не вказано)"),
+                          f"Енергія: {energy}/10" + ("" if re.search(r"енергія|energy", text) else " (не вказано)")]
         fallback = f"Check-in записано! {'❤️' if mood >= 7 else '😐' if mood >= 5 else '💙'}\n" + " | ".join(p for p in fallback_parts if p)
 
         action = (
@@ -151,9 +152,9 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
 
     # Summary
     if any(w in text for w in _SUMMARY_KW):
-        checkins = get_recent_checkins(user_id, limit=7)
+        checkins = get_recent_checkins(user_id, since=days_ago(6))
         if not checkins:
-            fallback = "Check-in ще не записувався. Спробуй: «Спав 7 годин, настрій 8»"
+            fallback = "Цього тижня check-in ще не записувався. Спробуй: «Спав 7 годин, настрій 8»"
             action = "User asked for health summary but no check-ins recorded yet."
             response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
             return response or fallback, []

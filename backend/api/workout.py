@@ -5,6 +5,7 @@ from typing import Optional
 from graph.queries import (
     user_exists,
     create_workout_program,
+    days_ago,
     get_workout_programs,
     get_active_workout_program,
     add_workout_session,
@@ -107,24 +108,18 @@ async def get_exercises(session_id: str):
 async def workout_summary(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
-    sessions = get_recent_workout_sessions(user_id, limit=30)
+    sessions = get_recent_workout_sessions(user_id, limit=1000)
     active = get_active_workout_program(user_id)
 
     total = len(sessions)
-    total_min = sum(s["duration"] for s in sessions)
     last_date = sessions[0]["date"] if sessions else None
 
-    weekly = [s for s in sessions if s["date"] >= _days_ago(7)]
+    weekly = [s for s in sessions if s["date"] >= days_ago(6)]
 
     return {
         "total_sessions": total,
-        "total_minutes": total_min,
         "sessions_this_week": len(weekly),
+        "minutes_this_week": sum(s["duration"] for s in weekly),
         "last_session_date": last_date,
         "active_program": active,
     }
-
-
-def _days_ago(n: int) -> str:
-    from datetime import datetime, timedelta, timezone
-    return (datetime.now(timezone.utc) - timedelta(days=n)).isoformat()

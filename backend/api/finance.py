@@ -1,8 +1,11 @@
+from datetime import date
 from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from graph.queries import get_recent_transactions, add_transaction, user_exists, set_budget, get_budgets, delete_budget
+from graph.queries import (
+    add_transaction, days_ago, delete_budget, get_budgets, get_recent_transactions, get_spending, set_budget, user_exists,
+)
 from ml.classifier import classify, classify_rule, ALL_CATEGORIES
 
 router = APIRouter()
@@ -24,16 +27,13 @@ class ClassifyRequest(BaseModel):
 async def finance_summary(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
-    txs = get_recent_transactions(user_id, limit=30)
-    by_cat: dict[str, float] = {}
-    for tx in txs:
-        by_cat[tx["category"]] = by_cat.get(tx["category"], 0) + tx["amount"]
-    total = sum(by_cat.values())
+    since = days_ago(29)
+    spending = get_spending(user_id, since)
     return {
-        "recent_transactions": txs[:10],
-        "total_spent": round(total, 2),
-        "by_category": by_cat,
-        "currency": txs[0]["currency"] if txs else "UAH",
+        "recent_transactions": get_recent_transactions(user_id, limit=1000, since=since),
+        "total_spent": spending["total"],
+        "by_category": spending["by_category"],
+        "currency": spending["currency"],
     }
 
 
@@ -74,14 +74,7 @@ async def get_user_budgets(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
     budgets = get_budgets(user_id)
-    # Attach current spending per category
-    txs = get_recent_transactions(user_id, limit=200)
-    from datetime import date, timedelta
-    month_start = date.today().replace(day=1).isoformat()
-    spending: dict[str, float] = {}
-    for tx in txs:
-        if tx["date"][:10] >= month_start:
-            spending[tx["category"]] = spending.get(tx["category"], 0) + tx["amount"]
+    spending = get_spending(user_id, since=date.today().replace(day=1).isoformat())["by_category"]
     return [
         {**b, "spent": round(spending.get(b["category"], 0), 2),
          "pct": round(spending.get(b["category"], 0) / b["limit_amount"] * 100, 1) if b["limit_amount"] else 0}

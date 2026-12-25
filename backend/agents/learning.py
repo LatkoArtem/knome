@@ -2,6 +2,7 @@ import re
 from graph.queries import (
     add_goal,
     add_learning_session,
+    days_ago,
     get_due_reviews,
     get_learning_goals,
     get_learning_sessions,
@@ -29,7 +30,7 @@ _WANT_LEARN_KW = [
 
 
 def _extract_minutes(text: str) -> int | None:
-    m = re.search(r"(\d+)\s*(хвилин|хв\b|год\b|h\b|min\b|годин)", text)
+    m = re.search(r"(\d+)\s*(хвилин|хв\b|год\b|h\b|hours?\b|min\w*|годин)", text)
     if not m:
         return None
     val = int(m.group(1))
@@ -38,11 +39,17 @@ def _extract_minutes(text: str) -> int | None:
     return val
 
 
+_AMOUNT = r"(?:for\s+)?\d+\s*(?:хвилин\w*|хв\b|годин\w*|год\b|min\w*|hours?\b|h\b|стор\w*|pages?\b)"
+_STUDY_VERB = r"(?:позаймав\w*|займав\w*|вивч\w+|прочита\w+|пройш\w+|studied|learned|practiced|practicing|read)"
+
+
 def _extract_topic(text: str) -> str:
-    for kw in ["по", "вивчав", "studied", "practicing", "on"]:
-        if kw in text:
-            idx = text.index(kw) + len(kw)
-            return text[idx:].strip().split(".")[0].strip()
+    """«позаймався 30 хв по React» gives «React», «позаймався Python 45 хвилин» gives «Python»."""
+    text = re.sub(_AMOUNT, "|", text, flags=re.I)
+    for lead in (r"(?:по|on)", _STUDY_VERB):
+        match = re.search(rf"\b{lead}\s+([^|.,;!?]+)", text, re.I)
+        if match and match.group(1).strip():
+            return match.group(1).strip(" «»\"")
     return ""
 
 
@@ -61,7 +68,6 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     if any(kw in text for kw in _WANT_LEARN_KW):
         due = get_due_reviews(user_id)
         if due:
-            overdue = [d for d in due if d["days_overdue"] > 0]
             topics = []
             for d in due[:3]:
                 overdue_str = f" (прострочено {d['days_overdue']} дн.)" if d["days_overdue"] > 0 else " (сьогодні)"
@@ -76,7 +82,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         goals = get_learning_goals(user_id)
         active_goal = next((g for g in goals if g.get("status") == "active"), None)
         if active_goal:
-            sessions = get_learning_sessions(user_id, limit=3)
+            sessions = get_learning_sessions(user_id, limit=100, since=days_ago(6))
             total = sum(s["duration"] for s in sessions)
             return (
                 f"Твоя ціль: «{active_goal['description']}».\n"
@@ -91,14 +97,14 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
 
     # Recall: "Що я вчив сьогодні?"
     if any(kw in text for kw in _RECALL_KW):
-        sessions = get_learning_sessions(user_id, limit=5)
+        sessions = get_learning_sessions(user_id, limit=100, since=days_ago(0))
         if sessions:
             topics = [s["topic"] for s in sessions if s.get("topic")]
             total_min = sum(s["duration"] for s in sessions)
             if topics:
                 return f"Сьогодні вивчав: {', '.join(topics[:3])} ({total_min} хв загалом).", []
             return f"Сьогодні: {len(sessions)} навч. сесій, {total_min} хв.", []
-        return "Навчальних сесій ще не записано.", []
+        return "Сьогодні навчальних сесій ще не записано.", []
 
     # Log session
     minutes = _extract_minutes(text)
@@ -109,7 +115,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             minutes = max(30, int(pages_m.group(1)) // 3)
 
     if minutes and any(w in text for w in _SESSION_KW):
-        topic = _extract_topic(text)
+        topic = _extract_topic(user_message)
         add_learning_session(user_id, minutes, topic)
 
         # SM-2: update review schedule if topic is known
@@ -144,7 +150,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     # Show progress
     if any(w in text for w in _PROGRESS_KW):
         goals = get_learning_goals(user_id)
-        sessions = get_learning_sessions(user_id, limit=7)
+        sessions = get_learning_sessions(user_id, limit=100, since=days_ago(6))
         total_min = sum(s["duration"] for s in sessions)
         hours, mins = divmod(total_min, 60)
         goals_str = (

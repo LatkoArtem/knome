@@ -1,17 +1,23 @@
 import uuid
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import date as Date, datetime, timedelta
 from typing import Optional
 
 from graph.schema import get_connection
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    """Local time with its offset, so that the first 10 characters match date.today()."""
+    return datetime.now().astimezone().isoformat()
 
 
-def create_user(name: str, language: str = "ua", age: Optional[int] = None) -> str:
+def days_ago(days: int) -> str:
+    return (Date.today() - timedelta(days=days)).isoformat()
+
+
+def create_user(name: str, language: str = "ua", age: Optional[int] = None, user_id: str = "") -> str:
     conn = get_connection()
-    user_id = str(uuid.uuid4())
+    user_id = user_id or str(uuid.uuid4())
     conn.execute(
         "CREATE (u:User {id: $id, name: $name, age: $age, language: $lang, created_at: $ts})",
         {"id": user_id, "name": name, "age": age or 0, "lang": language, "ts": _now()},
@@ -33,6 +39,43 @@ def get_user(user_id: str) -> Optional[dict]:
 
 def user_exists(user_id: str) -> bool:
     return get_user(user_id) is not None
+
+
+def owns_node(user_id: str, node_id: str) -> bool:
+    """True if the record is linked to this user, whatever its type."""
+    rows = _query_all(
+        get_connection(),
+        "MATCH (u:User {id: $uid})-[]->(n) WHERE n.id = $nid RETURN count(n)",
+        {"uid": user_id, "nid": node_id},
+    )
+    return rows[0][0] > 0
+
+
+def export_user(user_id: str) -> dict[str, list[dict]]:
+    """Every record of the user, grouped by type."""
+    conn = get_connection()
+    rows = _query_all(conn, "MATCH (u:User {id: $uid})-[]->(n) RETURN n", {"uid": user_id})
+    rows += _query_all(
+        conn,
+        "MATCH (u:User {id: $uid})-[:DID_SESSION]->(:WorkoutSession)-[:LOGGED_EXERCISE]->(n:ExerciseLog) RETURN n",
+        {"uid": user_id},
+    )
+    records: dict[str, list[dict]] = {}
+    for (node,) in rows:
+        fields = {k: v for k, v in node.items() if not k.startswith("_") and v is not None}
+        records.setdefault(node["_label"], []).append(fields)
+    return records
+
+
+def delete_user(user_id: str) -> None:
+    """Delete the user with every record linked to them."""
+    conn = get_connection()
+    conn.execute(
+        "MATCH (u:User {id: $uid})-[:DID_SESSION]->(:WorkoutSession)-[:LOGGED_EXERCISE]->(e:ExerciseLog) DETACH DELETE e",
+        {"uid": user_id},
+    )
+    conn.execute("MATCH (u:User {id: $uid})-[]->(n) DETACH DELETE n", {"uid": user_id})
+    conn.execute("MATCH (u:User {id: $uid}) DETACH DELETE u", {"uid": user_id})
 
 
 def get_all_users() -> list[dict]:
@@ -71,10 +114,11 @@ def get_user_context(user_id: str) -> dict:
         row = goals_result.get_next()
         goals.append({"domain": row[0], "description": row[1], "status": row[2]})
 
-    checkins = get_recent_checkins(user_id, limit=7)
-    sessions = get_learning_sessions(user_id, limit=7)
-    transactions = get_recent_transactions(user_id, limit=20)
-    food_entries = get_recent_food_entries(user_id, limit=10)
+    week = days_ago(6)
+    checkins = get_recent_checkins(user_id, since=week)
+    sessions = get_learning_sessions(user_id, limit=100, since=week)
+    spending = get_spending(user_id, since=week)
+    food_entries = get_recent_food_entries(user_id, limit=100, since=days_ago(0))
 
     health_ctx: dict = {}
     if checkins:
@@ -91,14 +135,11 @@ def get_user_context(user_id: str) -> dict:
         learning_ctx["session_count"] = len(sessions)
 
     finance_ctx: dict = {}
-    if transactions:
-        by_cat: dict[str, float] = {}
-        for tx in transactions:
-            by_cat[tx["category"]] = by_cat.get(tx["category"], 0) + tx["amount"]
-        finance_ctx["total_spent"] = round(sum(by_cat.values()), 2)
-        finance_ctx["currency"] = transactions[0]["currency"]
-        finance_ctx["top_categories"] = sorted(by_cat, key=lambda k: -by_cat[k])[:3]
-        finance_ctx["transaction_count"] = len(transactions)
+    if spending["count"]:
+        finance_ctx["total_spent"] = spending["total"]
+        finance_ctx["currency"] = spending["currency"]
+        finance_ctx["top_categories"] = list(spending["by_category"])[:3]
+        finance_ctx["transaction_count"] = spending["count"]
 
     nutrition_ctx: dict = {}
     if food_entries:
@@ -192,23 +233,23 @@ def get_learning_goals(user_id: str) -> list[dict]:
     return [{"description": r[0], "status": r[1]} for r in rows]
 
 
-def get_learning_sessions(user_id: str, limit: int = 10) -> list[dict]:
+def get_learning_sessions(user_id: str, limit: int = 10, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:COMPLETED]->(s:LearningSession) "
+        f"MATCH (u:User {{id: $uid}})-[:COMPLETED]->(s:LearningSession) WHERE s.date >= $since "
         f"RETURN s.duration, s.date, s.topic_id ORDER BY s.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [{"duration": r[0], "date": r[1], "topic": r[2] or ""} for r in rows]
 
 
-def add_learning_session(user_id: str, duration_min: int, topic: str = "") -> str:
+def add_learning_session(user_id: str, duration_min: int, topic: str = "", date: str = "") -> str:
     conn = get_connection()
     sid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:LearningSession {id: $id, date: $date, topic_id: $topic, duration: $dur, result: 0.0})",
-        {"id": sid, "date": _now(), "topic": topic, "dur": duration_min},
+        {"id": sid, "date": date or _now(), "topic": topic, "dur": duration_min},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (s:LearningSession {id: $sid}) CREATE (u)-[:COMPLETED]->(s)",
@@ -219,24 +260,49 @@ def add_learning_session(user_id: str, duration_min: int, topic: str = "") -> st
 
 # --- Finance ---
 
-def get_recent_transactions(user_id: str, limit: int = 20) -> list[dict]:
+def get_recent_transactions(user_id: str, limit: int = 20, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:MADE]->(t:Transaction) "
+        f"MATCH (u:User {{id: $uid}})-[:MADE]->(t:Transaction) WHERE t.date >= $since "
         f"RETURN t.amount, t.currency, t.category, t.description, t.date "
         f"ORDER BY t.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [{"amount": r[0], "currency": r[1], "category": r[2], "description": r[3], "date": r[4]} for r in rows]
 
 
-def add_transaction(user_id: str, amount: float, currency: str, category: str, description: str) -> str:
+def in_main_currency(transactions: list[dict]) -> list[dict]:
+    """Only the most used currency: 20 USD and 20 UAH must not become 40."""
+    if not transactions:
+        return []
+    main = Counter(t["currency"] for t in transactions).most_common(1)[0][0]
+    return [t for t in transactions if t["currency"] == main]
+
+
+def get_spending(user_id: str, since: str) -> dict:
+    """Totals since a date, in the most used currency, largest category first."""
+    # ponytail: adds up at most 1000 records, use sum() in Cypher if somebody spends more often
+    transactions = in_main_currency(get_recent_transactions(user_id, limit=1000, since=since))
+    by_category: Counter = Counter()
+    for t in transactions:
+        by_category[t["category"]] += t["amount"]
+    return {
+        "currency": transactions[0]["currency"] if transactions else "UAH",
+        "by_category": dict(by_category.most_common()),
+        "total": round(sum(by_category.values()), 2),
+        "count": len(transactions),
+    }
+
+
+def add_transaction(
+    user_id: str, amount: float, currency: str, category: str, description: str, date: str = "", tid: str = ""
+) -> str:
     conn = get_connection()
-    tid = str(uuid.uuid4())
+    tid = tid or str(uuid.uuid4())
     conn.execute(
         "CREATE (:Transaction {id: $id, date: $date, amount: $amount, currency: $cur, category: $cat, description: $tx_desc})",
-        {"id": tid, "date": _now(), "amount": amount, "cur": currency, "cat": category, "tx_desc": description},
+        {"id": tid, "date": date or _now(), "amount": amount, "cur": currency, "cat": category, "tx_desc": description},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (t:Transaction {id: $tid}) CREATE (u)-[:MADE]->(t)",
@@ -247,23 +313,25 @@ def add_transaction(user_id: str, amount: float, currency: str, category: str, d
 
 # --- Health ---
 
-def get_recent_checkins(user_id: str, limit: int = 7) -> list[dict]:
+def get_recent_checkins(user_id: str, limit: int = 7, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:LOGGED_CHECKIN]->(c:CheckIn) "
+        f"MATCH (u:User {{id: $uid}})-[:LOGGED_CHECKIN]->(c:CheckIn) WHERE c.date >= $since "
         f"RETURN c.mood, c.sleep_hours, c.energy, c.date ORDER BY c.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [{"mood": r[0], "sleep_hours": r[1], "energy": r[2], "date": r[3]} for r in rows]
 
 
-def add_checkin(user_id: str, sleep_hours: float, mood: int, energy: int, notes: str = "") -> str:
+def add_checkin(
+    user_id: str, sleep_hours: float, mood: int, energy: int, notes: str = "", date: str = ""
+) -> str:
     conn = get_connection()
     cid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:CheckIn {id: $id, date: $date, sleep_hours: $sleep, mood: $mood, energy: $energy, notes: $notes})",
-        {"id": cid, "date": _now(), "sleep": sleep_hours, "mood": mood, "energy": energy, "notes": notes},
+        {"id": cid, "date": date or _now(), "sleep": sleep_hours, "mood": mood, "energy": energy, "notes": notes},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (c:CheckIn {id: $cid}) CREATE (u)-[:LOGGED_CHECKIN]->(c)",
@@ -480,14 +548,14 @@ def get_productivity_context(user_id: str) -> dict:
     return ctx
 
 
-def get_recent_food_entries(user_id: str, limit: int = 10) -> list[dict]:
+def get_recent_food_entries(user_id: str, limit: int = 10, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:LOGGED_FOOD]->(f:FoodEntry) "
+        f"MATCH (u:User {{id: $uid}})-[:LOGGED_FOOD]->(f:FoodEntry) WHERE f.date >= $since "
         f"RETURN f.name, f.calories, f.protein, f.fat, f.carbs, f.date "
         f"ORDER BY f.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [
         {"name": r[0], "calories": r[1], "protein": r[2], "fat": r[3], "carbs": r[4], "date": r[5]}
@@ -553,12 +621,13 @@ def add_workout_session(
     notes: str = "",
     rating: int = 0,
     program_id: str = "",
+    date: str = "",
 ) -> str:
     conn = get_connection()
     sid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:WorkoutSession {id: $id, date: $date, program_id: $pid, duration: $dur, notes: $notes, rating: $rating})",
-        {"id": sid, "date": _now(), "pid": program_id, "dur": duration, "notes": notes, "rating": rating},
+        {"id": sid, "date": date or _now(), "pid": program_id, "dur": duration, "notes": notes, "rating": rating},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (s:WorkoutSession {id: $sid}) CREATE (u)-[:DID_SESSION]->(s)",

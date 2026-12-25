@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Optional
 
@@ -11,6 +12,8 @@ from graph.queries import (
     get_workout_programs,
     create_workout_program,
 )
+
+logger = logging.getLogger(__name__)
 
 # Match numbered answers 1–6
 _NUMBERED_RE = re.compile(r'(?:^|\n)\s*[1-6][\.\)]', re.MULTILINE)
@@ -418,8 +421,6 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
         days_label = _extract_days_label(message)
 
         # Save WorkoutProgram to Knowledge Graph
-        saved = False
-        save_error = ""
         try:
             create_workout_program(
                 user_id=user_id,
@@ -430,15 +431,12 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
                 level=params["level"],
                 duration_min=int(params["duration"]),
             )
-            saved = True
-        except Exception as e:
-            save_error = str(e)
+            saved_note = "\n\n✅ *Програму збережено в твоєму профілі.*"
+        except Exception:
+            logger.exception("Workout program was not saved")
+            saved_note = "\n\n⚠️ *Програму не вдалось зберегти.*"
 
         program_text = _build_program(message, days_label=days_label)
-        if saved:
-            saved_note = "\n\n✅ *Програму збережено в твоєму профілі.*"
-        else:
-            saved_note = f"\n\n⚠️ *Не вдалось зберегти програму: {save_error}*" if save_error else "\n\n⚠️ *Програму не вдалось зберегти.*"
         return program_text + saved_note, []
 
     # --- Going to gym → show today's plan from active program ---

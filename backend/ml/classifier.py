@@ -5,7 +5,7 @@ Rule-based scoring always runs first (works offline, zero latency).
 LLM is called only when rule confidence < 0.6 and Ollama is reachable.
 
 Supported categories mirror the frontend CATEGORIES list:
-  їжа | transport | розваги | навчання | здоров'я | комунальні | одяг | інше
+  їжа | транспорт | розваги | навчання | здоров'я | комунальні | одяг | інше
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 _RULES: dict[str, list[str]] = {
     "їжа": [
-        "їжа", "ресторан", "кафе", "кава", "coffee", "food", "cafe", "pizza", "піца",
+        "їжа", "ресторан", "кафе", "кава", "coffee", "food", "grocer", "cafe", "pizza", "піца",
         "lunch", "dinner", "breakfast", "обід", "вечеря", "сніданок",
         "макдональдс", "mcdonald", "kfc", "burger", "бургер", "суші", "sushi",
         "продукти", "супермаркет", "атб", "atb", "сільпо", "silpo", "фора", "fora",
@@ -30,7 +30,7 @@ _RULES: dict[str, list[str]] = {
         "пекарня", "bakery", "снек", "snack", "морозиво", "ice cream",
         "шаурма", "shawarma", "суп", "борщ",
     ],
-    "transport": [
+    "транспорт": [
         "метро", "metro", "таксі", "taxi", "uber", "bolt", "uklon",
         "bus", "автобус", "маршрутка", "тролейбус", "трамвай",
         "транспорт", "transport", "бензин", "petrol", "fuel", "пальне",

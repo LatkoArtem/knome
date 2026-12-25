@@ -1,9 +1,9 @@
+import re
 from typing import TypedDict
-from langgraph.graph import StateGraph, START, END
-import uuid
-from datetime import datetime
 
-from graph.schema import get_connection
+from langgraph.graph import StateGraph, START, END
+
+from graph.queries import add_goal, create_user, user_exists
 
 
 class OnboardingState(TypedDict):
@@ -19,10 +19,12 @@ class OnboardingState(TypedDict):
 
 
 INITIAL_GREETING = (
-    "Привіт! Я Knome — твій персональний AI помічник.\n"
+    "Привіт! Я Knome — твій особистий помічник.\n"
     "Я допоможу відстежувати навчання, фінанси та здоров'я "
     "і знаходити зв'язки між ними.\n\nЯк тебе звати?"
 )
+
+_GREETINGS = {"привіт", "вітаю", "хай", "добрий", "день", "ранок", "вечір", "hi", "hello", "hey"}
 
 _CONTEXT_QUESTIONS = {
     "learning": "Що саме хочеш вивчити? (мову програмування, іноземну мову, або щось інше?)",
@@ -38,12 +40,13 @@ _DOMAIN_LABELS = {
 
 
 def _extract_name(text: str) -> str:
-    text = text.strip()
-    for prefix in ["мене звати ", "я ", "my name is ", "i'm ", "i am ", "звуть мене ", "звати "]:
-        if text.lower().startswith(prefix):
-            text = text[len(prefix):].strip()
-    parts = text.split()
-    return parts[0].capitalize() if parts else ""
+    """«Привіт, мене звати Артем» and «Артем» both give «Артем»."""
+    word = r"([^\W\d_][\w'’-]*)"
+    match = re.search(rf"\b(?:мене звати|звати мене|мене звуть|звуть мене|my name is|i'm|i am|я)\s+{word}", text, re.I)
+    if match:
+        return match.group(1).capitalize()
+    words = [w for w in re.findall(word, text) if w.lower() not in _GREETINGS]
+    return words[0].capitalize() if words else ""
 
 
 def _extract_goals(text: str) -> list:
@@ -58,24 +61,11 @@ def _extract_goals(text: str) -> list:
     return goals if goals else ["learning", "finance", "health"]
 
 
-def _save_user_to_graph(user_id: str, name: str, goals: list, answers: dict) -> None:
-    conn = get_connection()
-    now = datetime.utcnow().isoformat()
-    conn.execute(
-        "CREATE (:User {id: $id, name: $name, age: 0, language: 'ua', created_at: $now})",
-        {"id": user_id, "name": name, "now": now},
-    )
+def _save_user(user_id: str, name: str, goals: list, answers: dict) -> None:
+    if not user_exists(user_id):
+        create_user(name, user_id=user_id)
     for domain in goals:
-        goal_id = str(uuid.uuid4())
-        description = answers.get(domain, _DOMAIN_LABELS.get(domain, domain))
-        conn.execute(
-            "CREATE (:Goal {id: $id, domain: $domain, description: $desc, deadline: '', status: 'active'})",
-            {"id": goal_id, "domain": domain, "desc": description},
-        )
-        conn.execute(
-            "MATCH (u:User {id: $uid}), (g:Goal {id: $gid}) CREATE (u)-[:HAS_GOAL]->(g)",
-            {"uid": user_id, "gid": goal_id},
-        )
+        add_goal(user_id, domain, answers.get(domain, _DOMAIN_LABELS[domain]))
 
 
 def handle_greeting(state: OnboardingState) -> dict:
@@ -121,11 +111,7 @@ def handle_context(state: OnboardingState) -> dict:
             "context_answers": answers,
         }
 
-    try:
-        _save_user_to_graph(state["user_id"], state["name"], goals, answers)
-    except Exception as e:
-        print(f"[onboarding] graph save error: {e}")
-
+    _save_user(state["user_id"], state["name"], goals, answers)
     response = (
         f"Все готово, {state['name']}! 🚀\n\n"
         "Твої цілі збережено. Тепер я слідкуватиму за твоїм прогресом "
@@ -141,10 +127,6 @@ def handle_context(state: OnboardingState) -> dict:
     }
 
 
-def handle_done(state: OnboardingState) -> dict:
-    return {"response": "Я тут! Підтримка всіх агентів — у наступній фазі. 😊"}
-
-
 def _route_phase(state: OnboardingState) -> str:
     return state["phase"]
 
@@ -154,7 +136,6 @@ def create_onboarding_agent():
     graph.add_node("handle_greeting", handle_greeting)
     graph.add_node("handle_goals", handle_goals)
     graph.add_node("handle_context", handle_context)
-    graph.add_node("handle_done", handle_done)
     graph.add_conditional_edges(
         START,
         _route_phase,
@@ -162,11 +143,9 @@ def create_onboarding_agent():
             "greeting": "handle_greeting",
             "goals": "handle_goals",
             "context": "handle_context",
-            "done": "handle_done",
         },
     )
     graph.add_edge("handle_greeting", END)
     graph.add_edge("handle_goals", END)
     graph.add_edge("handle_context", END)
-    graph.add_edge("handle_done", END)
     return graph.compile()

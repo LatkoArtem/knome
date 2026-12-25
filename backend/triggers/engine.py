@@ -28,15 +28,17 @@ def register_connection(user_id: str, ws) -> None:
     _active_connections[user_id] = ws
 
 
-def unregister_connection(user_id: str) -> None:
-    _active_connections.pop(user_id, None)
+def unregister_connection(user_id: str, ws) -> None:
+    """Forget this socket only: the user may have opened another one since."""
+    if _active_connections.get(user_id) is ws:
+        del _active_connections[user_id]
 
 
 async def _push_or_queue(user_id: str, text: str, trigger_type: str) -> None:
     """Send immediately if user is connected, otherwise queue for next connect."""
     queued = enqueue(user_id, text, trigger_type)
     if not queued:
-        return  # daily cap reached
+        return  # already sent today, or the daily cap is reached
 
     ws = _active_connections.get(user_id)
     if ws:

@@ -11,8 +11,6 @@ from typing import Optional
 
 import httpx
 
-from integrations.base import BankIntegration
-
 logger = logging.getLogger(__name__)
 
 _BASE = "https://api.monobank.ua"
@@ -28,9 +26,9 @@ _MCC_CATEGORY: dict[int, str] = {
     5462: "їжа", 5499: "їжа", 5812: "їжа", 5813: "розваги",
     5814: "їжа", 5411: "їжа",
     # Transport
-    4111: "transport", 4112: "transport", 4121: "transport", 4131: "transport",
-    4215: "transport", 5511: "transport", 5521: "transport", 5541: "transport",
-    5542: "transport", 7523: "transport", 7542: "transport",
+    4111: "транспорт", 4112: "транспорт", 4121: "транспорт", 4131: "транспорт",
+    4215: "транспорт", 5511: "транспорт", 5521: "транспорт", 5541: "транспорт",
+    5542: "транспорт", 7523: "транспорт", 7542: "транспорт",
     # Entertainment
     7832: "розваги", 7922: "розваги", 7941: "розваги", 7993: "розваги",
     7994: "розваги", 7995: "розваги", 5734: "розваги", 5735: "розваги",
@@ -67,7 +65,7 @@ def _parse_transaction(raw: dict) -> dict:
     category = _mcc_to_category(mcc)
 
     ts = raw.get("time", 0)
-    tx_date = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat() if ts else ""
+    tx_date = datetime.fromtimestamp(ts).astimezone().isoformat() if ts else ""
 
     return {
         "mono_id": raw.get("id", ""),
@@ -81,7 +79,7 @@ def _parse_transaction(raw: dict) -> dict:
     }
 
 
-class MonobankIntegration(BankIntegration):
+class MonobankIntegration:
     def __init__(self, token: str):
         self._token = token
         self._headers = {"X-Token": token}

@@ -1,8 +1,6 @@
 """
-Burnout Predictor.
-
-Day 1–30: rule-based scoring (0–100) from mood, sleep, energy, learning trends.
-Day 31+:  Random Forest activates when >= 30 labeled samples exist.
+Burnout score: rules that add points (0–100) for mood, sleep, energy and learning trends.
+The thresholds are hand-picked, not learned from data and not a medical test.
 
 Risk levels:  low < 30,  medium 30–59,  high >= 60.
 """

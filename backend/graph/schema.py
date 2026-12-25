@@ -2,7 +2,7 @@ import kuzu
 import os
 from pathlib import Path
 
-DB_PATH = os.getenv("KUZU_DB_PATH", "./data/knome.db")
+DB_PATH = os.getenv("KUZU_DB_PATH") or "./data/knome.db"
 
 _db: kuzu.Database | None = None
 _conn: kuzu.Connection | None = None

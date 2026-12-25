@@ -1,5 +1,7 @@
 """Monobank integration endpoints."""
+import json
 import logging
+import uuid
 from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,7 +10,7 @@ from pydantic import BaseModel
 from api.limiter import limiter
 
 from auth.db import save_integration, get_integration, delete_integration
-from graph.queries import user_exists, add_transaction, get_recent_transactions
+from graph.queries import add_transaction, owns_node, user_exists
 from integrations.monobank import MonobankIntegration
 from ml.classifier import classify_sync
 
@@ -47,7 +49,7 @@ async def monobank_setup(user_id: str, body: SetupRequest):
         raise HTTPException(status_code=401, detail="Невірний Monobank токен або API недоступний")
 
     client_name = info.get("name", "")
-    save_integration(user_id, _PROVIDER, body.token.strip(), f'{{"name": "{client_name}"}}')
+    save_integration(user_id, _PROVIDER, body.token.strip(), json.dumps({"name": client_name}, ensure_ascii=False))
     return {"ok": True, "name": client_name}
 
 
@@ -72,19 +74,11 @@ async def monobank_sync(request: Request, user_id: str, days: int = 30):
     except RuntimeError as e:
         raise HTTPException(status_code=429, detail=str(e))
 
-    # De-duplicate against existing transactions (by date + amount + description)
-    existing = get_recent_transactions(user_id, limit=200)
-    existing_keys = {
-        (round(t["amount"], 2), t["description"][:30] if t["description"] else "")
-        for t in existing
-    }
-
     imported = 0
-    skipped = 0
     for tx in transactions:
-        key = (round(tx["amount"], 2), (tx["description"] or "")[:30])
-        if key in existing_keys:
-            skipped += 1
+        # The bank's own id makes ours, so a second sync finds the same record
+        tid = str(uuid.uuid5(uuid.UUID(user_id), tx["mono_id"]))
+        if owns_node(user_id, tid):
             continue
 
         # If MCC gave "інше", try text classifier on description
@@ -98,9 +92,11 @@ async def monobank_sync(request: Request, user_id: str, days: int = 30):
             currency=tx["currency"],
             category=category,
             description=tx["description"],
+            date=tx["date"],
+            tid=tid,
         )
-        existing_keys.add(key)
         imported += 1
+    skipped = len(transactions) - imported
 
     logger.info("Monobank sync for %s: %d imported, %d skipped", user_id, imported, skipped)
     return {

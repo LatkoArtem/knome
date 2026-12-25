@@ -1,17 +1,13 @@
 """
-Spending Forecaster.
-
-Day 1–89:   rule-based linear projection from recent daily averages.
-Day 90+:    LSTM activates (stub prepared, interface stable).
-
-Returns a 30-day category-level forecast.
+Spending forecast: average spending per day in each category, multiplied by 30.
+No trained model, no seasonality.
 """
 from __future__ import annotations
 
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +24,7 @@ class CategoryForecast:
 
 @dataclass
 class ForecastResult:
-    model: str                                  # "insufficient_data" | "linear" | "lstm"
+    model: str                                  # "insufficient_data" | "linear"
     currency: str
     window_days: int                            # how many days of history used
     total_projected_30d: float
@@ -67,7 +63,7 @@ def predict(transactions: list[dict]) -> ForecastResult:
         )
 
     earliest = min(dates)
-    window_days = max((date.today() - earliest).days, 1)
+    window_days = (date.today() - earliest).days + 1
 
     # Aggregate spend by category
     by_category: dict[str, float] = defaultdict(float)
@@ -90,14 +86,11 @@ def predict(transactions: list[dict]) -> ForecastResult:
             currency=currency,
         ))
 
-    model = "lstm" if window_days >= 90 else "linear"
-    warning = "" if window_days >= 90 else f"Лінійний прогноз ({window_days} дн. даних). LSTM активується після 90 дн."
-
     return ForecastResult(
-        model=model,
+        model="linear",
         currency=currency,
         window_days=window_days,
         total_projected_30d=round(total_30d, 2),
         categories=category_forecasts,
-        warning=warning,
+        warning=f"Лінійний прогноз за {window_days} дн. даних",
     )
