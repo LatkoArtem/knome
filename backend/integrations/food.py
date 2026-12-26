@@ -111,7 +111,7 @@ _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
 
     # Common dishes / страви
     "борщ": (40, 1.8, 1.4, 5.2),
-    "suп": (35, 2.0, 1.2, 4.5),
+    "суп": (35, 2.0, 1.2, 4.5),
     "soup": (35, 2.0, 1.2, 4.5),
     "омлет": (184, 10.9, 14.8, 1.9),
     "omelette": (184, 10.9, 14.8, 1.9),
@@ -269,21 +269,27 @@ async def _search_off(query: str) -> Optional[dict]:
     return None
 
 
+def _outgoing(query: str) -> str:
+    """The only words of a message that may leave the computer: the first food in it, three words at most."""
+    return " ".join(re.findall(r"[^\W\d_][\w'’ʼ-]*", _UA_SPLIT.split(query)[0])[:3])
+
+
 async def search_food(query: str) -> Optional[dict]:
     """
     Look up nutrition data for a food item.
     1. Checks built-in DB (fast, offline)
-    2. Falls back to Open Food Facts API
+    2. Falls back to Open Food Facts API with a short name
     Returns per-100g nutrients, or None if not found.
     """
     result = _lookup_builtin(query)
     if result:
         return result
-    return await _search_off(query)
+    name = _outgoing(query)
+    return await _search_off(name) if name else None
 
 
 _DEFAULT_PORTIONS: dict[str, int] = {
-    "soup": 300, "борщ": 300, "suп": 300,
+    "soup": 300, "борщ": 300, "суп": 300,
     "drink": 250, "juice": 250, "milk": 250, "coffee": 150, "кава": 150,
     "bread": 60, "хліб": 60,
     "banana": 120, "банан": 120,

@@ -1,43 +1,73 @@
 import re
-from graph.queries import add_checkin, add_food_entry, days_ago, get_recent_checkins
+from graph.queries import add_checkin, add_food_entry, average, days_ago, get_recent_checkins
 from llm.client import llm_respond
 from llm.prompts import HEALTH_SYSTEM
 from llm.context import format_context
 from integrations.food import search_food, estimate_portion, calculate_nutrients
 
-_CHECKIN_KW = ["спав", "спала", "настрій", "самопочуття", "слept", "mood", "check-in", "чекін",
+_CHECKIN_KW = ["спав", "спала", "настрій", "самопочуття", "slept", "mood", "check-in", "чекін",
                "стомл", "втомл", "виснаж", "не по собі", "нікудишній", "погано себе"]
 _NEGATIVE_MOOD_KW = ["нікудишній", "жахливий", "погано", "не по собі", "стомл", "виснаж", "немає сил",
                      "нема сил", "все погано", "важко", "втомився", "втомилась"]
-_FOOD_KW = ["з'їв", "з'їла", "поїв", "поїла", "ate", "food", "їжа:", "з'їм"]
 _SUMMARY_KW = ["здоров", "самопочуття", "настрій", "health", "how am i", "check-in", "статус"]
 
+_NUMBER = r"(\d+(?:[.,]\d+)?)"
+_HOURS = rf"{_NUMBER}\s*(?:годин\w*|год\b|г\b|hours?\b|hrs?\b|h\b)"
+_SLEEP = r"(?:спав|спала|\bсон\b|сну\b|slept|sleep)"
+_MOOD = r"(?:настрій|самопочуття|mood)"
+_ENERGY = r"(?:енергі\w|energy)"
 
-def _parse_sleep(text: str) -> float:
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(годин|год\b|hours?\b|h\b|г\b)", text)
-    if m:
-        return float(m.group(1).replace(",", "."))
-    return 0.0
+# Whole words only: "late" and "hated" are not meals
+_FOOD = re.compile(r"\b(?:(?:з['’ʼ]ї(?:в|ла|м)|поїв|поїла|ate)\b|(?:їжа|food)\s*:)(.*)", re.S)
+_MEAL = re.compile(r"\b(?:на|for)\s+(?:сніданок|обід|вечерю|breakfast|lunch|dinner)\b")
+_GRAMS = re.compile(r"\b\d+\s*(?:г|гр|грам\w*|g|grams?)\b(?:\s+of\b)?")
+# The name of a food ends at a punctuation mark or where another thought begins
+_FOOD_END = re.compile(
+    r"[,.;:!?](?=\s|$)|[()\n]|\s[-–—]\s|\b(?:"
+    r"at|in|on|by|to|from|because|but|while|when|after|before|since|so|then|that|which|today|yesterday|i|my|"
+    r"у|в|до|бо|але|коли|після|перед|щоб|тому|потім|який|яка|яке|сьогодні|вчора|вдома|я|мій|моя|мої"
+    r")\b"
+)
 
 
-def _parse_score(text: str, keywords: list[str]) -> int:
-    for kw in keywords:
-        if kw in text:
-            m = re.search(rf"{kw}[\s:]+(\d+)", text)
-            if m:
-                return min(10, max(1, int(m.group(1))))
-    m = re.search(r"(\d+)\s*/\s*10", text)
-    if m:
-        return min(10, max(1, int(m.group(1))))
-    return 5
+def _parse_sleep(text: str) -> float | None:
+    for pattern in (
+        rf"{_SLEEP}[^,.;!?\d]*,?\s*{_HOURS}",                     # slept only 7 hours
+        rf"{_SLEEP}[\s:]+{_NUMBER}(?!\d|[.,]\d|\s*(?:хв|min|раз|times))",  # slept 7
+        rf"{_HOURS}\s+(?:of\s+)?{_SLEEP}",                         # 7 hours of sleep
+    ):
+        if m := re.search(pattern, text):
+            hours = float(m.group(1).replace(",", "."))
+            return hours if hours <= 24 else None
+    return None
+
+
+def _parse_score(text: str, word: str) -> int | None:
+    """The number that belongs to the word: "mood 8", "mood is 8", "mood was really good today 8/10"."""
+    m = (
+        re.search(rf"{word}[^,.;!?\d]*(\d+)\s*/\s*10\b", text)
+        or re.search(rf"{word}(?:\s+[^\W\d]+){{0,2}}[\s:=–-]*(\d+)(?!\d|\s*(?:год|г\b|хв|h\b|hour|min))", text)
+    )
+    return min(10, max(1, int(m.group(1)))) if m else None
+
+
+def _parse_checkin(text: str) -> tuple[float | None, int | None, int | None]:
+    """Sleep, mood and energy. None means that the message does not name it."""
+    return _parse_sleep(text), _parse_score(text, _MOOD), _parse_score(text, _ENERGY)
+
+
+def mentions_food(text: str) -> bool:
+    return bool(_FOOD.search(text.lower()))
 
 
 def _parse_food_name(text: str) -> str:
-    for kw in ["з'їв", "з'їла", "поїв", "поїла", "ate", "їжа:"]:
-        if kw in text:
-            idx = text.index(kw) + len(kw)
-            return text[idx:].strip().rstrip(",.!?")
-    return text.strip()
+    """What was eaten: the words after "ate" up to the end of the phrase, without the rest of the message."""
+    m = _FOOD.search(text)
+    if not m:
+        return ""
+    name = _GRAMS.sub(" ", _MEAL.sub(" ", m.group(1))).strip()
+    name = " ".join(_FOOD_END.split(name, maxsplit=1)[0].split())
+    return re.sub(r"\s+(?:і|й|та|з|зі|and|with)$", "", name)
 
 
 def _llm_prompt(action: str, user_message: str, context: dict | None) -> str:
@@ -48,107 +78,103 @@ def _llm_prompt(action: str, user_message: str, context: dict | None) -> str:
     return "\n\n".join(parts)
 
 
+async def _log_food(user_id: str, food_name: str, user_message: str) -> tuple[str, str]:
+    """Save a meal. Returns the answer and the same facts for the model."""
+    nutrition = await search_food(food_name)
+    if not nutrition:
+        add_food_entry(user_id, food_name, method="manual")
+        return (
+            f"Записав їжу: {food_name}. Калорії не знайдено в базі.",
+            f"Logged food: «{food_name}». Nutrition data not found in Open Food Facts.",
+        )
+    portion = estimate_portion(food_name, user_message)
+    macros = calculate_nutrients(nutrition, portion)
+    add_food_entry(
+        user_id, food_name,
+        calories=macros["calories"],
+        protein=macros["protein"],
+        fat=macros["fat"],
+        carbs=macros["carbs"],
+        method="openfoodfacts",
+    )
+    return (
+        f"Записав: {food_name} (~{portion}г) — "
+        f"{macros['calories']} ккал | "
+        f"Б: {macros['protein']}г | "
+        f"Ж: {macros['fat']}г | "
+        f"В: {macros['carbs']}г",
+        f"Logged food: «{food_name}» (~{portion}g portion). "
+        f"Nutrition: {macros['calories']} kcal, "
+        f"protein {macros['protein']}g, fat {macros['fat']}g, carbs {macros['carbs']}g. Saved.",
+    )
+
+
+def _log_checkin(
+    user_id: str, sleep: float | None, mood: int | None, energy: int | None, text: str
+) -> tuple[str, str]:
+    """Save a check-in. Returns the answer and the same facts for the model."""
+    add_checkin(user_id, sleep, mood, energy, text)
+    face = "" if mood is None else " ❤️" if mood >= 7 else " 😐" if mood >= 5 else " 💙"
+    short = sleep is not None and sleep < 6
+    parts = [
+        "Сон: не вказано" if sleep is None else f"Сон: {sleep}г" + (" (замало!)" if short else ""),
+        "Настрій: не вказано" if mood is None else f"Настрій: {mood}/10",
+        "Енергія: не вказано" if energy is None else f"Енергія: {energy}/10",
+    ]
+    facts = []
+    if sleep is not None:
+        facts.append(f"sleep {sleep}h" + (" (insufficient, <6h)" if short else " (good)" if sleep >= 7 else ""))
+    if mood is not None:
+        facts.append(f"mood {mood}/10")
+    if energy is not None:
+        facts.append(f"energy {energy}/10")
+    return f"Check-in записано!{face}\n" + " | ".join(parts), f"Logged health check-in: {', '.join(facts)}. Saved."
+
+
 async def process(user_message: str, user_id: str, context: dict | None = None) -> tuple[str, list]:
     text = user_message.lower()
+    is_checkin = "?" not in text and any(w in text for w in _CHECKIN_KW)
 
-    # Food entry
-    if any(w in text for w in _FOOD_KW):
-        food_name = _parse_food_name(text)
-        if food_name:
-            # Look up nutrition data from Open Food Facts
-            nutrition = await search_food(food_name)
-            if nutrition:
-                portion = estimate_portion(food_name, user_message)
-                macros = calculate_nutrients(nutrition, portion)
-                add_food_entry(
-                    user_id, food_name,
-                    calories=macros["calories"],
-                    protein=macros["protein"],
-                    fat=macros["fat"],
-                    carbs=macros["carbs"],
-                    method="openfoodfacts",
-                )
-                fallback = (
-                    f"Записав: {food_name} (~{portion}г) — "
-                    f"{macros['calories']} ккал | "
-                    f"Б: {macros['protein']}г | "
-                    f"Ж: {macros['fat']}г | "
-                    f"В: {macros['carbs']}г"
-                )
-                action = (
-                    f"Logged food: «{food_name}» (~{portion}g portion). "
-                    f"Nutrition: {macros['calories']} kcal, "
-                    f"protein {macros['protein']}g, fat {macros['fat']}g, carbs {macros['carbs']}g. Saved."
-                )
-            else:
-                add_food_entry(user_id, food_name, method="manual")
-                fallback = f"Записав їжу: {food_name}. Калорії не знайдено в базі."
-                action = f"Logged food: «{food_name}». Nutrition data not found in Open Food Facts."
+    # One message may hold a check-in and a meal: both are saved
+    saved = []
+    if is_checkin and (values := _parse_checkin(text)) != (None, None, None):
+        saved.append(_log_checkin(user_id, *values, text))
+    if food_name := _parse_food_name(text):
+        saved.append(await _log_food(user_id, food_name, user_message))
+    if saved:
+        fallback = "\n".join(answer for answer, _ in saved)
+        action = " ".join(facts for _, facts in saved)
+        response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
+        # The parsed numbers always come first: they show what was saved
+        return (f"{fallback}\n\n{response}" if response else fallback), []
 
-            response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
-            return response or fallback, []
-
+    if mentions_food(text):
         fallback = "Що їв? Наприклад: «З'їв гречку з куркою»"
         action = "User wants to log food but no food name detected."
         response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
         return response or fallback, []
 
-    # Check-in
-    if any(w in text for w in _CHECKIN_KW):
-        sleep = _parse_sleep(text)
-        mood = _parse_score(text, ["настрій", "mood"])
-        energy = _parse_score(text, ["енергія", "energy"])
-
-        if sleep == 0.0 and mood == 5 and energy == 5:
-            is_negative = any(w in text for w in _NEGATIVE_MOOD_KW)
-            is_fatigue = any(w in text for w in ["стомл", "втомл", "виснаж", "немає сил", "нема сил"])
-            if is_fatigue:
-                fallback = (
-                    "Часта втома — це сигнал: треба перевірити сон і відпочинок 💙\n"
-                    "Зроби чекін щоб відстежити стан здоров'я:\n"
-                    "«Спав N годин, настрій X, енергія Y»"
-                )
-            elif is_negative:
-                fallback = (
-                    "Схоже, сьогодні не найкращий день 💙\n"
-                    "Зроби швидкий чекін — це допоможе мені відстежити твій настрій і сон:\n"
-                    "«Спав 7 годин, настрій 4, енергія 3»"
-                )
-            else:
-                fallback = "Розкажи про сон і настрій! Зроби чекін:\n«Спав 7 годин, настрій 8, енергія 7»"
-            action = "User mentioned feeling unwell/tired. Ask for check-in: sleep hours, mood 1-10, energy 1-10."
-            response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
-            # Always use fallback as prefix so health keywords appear
-            return f"{fallback}\n\n{response}" if response else fallback, []
-
-        add_checkin(user_id, sleep, mood, energy, text)
-
-        sleep_note = ""
-        if sleep and sleep < 6:
-            sleep_note = "insufficient sleep (<6h)"
-        elif sleep >= 7:
-            sleep_note = "good sleep"
-
-        metrics = []
-        if sleep:
-            metrics.append(f"sleep {sleep}h")
-        metrics.append(f"mood {mood}/10")
-        metrics.append(f"energy {energy}/10")
-
-        fallback_parts = [f"Сон: {sleep}г" + (" (замало!)" if sleep and sleep < 6 else "") if sleep else "",
-                          f"Настрій: {mood}/10" + ("" if re.search(r"настрій|mood|\d\s*/\s*10", text) else " (не вказано)"),
-                          f"Енергія: {energy}/10" + ("" if re.search(r"енергія|energy", text) else " (не вказано)")]
-        fallback = f"Check-in записано! {'❤️' if mood >= 7 else '😐' if mood >= 5 else '💙'}\n" + " | ".join(p for p in fallback_parts if p)
-
-        action = (
-            f"Logged health check-in: {', '.join(metrics)}. "
-            f"{('Note: ' + sleep_note) if sleep_note else ''} Saved."
-        )
+    if is_checkin:
+        is_negative = any(w in text for w in _NEGATIVE_MOOD_KW)
+        is_fatigue = any(w in text for w in ["стомл", "втомл", "виснаж", "немає сил", "нема сил"])
+        if is_fatigue:
+            fallback = (
+                "Часта втома — це сигнал: треба перевірити сон і відпочинок 💙\n"
+                "Зроби чекін щоб відстежити стан здоров'я:\n"
+                "«Спав N годин, настрій X, енергія Y»"
+            )
+        elif is_negative:
+            fallback = (
+                "Схоже, сьогодні не найкращий день 💙\n"
+                "Зроби швидкий чекін — це допоможе мені відстежити твій настрій і сон:\n"
+                "«Спав 7 годин, настрій 4, енергія 3»"
+            )
+        else:
+            fallback = "Розкажи про сон і настрій! Зроби чекін:\n«Спав 7 годин, настрій 8, енергія 7»"
+        action = "User mentioned feeling unwell/tired. Ask for check-in: sleep hours, mood 1-10, energy 1-10."
         response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
-        # Always prefix with the actual parsed data so personalization checks pass
-        if response:
-            return f"{fallback}\n\n{response}", []
-        return fallback, []
+        # Always use fallback as prefix so health keywords appear
+        return f"{fallback}\n\n{response}" if response else fallback, []
 
     # Summary
     if any(w in text for w in _SUMMARY_KW):
@@ -158,17 +184,16 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             action = "User asked for health summary but no check-ins recorded yet."
             response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
             return response or fallback, []
-        avg_mood = sum(c["mood"] for c in checkins) / len(checkins)
-        avg_sleep = sum(c["sleep_hours"] for c in checkins) / len(checkins)
+        avg_mood, avg_sleep = average(checkins, "mood"), average(checkins, "sleep_hours")
         fallback = (
             f"Здоров'я за тиждень:\n"
-            f"• Середній настрій: {avg_mood:.1f}/10\n"
-            f"• Середній сон: {avg_sleep:.1f}г\n"
+            f"• Середній настрій: {'не вказано' if avg_mood is None else f'{avg_mood}/10'}\n"
+            f"• Середній сон: {'не вказано' if avg_sleep is None else f'{avg_sleep}г'}\n"
             f"• Check-in записів: {len(checkins)}"
         )
         action = (
             f"User requested health summary. "
-            f"Last 7 check-ins: avg mood {avg_mood:.1f}/10, avg sleep {avg_sleep:.1f}h, {len(checkins)} entries."
+            f"Last 7 days: average mood out of 10: {avg_mood}, average sleep in hours: {avg_sleep}, {len(checkins)} check-ins."
         )
         response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
         return response or fallback, []

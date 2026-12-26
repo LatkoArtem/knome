@@ -4,10 +4,10 @@ import os
 import tempfile
 import uuid
 
-_tmp = tempfile.mkdtemp(prefix="knome-test-")
+_tmp = tempfile.TemporaryDirectory(prefix="knome-test-", ignore_cleanup_errors=True)  # deleted when Python exits
 os.environ.update(
-    KUZU_DB_PATH=os.path.join(_tmp, "graph.db"),
-    AUTH_DB_PATH=os.path.join(_tmp, "auth.db"),
+    KUZU_DB_PATH=os.path.join(_tmp.name, "graph.db"),
+    AUTH_DB_PATH=os.path.join(_tmp.name, "auth.db"),
     JWT_SECRET="only-for-tests-only-for-tests-only-for-tests",
     ENV="test",
 )
@@ -16,6 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.limiter import limiter
+from auth import db as auth_db
+from graph import schema
 from integrations import food
 from llm import client as llm
 from main import app
@@ -27,15 +29,23 @@ limiter.enabled = False
 def server():
     with TestClient(app) as client:
         yield client
+    # Windows does not delete open files
+    schema._conn.close()
+    schema._db.close()
+    auth_db._get_conn().close()
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch):
-    async def not_found(_query):
-        return None
+def sent_out(monkeypatch):
+    """No network. Returns the list of names that would have gone to Open Food Facts."""
+    names = []
+
+    async def not_found(query):
+        names.append(query)
 
     monkeypatch.setattr(food, "_search_off", not_found)
     monkeypatch.setattr(llm, "_checked", (math.inf, False))  # Ollama is not there and nobody asks again
+    return names
 
 
 class Person:

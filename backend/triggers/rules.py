@@ -78,21 +78,19 @@ async def rule_learning_gap(user_id: str) -> Optional[str]:
 
 
 async def rule_low_mood_streak(user_id: str) -> Optional[str]:
-    """Pattern: 4 consecutive check-ins with mood < 5."""
-    checkins = get_recent_checkins(user_id, limit=4)
-    if len(checkins) < 4:
-        return None
-    if not all(c["mood"] < 5 for c in checkins):
+    """Pattern: mood < 5 in the last 4 check-ins that name it."""
+    moods = [c["mood"] for c in get_recent_checkins(user_id, limit=30) if c["mood"] is not None][:4]
+    if len(moods) < 4 or max(moods) >= 5:
         return None
 
     ctx = get_user_context(user_id)
     name = ctx.get("user", {}).get("name", "")
-    avg = round(sum(c["mood"] for c in checkins) / len(checkins), 1)
+    avg = round(sum(moods) / len(moods), 1)
     name_part = f", {name}" if name else ""
     fallback = f"Привіт{name_part} 💙 Помітив що настрій останніми днями {avg}/10. Як справи?"
     return await _llm_or(
         "You are Knome. The user had 4 consecutive low mood check-ins. Send a caring, brief (1-2 sentences) message in Ukrainian. Don't be dramatic.",
-        f"User: {name}. Last 4 moods: {[c['mood'] for c in checkins]}. Avg: {avg}/10.",
+        f"User: {name}. Last 4 moods: {moods}. Avg: {avg}/10.",
         fallback,
     )
 

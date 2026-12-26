@@ -17,8 +17,11 @@ _CURRENCY_MAP = {
     "usd": "USD", "$": "USD", "дол": "USD",
     "eur": "EUR", "€": "EUR", "євро": "EUR",
 }
-_CURRENCY = r"(?:грн|uah|usd|\$|€|eur|дол|євро)"
-_NUMBER = r"\d+(?:[.,]\d+)?"
+_CURRENCY = r"(?:грн|uah|₴|usd|\$|€|eur|дол|євро)"
+# Groups of three digits are thousands: 1 200, 1,200.50, 1 500,50. Money has no third decimal place
+_SEP = "[ \u00a0\u202f,.]"
+_GROUPED = rf"[1-9]\d{{0,2}}(?:{_SEP}\d{{3}})+(?:[.,]\d{{1,2}})?(?!\d)"
+_NUMBER = rf"(?<![\d.,])(?:{_GROUPED}|\d+(?:[.,]\d+)?)"
 _SPENT = "витратив|витратила|купив|купила|заплатив|заплатила|spent|paid|bought"
 _ON = "(?:на|за|on|for)"
 
@@ -27,28 +30,25 @@ def _month_start() -> str:
     return date.today().replace(day=1).isoformat()
 
 
+def _to_float(number: str) -> float:
+    if re.fullmatch(_GROUPED, number):
+        number = re.sub(rf"{_SEP}(?=\d{{3}})", "", number)
+    return float(number.replace(",", "."))
+
+
 def _parse_amount_currency(text: str) -> tuple[float, str] | None:
-    patterns = [
-        r"(\d+(?:[.,]\d+)?)\s*(грн|uah|usd|\$|€|eur|дол|євро)",
-        r"(грн|uah|usd|\$|€|eur|дол|євро)\s*(\d+(?:[.,]\d+)?)",
-    ]
-    for pat in patterns:
-        m = re.search(pat, text, re.IGNORECASE)
-        if m:
-            groups = m.groups()
-            try:
-                amount = float(groups[0].replace(",", "."))
-                cur = _CURRENCY_MAP.get(groups[1].lower(), "UAH")
-            except (ValueError, IndexError):
-                try:
-                    amount = float(groups[1].replace(",", "."))
-                    cur = _CURRENCY_MAP.get(groups[0].lower(), "UAH")
-                except (ValueError, IndexError):
-                    continue
-            return amount, cur
+    for pattern in (rf"(?P<n>{_NUMBER})\s*(?P<cur>{_CURRENCY})", rf"(?P<cur>{_CURRENCY})\s*(?P<n>{_NUMBER})"):
+        if m := re.search(pattern, text, re.IGNORECASE):
+            return _to_float(m["n"]), _CURRENCY_MAP[m["cur"].lower()]
     # "spent 250 on groceries": no currency means hryvnia. "spent 2 hours on..." is not money
     m = re.search(rf"(?:{_SPENT})\s+({_NUMBER})(?=\s+{_ON}\s)", text, re.IGNORECASE)
-    return (float(m.group(1).replace(",", ".")), "UAH") if m else None
+    return (_to_float(m[1]), "UAH") if m else None
+
+
+def is_expense(text: str) -> bool:
+    """The message says that money was spent and how much."""
+    text = text.lower()
+    return any(w in text for w in _SPEND_KW) and _parse_amount_currency(text) is not None
 
 
 def _description(message: str) -> str:

@@ -37,8 +37,8 @@ _FINANCE_KW = [
     "spent", "spend", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
 ]
 _HEALTH_KW = [
-    "спав", "спала", "сон", "настрій", "їжа", "з'їв", "здоров",
-    "самопочуття", "check-in", "чекін", "sleep", "mood", "food", "health", "ate",
+    "спав", "спала", "сон", "настрій", "їжа", "здоров",
+    "самопочуття", "check-in", "чекін", "sleep", "slept", "mood", "food", "health",
     "стомл", "втомл", "виснаж", "немає сил", "нема сил",
     "не по собі", "погано себе", "погано мені", "голова болить",
     "нікудишній", "поганий настрій", "жахливий настрій",
@@ -97,10 +97,12 @@ _HOME_KW = [
 
 def _classify_domain(text: str) -> str:
     text_lower = text.lower()
+    if financial_agent.is_expense(text_lower):
+        return "finance"  # "spent 300 on a course" is about money, whatever it was spent on
     scores = {
         "learning": sum(1 for w in _LEARNING_KW if w in text_lower),
         "finance": sum(1 for w in _FINANCE_KW if w in text_lower),
-        "health": sum(1 for w in _HEALTH_KW if w in text_lower),
+        "health": sum(1 for w in _HEALTH_KW if w in text_lower) + health_agent.mentions_food(text_lower),
         "workout": sum(1 for w in _WORKOUT_KW if w in text_lower),
         "productivity": sum(1 for w in _PRODUCTIVITY_KW if w in text_lower),
         "reflection": sum(1 for w in _REFLECTION_KW if w in text_lower),
@@ -242,17 +244,19 @@ async def run_general(state: KnomeState) -> dict:
     if any(w in text_lower for w in _WEEKLY_KW):
         from graph.queries import (
             days_ago, get_spending, get_recent_checkins,
-            get_learning_sessions, get_recent_workout_sessions, get_life_goals,
+            get_learning_sessions, get_recent_workout_sessions, get_life_goals, average,
         )
         uid, week = state["user_id"], days_ago(6)
         domain_parts: list[str] = []
 
         try:
             checkins = get_recent_checkins(uid, since=week)
-            if checkins:
-                avg_sleep = sum(c["sleep_hours"] for c in checkins) / len(checkins)
-                avg_mood = sum(c["mood"] for c in checkins) / len(checkins)
-                domain_parts.append(f"Здоров'я: сон {avg_sleep:.1f}г, настрій {avg_mood:.1f}/10")
+            avg_sleep, avg_mood = average(checkins, "sleep_hours"), average(checkins, "mood")
+            health = [f"сон {avg_sleep}г"] if avg_sleep is not None else []
+            if avg_mood is not None:
+                health.append(f"настрій {avg_mood}/10")
+            if health:
+                domain_parts.append(f"Здоров'я: {', '.join(health)}")
         except Exception:
             pass
 

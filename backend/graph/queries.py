@@ -122,11 +122,14 @@ def get_user_context(user_id: str) -> dict:
 
     health_ctx: dict = {}
     if checkins:
-        health_ctx["recent"] = checkins
-        health_ctx["avg_mood"] = round(sum(c["mood"] for c in checkins) / len(checkins), 1)
-        health_ctx["avg_sleep"] = round(sum(c["sleep_hours"] for c in checkins) / len(checkins), 1)
-        health_ctx["last_sleep"] = checkins[0]["sleep_hours"]
-        health_ctx["last_mood"] = checkins[0]["mood"]
+        last_day = [c for c in checkins if c["date"][:10] == checkins[0]["date"][:10]]
+        known = {
+            "avg_mood": average(checkins, "mood"),
+            "avg_sleep": average(checkins, "sleep_hours"),
+            "last_sleep": next((c["sleep_hours"] for c in last_day if c["sleep_hours"] is not None), None),
+            "last_mood": next((c["mood"] for c in last_day if c["mood"] is not None), None),
+        }
+        health_ctx = {"recent": checkins, **{k: v for k, v in known.items() if v is not None}}
 
     learning_ctx: dict = {}
     if sessions:
@@ -169,19 +172,19 @@ def _detect_patterns(health: dict, learning: dict, finance: dict) -> list[str]:
     patterns = []
 
     if health:
-        last_sleep = health.get("last_sleep", 0)
-        avg_sleep = health.get("avg_sleep", 0)
-        last_mood = health.get("last_mood", 5)
-        avg_mood = health.get("avg_mood", 5)
-
-        if last_sleep > 0 and last_sleep < 6:
-            patterns.append(f"low_sleep_last_night:{last_sleep}h")
-        if avg_sleep > 0 and last_sleep > 0 and last_sleep < avg_sleep - 1:
-            patterns.append("sleep_below_average")
-        if last_mood < 5:
-            patterns.append(f"low_mood_today:{last_mood}/10")
-        if avg_mood > 0 and last_mood < avg_mood - 1.5:
-            patterns.append("mood_declining")
+        # A value that nobody named is absent, and the average is there whenever the last value is
+        if "last_sleep" in health:
+            last_sleep = health["last_sleep"]
+            if last_sleep < 6:
+                patterns.append(f"low_sleep_last_night:{last_sleep}h")
+            if last_sleep < health["avg_sleep"] - 1:
+                patterns.append("sleep_below_average")
+        if "last_mood" in health:
+            last_mood = health["last_mood"]
+            if last_mood < 5:
+                patterns.append(f"low_mood_today:{last_mood}/10")
+            if last_mood < health["avg_mood"] - 1.5:
+                patterns.append("mood_declining")
 
     if learning:
         total_min = learning.get("total_minutes", 0)
@@ -324,9 +327,16 @@ def get_recent_checkins(user_id: str, limit: int = 1000, since: str = "") -> lis
     return [{"mood": r[0], "sleep_hours": r[1], "energy": r[2], "date": r[3]} for r in rows]
 
 
+def average(checkins: list[dict], field: str) -> float | None:
+    """Mean of the values that the user named. None if there are none."""
+    values = [c[field] for c in checkins if c[field] is not None]
+    return round(sum(values) / len(values), 1) if values else None
+
+
 def add_checkin(
-    user_id: str, sleep_hours: float, mood: int, energy: int, notes: str = "", date: str = ""
+    user_id: str, sleep_hours: float | None, mood: int | None, energy: int | None, notes: str = "", date: str = ""
 ) -> str:
+    """None stands for a value that the user did not name. It is stored as NULL and does not count anywhere."""
     conn = get_connection()
     cid = str(uuid.uuid4())
     conn.execute(

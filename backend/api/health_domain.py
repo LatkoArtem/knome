@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from graph.queries import (
-    add_checkin, add_food_entry, days_ago, get_recent_checkins, get_recent_food_entries, user_exists,
+    add_checkin, add_food_entry, average, days_ago, get_recent_checkins, get_recent_food_entries, user_exists,
 )
 
 router = APIRouter()
@@ -24,15 +24,13 @@ async def health_summary(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
     checkins = get_recent_checkins(user_id, since=days_ago(6))
-    avg_mood = sum(c["mood"] for c in checkins) / len(checkins) if checkins else 0
-    avg_sleep = sum(c["sleep_hours"] for c in checkins) / len(checkins) if checkins else 0
     food = get_recent_food_entries(user_id, limit=1000, since=days_ago(6))
     days_with_food = len({f["date"][:10] for f in food})
     return {
         "recent_checkins": checkins,
         "avg_calories_7d": round(sum(f["calories"] for f in food) / days_with_food) if food else None,
-        "avg_mood_7d": round(avg_mood, 1),
-        "avg_sleep_7d": round(avg_sleep, 1),
+        "avg_mood_7d": average(checkins, "mood"),
+        "avg_sleep_7d": average(checkins, "sleep_hours"),
         "checkin_count": len(checkins),
     }
 
