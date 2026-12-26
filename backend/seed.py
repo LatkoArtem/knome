@@ -60,7 +60,7 @@ def _fill(uid: str) -> None:
     for topic in TOPICS:
         q.upsert_topic_review(uid, topic, quality=4)
     get_connection().execute(
-        "MATCH (:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview {topic_name: 'sql'}) SET r.next_review_date = $day",
+        "MATCH (:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview {topic_name: 'SQL'}) SET r.next_review_date = $day",
         {"uid": uid, "day": q.days_ago(2)},
     )
     q.add_goal(uid, "learning", "Пройти курс із SQL")

@@ -121,7 +121,7 @@ def _classify_domain(text: str) -> str:
         "learning": sum(1 for w in _LEARNING_KW if w in text_lower) + learning_agent.is_session(text),
         "finance": sum(1 for w in _FINANCE_KW if w in text_lower),
         "health": sum(1 for w in _HEALTH_KW if w in text_lower) + health_agent.mentions_food(text_lower),
-        "workout": sum(1 for w in _WORKOUT_KW if w in text_lower),
+        "workout": sum(1 for w in _WORKOUT_KW if w in text_lower) + workout_agent.lists_exercises(text_lower),
         "productivity": sum(1 for w in _PRODUCTIVITY_KW if w in text_lower),
         "reflection": sum(1 for w in _REFLECTION_KW if w in text_lower),
         "relationships": sum(1 for w in _RELATIONSHIPS_KW if w in text_lower),

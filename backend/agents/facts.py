@@ -32,6 +32,8 @@ _AHEAD = re.compile(
     re.I,
 )
 _WOULD = re.compile(r"\s+би?\b", re.I)  # "купив би"
+# For a list without a verb of its own, "жим 80кг 4×5": it did not happen if the message has one of these anywhere
+_NOT_DONE = re.compile(r"\b(?:не|майже|з?робити|зроблю|виконати|виконаю|not|never|almost|to do)\b|n['’ʼ]t\b", re.I)
 
 DAY_WORDS = r"\b(?:the day before yesterday|позавчора|вчора|учора|yesterday|сьогодні|today)\b"
 NOT_SAVED = "Нічого не записано: я зберігаю лише те, що вже відбулося."
@@ -61,6 +63,11 @@ def _clauses(text: str) -> list[tuple[str, str]]:
 def told(text: str, words: re.Pattern) -> str:
     """The message without the clauses where the words did not happen: "не купив каву, купив чай" gives "купив чай"."""
     return "".join(clause + end for clause, end in _clauses(text) if _happened(clause, end, words))
+
+
+def is_plain(text: str) -> bool:
+    """Nothing in the message is denied, planned or asked about."""
+    return not any(sign.search(text) for sign in (_NOT_DONE, _UNREAL, _AHEAD))
 
 
 def without(text: str, words: re.Pattern) -> str:

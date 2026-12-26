@@ -120,7 +120,7 @@ def test_study_session_plans_a_review(person):
     person.ask("Позаймався Python 45 хвилин")
     summary = person.get("/api/learning/summary/{id}").json()
     assert (summary["total_minutes"], summary["recent_sessions"][0]["topic"]) == (45, "Python")
-    assert person.get("/api/learning/due/{id}").json()["all"][0]["topic_name"] == "python"
+    assert person.get("/api/learning/due/{id}").json()["all"][0]["topic_name"] == "Python"
 
 
 def test_second_study_session_moves_the_same_review(person):
@@ -129,7 +129,7 @@ def test_second_study_session_moves_the_same_review(person):
     assert sorted(s["duration"] for s in sessions) == [90, 120]
     [review] = person.get("/api/learning/due/{id}").json()["all"]
     in_six_days = (date.today() + timedelta(days=6)).isoformat()
-    assert (review["topic_name"], review["interval_days"], review["next_review_date"]) == ("sql", 6, in_six_days)
+    assert (review["topic_name"], review["interval_days"], review["next_review_date"]) == ("SQL", 6, in_six_days)
 
 
 def test_time_guessed_from_pages_is_called_a_guess(person):
@@ -172,6 +172,9 @@ def test_task_from_the_chat_is_on_the_list(person):
     ("сходив у зал на 1 годину", "60 хв", 60, 60, []),
     ("completed workout: bench 80kg 4x5", "Тривалість: не вказано", None, None, [("bench", "80.0")]),
     ("trained legs today: squat 100 kg 3x8 and bench 60kg 4x10", "Тривалість", None, None, [("bench", "60.0"), ("squat", "100.0")]),
+    ("bench 80kg 4x5", "Тривалість: не вказано", None, None, [("bench", "80.0")]),
+    ("сьогодні зробила біцепс 12,5 кг 3×12", "Тривалість: не вказано", None, None, [("біцепс", "12.5")]),
+    ("вправи: планка 3×60, 40 хв", "40 хв", 40, 40, [("планка", "0.0")]),
 ])
 def test_workout_is_saved_as_it_was_told(person, message, answer, duration, minutes_this_week, exercises):
     assert answer in person.ask(message)[0]
@@ -181,6 +184,18 @@ def test_workout_is_saved_as_it_was_told(person, message, answer, duration, minu
     assert sorted((e["name"], e["weight"]) for e in saved) == exercises
     summary = person.get("/api/workout/summary/{id}").json()
     assert (summary["sessions_this_week"], summary["minutes_this_week"]) == (1, minutes_this_week)
+
+
+def test_exercises_that_the_app_asks_for_go_to_the_saved_workout(person):
+    add_workout_session(person.id, 45, date=_days_ago(1))
+    hint = re.search("Хочеш записати вправи.*«(.+)»", person.ask("gym for 1 hour")[0])[1]
+    added, _, advice = person.ask(hint, "вчора тяга 60кг 4×8", "яку вагу на жим у тренуванні?")
+    assert "Вправи додано до записаного тренування" in added and "80 кг → рекомендую 82.5 кг" in advice
+    exercises = {}
+    for workout in person.get("/api/workout/sessions/{id}").json()["sessions"]:
+        logged = person.get(f"/api/workout/session/{workout['id']}/exercises").json()["exercises"]
+        exercises[workout["duration"]] = sorted(e["name"] for e in logged)
+    assert exercises == {60: ["жим", "присід"], 45: ["тяга"]}
 
 
 def test_workout_without_a_duration_does_not_count_in_minutes(person):
@@ -519,8 +534,8 @@ def test_journal_entry_does_not_invent_mood_and_energy(person):
     ("Позаймався Python 45 хвилин", "45 хв навчання. Тема: Python."),
     ("Прочитав 60 сторінок", "Тема: не вказано."),
     ("вдячний за 1. сонце 2. каву", "Подяку записано: сонце, каву."),
-    ("додай ціль: вивчити SQL", "«Вивчити sql»"),
-    ("ціль навчання: SQL", "«Sql»"),
+    ("додай ціль: вивчити SQL", "«Вивчити SQL»"),
+    ("ціль навчання: SQL", "«SQL»"),
 ])
 def test_answer_shows_what_was_saved_with_a_model_too(person, ollama, message, shown):
     assert shown in person.ask(message)[0]
@@ -542,6 +557,19 @@ def test_name_is_saved_without_the_words_around_it(person, message, page, name):
     person.ask(message)
     records = person.get("/api/user/export/{id}").json()["records"]
     assert [r["name"] for r in records.get(page, [])] == ([name] if name else [])
+
+
+@pytest.mark.parametrize("message, company, position", [
+    ("подав заявку до Приклад Софт", "Приклад Софт", "Невідома позиція"),
+    ("Подала заявку до приклад софт на посаду аналітика великих даних.", "приклад софт", "аналітика великих даних"),
+    ("надіслав резюме до компанії «Приклад-Софт» вчора і чекаю", "Приклад-Софт", "Невідома позиція"),
+    ("подав заявку на вакансію аналітика в компанії Приклад Софт, зарплата 3000 usd", "Приклад Софт", "аналітика"),
+    ("applied for Data Analyst at Example Soft. Waiting", "Example Soft", "Data Analyst"),
+])
+def test_job_application_keeps_the_whole_name(person, message, company, position):
+    assert f"{position} @ {company}" in person.ask(message)[0]
+    [saved] = person.get("/api/user/export/{id}").json()["records"]["JobApplication"]
+    assert (saved["company"], saved["position"]) == (company, position)
 
 
 def test_missing_model_is_not_asked(person, ollama, monkeypatch):

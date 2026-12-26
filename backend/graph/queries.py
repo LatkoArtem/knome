@@ -390,7 +390,7 @@ def get_topic_review(user_id: str, topic_name: str) -> dict | None:
     conn = get_connection()
     rows = _query_all(
         conn,
-        "MATCH (u:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview {topic_name: $topic}) "
+        "MATCH (u:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview) WHERE lower(r.topic_name) = $topic "
         "RETURN r.id, r.topic_name, r.ease_factor, r.interval_days, r.repetitions, "
         "r.next_review_date, r.last_review_date",
         {"uid": user_id, "topic": topic_name.lower()},
@@ -410,8 +410,8 @@ def upsert_topic_review(user_id: str, topic_name: str, quality: int) -> dict:
     from ml.sm2 import sm2_next, next_review_date as _next_date
     from datetime import date
 
-    topic_key = topic_name.lower().strip()
-    existing = get_topic_review(user_id, topic_key)
+    topic_name = topic_name.strip()
+    existing = get_topic_review(user_id, topic_name)  # "sql" and "SQL" are one topic
     today = date.today().isoformat()
     conn = get_connection()
 
@@ -437,14 +437,14 @@ def upsert_topic_review(user_id: str, topic_name: str, quality: int) -> dict:
         conn.execute(
             "CREATE (:TopicReview {id: $id, topic_name: $topic, ease_factor: $ef, "
             "interval_days: $iv, repetitions: $reps, next_review_date: $nrd, last_review_date: $today})",
-            {"id": rid, "topic": topic_key, "ef": ef, "iv": interval, "reps": reps,
+            {"id": rid, "topic": topic_name, "ef": ef, "iv": interval, "reps": reps,
              "nrd": nrd, "today": today},
         )
         conn.execute(
             "MATCH (u:User {id: $uid}), (r:TopicReview {id: $rid}) CREATE (u)-[:HAS_REVIEW]->(r)",
             {"uid": user_id, "rid": rid},
         )
-        return {"id": rid, "topic_name": topic_key, "ease_factor": ef,
+        return {"id": rid, "topic_name": topic_name, "ease_factor": ef,
                 "interval_days": interval, "repetitions": reps,
                 "next_review_date": nrd, "last_review_date": today}
 
@@ -652,6 +652,10 @@ def add_workout_session(
         {"uid": user_id, "sid": sid},
     )
     return sid
+
+
+def set_workout_notes(session_id: str, notes: str) -> None:
+    get_connection().execute("MATCH (s:WorkoutSession {id: $sid}) SET s.notes = $notes", {"sid": session_id, "notes": notes})
 
 
 def add_exercise_log(

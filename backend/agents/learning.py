@@ -22,7 +22,8 @@ _STUDIED = re.compile(  # only the past; "read" and "practice" look the same in 
     r"studied|learned|learnt|practi[cs](?:ed|ing|e)|read(?:ing)?)\b",
     re.I,
 )
-_GOAL_KW = ["хочу вивчити", "додай ціль", "ціль навч", "want to learn", "new goal"]
+# With the end of the word and the colon: "ціль навчання: SQL" is "SQL"
+_ADD_GOAL = re.compile(r"(?:(?:хочу вивчити|додай ціль|ціль навч|want to learn|new goal)\w*[\s:—–-]*)+", re.I)
 _PROGRESS_KW = ["прогрес", "скільки", "статус", "яка ціль", "моє навчання", "progress", "how am i", "summary"]
 _RECALL_KW = ["що я вчив", "що вчив", "що я читав", "що читав", "що вивчав", "що я вивчав",
               "what did i learn", "what did i study", "recall", "що було сьогодні"]
@@ -144,15 +145,9 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         return f"{saved}\n\n{response}" if response else saved, []
 
     # Add goal
-    if any(text.startswith(kw) or kw in text for kw in _GOAL_KW):
-        for kw in _GOAL_KW:
-            if kw in text:
-                # "ціль навчання: SQL" is "SQL", without the end of the word and the colon
-                desc = re.sub(r"^\w*[\s:—–-]*", "", text[text.index(kw) + len(kw):]).strip().capitalize()
-                break
-        else:
-            desc = text.capitalize()
-        desc = desc or "Нова ціль"
+    if goal := _ADD_GOAL.search(user_message):
+        desc = user_message[goal.end():].strip()
+        desc = desc[:1].upper() + desc[1:] or "Нова ціль"
         add_goal(user_id, "learning", desc)
         fallback = f"Ціль додано: «{desc}». Вперед!"
         action = f"Added new learning goal: «{desc}»."

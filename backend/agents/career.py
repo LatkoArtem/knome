@@ -2,7 +2,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date
-from agents.facts import told
+from agents.facts import DAY_WORDS, told
 from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import CAREER_SYSTEM
@@ -22,22 +22,27 @@ _LIST_KW        = {"мої навички", "my skills", "список нави�
                    "мої заявки", "my applications", "список заявок"}
 
 
+# Where the name of a company ends: "до Приклад Софт на посаду аналітика", "at Example Soft yesterday"
+_NAME_END = (
+    r"(?=\s*(?:[,;!?(\n]|\.(?!\w)|[—–-]\s|$)|\s+(?:"
+    rf"(?:на|в|у|до|як|і|й|та|але|бо|and|but|зарплата|salary|зп)\b|{DAY_WORDS}))"
+)
+
+
 def _parse_job_application(text: str) -> tuple[str, str, str]:
     """Extract company, position, salary from job application message."""
-    # Try to find company name (after "в компанії", "в", "at", "до")
+    # Try to find company name (after "в компанії", "at", "до")
     company = ""
-    for pattern in [r"в компанії\s+([A-Za-zА-Яа-яІіЄєЇїҐґ\w\s]+?)(?:,|$|\.|зарплата|salary)",
-                    r"\bat\s+([A-Za-z\w\s]+?)(?:,|$|\.|salary)",
-                    r"до\s+([A-Za-zА-Яа-яІіЄєЇїҐґ\w]+)"]:
-        m = re.search(pattern, text, re.IGNORECASE)
+    for lead in (r"в компанії", r"\bat", r"\bдо(?:\s+компанії)?"):
+        m = re.search(rf"{lead}\s+[«\"]?(\w.*?)[»\"]?{_NAME_END}", text, re.IGNORECASE)
         if m:
-            company = m.group(1).strip()
+            company = m.group(1)
             break
 
     # Try to find position (after "на вакансію", "на посаду", "position")
     position = ""
-    for pattern in [r"(?:на вакансію|на посаду|position[:\s]+)\s*([A-Za-zА-Яа-яІіЄєЇїҐґ\s]+?)(?:\s+в|\s+до|,|$)",
-                    r"(?:заявку на|applied for)\s+([A-Za-z\s]+?)(?:\s+at|\s+в|,|$)"]:
+    for pattern in [r"(?:на вакансію|на посаду|position[:\s]+)\s*([A-Za-zА-Яа-яІіЄєЇїҐґ\s]+?)(?:\s+(?:в|до)\b|[,.]|$)",
+                    r"(?:заявку на|applied for)\s+([A-Za-z\s]+?)(?:\s+(?:at|в|до)\b|[,.]|$)"]:
         m = re.search(pattern, text, re.IGNORECASE)
         if m:
             position = m.group(1).strip()

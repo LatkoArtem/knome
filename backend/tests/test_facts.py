@@ -20,6 +20,7 @@ def _records(person):
     pytest.param([
         "Сьогодні не потренувався", "не зробила тренування", "haven't worked out this week", "Tomorrow, gym for 1 hour",
         "Plan for tomorrow: gym 1 hour, read 30 pages, sleep 8 hours",
+        "Завтра жим 80кг 4×5, присід 100кг 3×8", "не робив жим 80кг 4×5", "Тренер сказав робити жим 80кг 4×5",
     ], id="workout"),
     pytest.param([
         "I haven't slept for 20 hours", "не спав 24 години", "no sleep for 20 hours", "I need 8 hours of sleep",
@@ -40,6 +41,7 @@ def test_phrase_without_a_record_and_without_a_hint_saves_nothing_either(person)
     person.ask(
         "Скільки я витратив, 500 грн чи більше?", "Is 6 hours of sleep enough?", "I want to read 30 pages",
         "I trained a model for 2 hours", "I worked out the budget", "Everything worked out well", "finished my workout plan",
+        "яку вагу на жим 4×5", "жим 80кг 4×5?", "посилка 30x40 см, 5 кг", "режим роботи 5х2",
         "завтра починаю 25 хв", "не подав заявку на вакансію аналітика", "не зателефонував мамі",
     )
     assert _records(person) == {}
@@ -72,6 +74,7 @@ def test_fact_next_to_a_plan_or_a_denial_is_saved(person, phrase, page, fields):
     ("позавчора спав 5 годин, настрій 3", "CheckIn", 2, {"sleep_hours": 5, "mood": 3}),
     ("вчора вчив SQL 2 години", "LearningSession", 1, {"duration": 120, "topic_id": "SQL"}),
     ("Вчора тренувалась 45 хв", "WorkoutSession", 1, {"duration": 45}),
+    ("вчора жим 80кг 4×5", "WorkoutSession", 1, {"notes": "вчора жим 80кг 4×5"}),
     ("the day before yesterday ate pizza", "FoodEntry", 2, {"name": "pizza"}),
     ("сьогодні витратив 100 грн на каву", "Transaction", 0, {"amount": 100}),
     ("спав краще ніж вчора, 8 годин", "CheckIn", 0, {}),
