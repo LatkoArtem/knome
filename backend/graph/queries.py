@@ -270,10 +270,9 @@ def get_recent_transactions(user_id: str, limit: int = 20, since: str = "") -> l
 
 
 def in_main_currency(transactions: list[dict]) -> list[dict]:
-    """Only the most used currency: 20 USD and 20 UAH must not become 40."""
-    if not transactions:
-        return []
-    main = Counter(t["currency"] for t in transactions).most_common(1)[0][0]
+    """Only the most used currency, UAH on a tie: 20 USD and 20 UAH must not become 40."""
+    used = Counter(t["currency"] for t in transactions)
+    main = max(used, key=lambda currency: (used[currency], currency == "UAH"), default="")
     return [t for t in transactions if t["currency"] == main]
 
 

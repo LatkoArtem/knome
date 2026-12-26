@@ -133,6 +133,11 @@ def test_other_currencies_are_named_next_to_the_total(person):
     assert (limit["spent"], limit["currency"]) == (440, "UAH")
 
 
+def test_one_payment_abroad_does_not_change_the_main_currency(person):
+    total = person.ask("Витратив 500 грн на їжу", "Заплатив $20 за Spotify", "Скільки я витратив?")[2]
+    assert "всього: 500 UAH + 20 USD" in total and "їжа: 500" in total
+
+
 def test_net_worth_is_counted_for_each_currency(person):
     for kind, field, amount, currency in (
         ("asset", "value", 84000, "UAH"), ("asset", "value", 1000, "USD"), ("debt", "amount", 1500, "USD"), ("debt", "amount", 200, "EUR"),
