@@ -14,7 +14,7 @@ export const useStore = create(
       isConnected: false,
       isLoading: false,
       streamingContent: '',
-      language: 'ua',
+      language: globalThis.navigator?.language?.startsWith('uk') ? 'ua' : 'en', // the first visit, then the saved choice
       theme: 'dark',
 
       setAuth: ({ user_id, token, email = null, name }) => set((s) => ({

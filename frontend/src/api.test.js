@@ -28,6 +28,19 @@ beforeEach(() => {
   }
 })
 
+test('the first visit takes the language of the browser, the next one the saved choice', async () => {
+  const open = async (language) => {
+    Object.defineProperty(globalThis, 'navigator', { value: { language }, configurable: true })
+    return (await import(`./store/index.js?${Math.random()}`)).useStore
+  }
+  for (const [browser, language] of [['uk-UA', 'ua'], ['uk', 'ua'], ['en-GB', 'en'], ['de', 'en']]) {
+    delete saved['knome-store']
+    assert.equal((await open(browser)).getState().language, language)
+  }
+  ;(await open('uk')).getState().setLanguage('en')
+  assert.equal((await open('uk')).getState().language, 'en')
+})
+
 test('an expired token is replaced once for many calls', async () => {
   const answers = await Promise.all([api('/a'), api('/b'), api('/c')])
   assert.deepEqual(answers.map((r) => r.status), [200, 200, 200])

@@ -7,7 +7,7 @@ How Knome works inside, what to know before changing it, and what the first plan
 1. The browser opens `/ws/chat/{user_id}` and sends `{"auth": "<access token>"}` as the first message. A browser cannot add headers to a WebSocket, and a token in the address would end up in the server log. A wrong or expired token closes the socket with code 4401, and the client takes a new token and connects again.
 2. The server answers `{"ready": true}` and accepts messages like `{"text": "..."}`.
 3. A new user goes through the onboarding graph in `backend/agents/onboarding.py`: name, areas of interest, one question for each area.
-4. Everyone else goes through `backend/agents/orchestrator.py`. An amount of money next to a word like "spent" goes straight to the finance agent. For any other message it counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers.
+4. Everyone else goes through `backend/agents/orchestrator.py`. An amount of money next to a word like "spent" goes straight to the finance agent. For any other message it counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers. A message that starts with "задача:" or "add task" is always a task. A message longer than 4000 characters is refused.
 5. The agent reads the numbers out of the text with regular expressions, saves the record and builds an answer from a template. If Ollama has the model, the model gets the facts and writes the text of the answer. The records never depend on the model, except the spending category when keywords do not decide it.
 6. The answer goes back word by word as `{"token": "..."}` and ends with `{"done": true}`. Messages that Knome sends first look like `{"text": "...", "trigger_type": "..."}`.
 
@@ -34,7 +34,9 @@ How Knome works inside, what to know before changing it, and what the first plan
 
 ## Calculations
 
-A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart.
+A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart. The duration of a workout works the same way: without it the workout counts, its minutes do not.
+
+`backend/agents/duration.py` reads every duration: "1.5 hours", "1 год 30 хв", "45 min". Only pages turn into minutes by a guess, and the answer says so.
 
 None of these is a trained model.
 
@@ -42,7 +44,7 @@ None of these is a trained model.
 |---|---|---|
 | Burnout score | points for low mood, short sleep, low energy and a drop in learning, thresholds chosen by hand | `backend/ml/burnout.py` |
 | Spending forecast | average per day in each category, times 30 | `backend/ml/forecasting.py` |
-| Spending category | keywords, then the language model if it is there | `backend/ml/classifier.py` |
+| Spending category | stems of keywords at the start of a word, then the language model if it is there | `backend/ml/classifier.py` |
 | Review dates | the SM-2 algorithm | `backend/ml/sm2.py` |
 | Links between areas | rules, for example short sleep and little learning in the same week | `backend/graph/queries.py`, `backend/llm/insights.py` |
 

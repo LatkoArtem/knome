@@ -18,7 +18,7 @@ It works without a language model: built-in rules read the messages and write th
 
 ## What you can do with it
 
-- Log an expense, a check-in, a meal, a workout, a task or a learning session with one message in the chat, or fill in a form on its page.
+- Log an expense, a check-in, a workout, a task or a learning session with one message in the chat, or fill in a form on its page. Meals are logged only in the chat.
 - Ask "How much did I spend?" and get the total of the month by category.
 - Set a monthly limit for a category and see how much of it is spent.
 - Review topics on the dates picked by SM-2, a spaced repetition algorithm.
@@ -89,7 +89,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and sign in, register or continue without an account as a guest.
+Open http://localhost:5173 and sign in, register or continue without an account as a guest. The interface opens in Ukrainian if that is the language of your browser, and in English otherwise. The EN / UA button in the chat switches it.
 
 To get answers from a model, install Ollama and run `ollama pull qwen2.5:7b`. The label in the chat changes from "rules, no model" to the name of the model. This mode is tested only against a stub of the Ollama API, not yet with a real model.
 
@@ -106,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 124 backend tests and 6 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
+There are 196 backend tests and 7 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, the monthly total and limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
 
 What was checked and how:
 
@@ -117,6 +117,7 @@ What was checked and how:
 ## What it does not do yet
 
 - The answers are in Ukrainian only, and so is the first conversation with a guest. The rules understand short messages in Ukrainian and simple ones in English.
+- The category of an expense comes from a list of keywords. Without a known word the expense goes to "other"; the form on the finance page lets you pick the category yourself.
 - One message goes to one area: "slept 7 hours, spent 200 on food" saves only the expense. A check-in and a meal in one message are both saved.
 - One server process only: Kuzu lets a single process open the database. Kuzu itself is no longer developed, so its version is fixed in `requirements.txt`.
 - The records and the Monobank token are stored without encryption.

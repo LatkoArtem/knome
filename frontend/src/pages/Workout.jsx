@@ -234,7 +234,7 @@ export default function Workout() {
                 <li key={s.id || i} className="flex items-center justify-between px-5 py-3 hover:bg-zinc-800/20 transition-colors">
                   <span className="text-xs text-zinc-500 tabular-nums shrink-0">{s.date?.slice(0, 10)}</span>
                   <div className="flex items-center gap-3 text-xs font-medium">
-                    <span className="text-blue-400">⏱ {s.duration} {t('dashboard.unit_min')}</span>
+                    {s.duration != null && <span className="text-blue-400">⏱ {s.duration} {t('dashboard.unit_min')}</span>}
                     {s.rating > 0 && (
                       <span className="text-amber-400">{'⭐'.repeat(Math.min(s.rating, 5))}</span>
                     )}

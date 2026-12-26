@@ -65,7 +65,10 @@ function Shell({ children }) {
 function LanguageSync() {
   const { i18n } = useTranslation()
   const language = useStore((s) => s.language)
-  useEffect(() => { i18n.changeLanguage(language) }, [language, i18n])
+  useEffect(() => {
+    i18n.changeLanguage(language)
+    document.documentElement.lang = language === 'ua' ? 'uk' : 'en'
+  }, [language, i18n])
   return null
 }
 
