@@ -2,6 +2,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date
+from agents.facts import told
 from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import CAREER_SYSTEM
@@ -9,6 +10,9 @@ from llm.prompts import CAREER_SYSTEM
 _SKILL_KW       = {"навичка", "скіл", "skill", "вміння", "додати навичку", "вивчив", "освоїв"}
 _ACHIEVEMENT_KW = {"досягнення", "achievement", "виконав", "зробив", "реалізував", "запустив", "закінчив"}
 _JOB_KW         = {"вакансі", "вакансію", "заявку", "подав заявку", "job application", "applied for"}
+# What the person did: "не подав заявку" and "хочу подати заявку" are not an application
+_APPLIED = re.compile(r"\b(?:(?:пода|надісла|відправи)(?:в|ла)\s+(?:\w+\s+)?(?:заявку|резюме)|applied for)\b|^\s*job application\b", re.I)
+_DID = re.compile(r"\b(?:вивчи|освої|викона|зроби|реалізува|запусти|закінчи)(?:в|ла)\b", re.I)
 _LIST_KW        = {"мої навички", "my skills", "список навичок", "мої досягнення", "my achievements",
                    "мої заявки", "my applications", "список заявок"}
 
@@ -69,14 +73,15 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
                 return f"Останні досягнення: {names}.", updates
             return "Досягнень ще немає — є час це виправити!", updates
 
-    if any(k in low for k in _JOB_KW):
+    if _APPLIED.search(told(message, _APPLIED)):
         company, position, salary = _parse_job_application(message)
         jid = q.add_job_application(user_id, company, position, salary, message)
         updates.append({"type": "job_application_added", "id": jid})
         salary_str = f" (зарплата: {salary})" if salary else ""
         return f"Заявку на вакансію записано! 💪\n{position} @ {company}{salary_str}\nТримаємо кулаки!", updates
 
-    if any(k in low for k in _SKILL_KW):
+    fact = told(message, _DID).lower()
+    if any(k in fact for k in _SKILL_KW):
         # Extract skill name — everything after the keyword
         name = message
         for kw in _SKILL_KW:
@@ -86,7 +91,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
         updates.append({"type": "career_skill_added", "name": name, "id": sid})
         return f"Навичку «{name}» додано на рівні 5/10!", updates
 
-    if any(k in low for k in _ACHIEVEMENT_KW):
+    if any(k in fact for k in _ACHIEVEMENT_KW):
         title = message[:80].strip()
         aid = q.add_achievement(user_id, title, "", "medium", "")
         updates.append({"type": "achievement_added", "id": aid})
@@ -95,7 +100,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
     # Job search / career change intent
     _JOB_CHANGE_KW = ["змінити роботу", "нова робота", "шукаю роботу", "знайти роботу",
                       "пошук роботи", "нова посада", "змінити місце"]
-    if any(k in low for k in _JOB_CHANGE_KW):
+    if any(k in low for k in _JOB_CHANGE_KW) or any(k in low for k in _JOB_KW):
         skills = q.get_career_skills(user_id)
         jobs = q.get_job_applications(user_id)
         skill_note = ""

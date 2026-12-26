@@ -1,5 +1,6 @@
 /* node --test: the session logic of api.js against a stub of the server */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 
 const saved = {}
@@ -39,6 +40,18 @@ test('the first visit takes the language of the browser, the next one the saved 
   }
   ;(await open('uk')).getState().setLanguage('en')
   assert.equal((await open('uk')).getState().language, 'en')
+})
+
+test('both languages have every text, with the errors of the sign-in page', () => {
+  const keys = (texts, path = '') =>
+    Object.entries(texts).flatMap(([key, text]) => (typeof text === 'object' ? keys(text, `${path}${key}.`) : `${path}${key}`))
+  const [en, ua] = ['en', 'ua'].map((language) =>
+    JSON.parse(readFileSync(new URL(`./locales/${language}.json`, import.meta.url), 'utf8')))
+  assert.deepEqual(keys(en).sort(), keys(ua).sort())
+  for (const error of ['error', 'error_401', 'error_409', 'error_429', 'error_name', 'error_email', 'error_password']) {
+    assert.match(en.login[error], /^[A-Z][a-z]/)
+    assert.match(ua.login[error], /^[А-ЯІЇЄҐ]/)
+  }
 })
 
 test('an expired token is replaced once for many calls', async () => {

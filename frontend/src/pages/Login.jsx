@@ -31,7 +31,11 @@ export default function Login() {
         body: JSON.stringify(body),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.detail?.[0]?.msg ?? data.detail ?? data.error ?? t('login.error')); return }
+      if (!res.ok) {
+        // The server writes in Ukrainian, so the page has its own text for each status or, after 422, for the wrong field
+        setError(t([`login.error_${data.detail?.[0]?.loc?.at(-1) ?? res.status}`, 'login.error']))
+        return
+      }
       setAuth({ user_id: data.user_id, token: data.token, email: data.email, name: data.name })
       navigate('/chat')
     } catch { setError(t('login.error_connection')) }

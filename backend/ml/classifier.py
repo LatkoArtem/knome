@@ -2,7 +2,7 @@
 Transaction category classifier.
 
 Rule-based scoring always runs first (works offline, zero latency).
-LLM is called only when rule confidence < 0.6 and Ollama is reachable.
+The model is asked only when no keyword matches and Ollama is reachable.
 
 Supported categories mirror the frontend CATEGORIES list:
   їжа | транспорт | розваги | навчання | здоров'я | комунальні | одяг | інше
@@ -130,7 +130,7 @@ async def classify(
     use_llm: bool = True,
 ) -> tuple[str, float, str]:
     """
-    Full classifier: rule-based first, LLM fallback if uncertain.
+    Keywords first, the model only for a text without any.
     Returns (category, confidence, source) where source = "rule" | "llm" | "default".
     """
     if not description.strip():
@@ -138,13 +138,9 @@ async def classify(
 
     cat, conf = classify_rule(description)
 
-    if conf >= 0.6:
+    if conf > 0 or not use_llm:
         return cat, conf, "rule"
 
-    if not use_llm:
-        return cat, conf, "rule"
-
-    # LLM fallback — only if Ollama available
     try:
         from llm.client import llm_respond
         cats_str = " | ".join(ALL_CATEGORIES)

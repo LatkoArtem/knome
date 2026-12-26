@@ -5,7 +5,7 @@ import math
 import re
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from agents.health import _parse_checkin, _parse_food_name
 from agents.learning import _extract_topic
 from agents.onboarding import _extract_name
 from agents.workout import _parse_duration
+from integrations.food import _lookup_builtin
 from graph.queries import add_checkin, add_learning_session, add_transaction, add_workout_session
 from llm import client as llm
 from ml.classifier import classify_sync
@@ -163,6 +164,13 @@ def test_task_from_the_chat_is_on_the_list(person):
     ("потренувався 1,5 години", "Тренування записано! 90 хв.", 90, 90, []),
     ("потренувався, жим 80кг 4×5", "Тривалість: не вказано", None, None, [("жим", "80.0")]),
     ("потренувався 60 хв: жим 82,5кг 4×5, присід 100кг 3×8", "60 хв", 60, 60, [("жим", "82.5"), ("присід", "100.0")]),
+    ("потренувався, жим 4×5 80кг", "Тривалість: не вказано", None, None, [("жим", "80.0")]),
+    ("did a workout 40 min", "40 хв", 40, 40, []),
+    ("gym for 1 hour", "60 хв", 60, 60, []),
+    ("worked out 40 min", "40 хв", 40, 40, []),
+    ("сходив у зал на 1 годину", "60 хв", 60, 60, []),
+    ("completed workout: bench 80kg 4x5", "Тривалість: не вказано", None, None, [("bench", "80.0")]),
+    ("trained legs today: squat 100 kg 3x8 and bench 60kg 4x10", "Тривалість", None, None, [("bench", "60.0"), ("squat", "100.0")]),
 ])
 def test_workout_is_saved_as_it_was_told(person, message, answer, duration, minutes_this_week, exercises):
     assert answer in person.ask(message)[0]
@@ -249,6 +257,24 @@ def test_food_calories_come_from_the_built_in_table(person, sent_out):
     person.ask("З'їв кіноа")
     saved = person.get("/api/user/export/{id}").json()["records"]["FoodEntry"]
     assert {f["name"]: f["method"] for f in saved} == {"банан": "builtin", "кіноа": "manual"}
+
+
+@pytest.mark.parametrize("name, kcal", [
+    ("банани", 89), ("apples", 52), ("boiled eggs", 155), ("chicken breast", 165), ("chicken soup", 35), ("суп гороховий", 35),
+    ("каву без цукру", 2), ("coffee without sugar", 2), ("огірок", 16),
+    ("гречку з куркою", 254), ("борщ зі сметаною", 123),  # the average of the two
+    # a word inside another word is not that food, and the start of a name is not the food
+    ("steak", None), ("eggplant", None), ("pineapple", None), ("grapefruit", None), ("час", None), ("apple pie", None),
+    ("quinoa with chicken", None),
+])
+def test_food_is_found_by_whole_words(name, kcal):
+    found = _lookup_builtin(name)
+    assert (found and found["calories_per_100g"]) == kcal
+
+
+def test_unknown_food_is_looked_up_on_the_internet(person, sent_out):
+    person.ask("ate steak", "ate eggplant", "З'їв гречку з куркою")
+    assert sent_out == ["steak", "eggplant"]
 
 
 @pytest.mark.parametrize("message", [
@@ -348,6 +374,11 @@ def _moods(person, *moods):
         add_checkin(person.id, 8, mood, 8, date=_days_ago(day))
 
 
+def _tired(person, mood):
+    for day in range(3):
+        add_checkin(person.id, 4, mood, 2, date=_days_ago(day))
+
+
 def _spend(person, today):
     for day in range(1, 8):
         add_transaction(person.id, 100, "UAH", "їжа", "обід", date=_days_ago(day))
@@ -363,10 +394,29 @@ def _spend(person, today):
     (_moods, [4, 5, 4, 4, 4], []),
     (_spend, [200], ["spending_anomaly"]),
     (_spend, [150], []),
+    (_tired, [2], ["burnout_risk"]),
+    (_tired, [9], []),
 ])
 def test_reminder_comes_when_it_should(person, prepare, value, reminders):
     prepare(person, *value)
     assert [kind for kind, _text in asyncio.run(rules.evaluate_all(person.id))] == reminders
+
+
+def test_morning_message_comes_until_the_checkin_of_today(person):
+    add_checkin(person.id, 8, 8, 8, date=_days_ago(1))
+    assert "Доброго ранку, Олена" in asyncio.run(rules.rule_morning_checkin(person.id))
+    add_checkin(person.id, 8, 8, 8)
+    assert asyncio.run(rules.rule_morning_checkin(person.id)) is None
+
+
+def test_weekly_message_comes_to_everyone(person):
+    assert "Тиждень завершено" in asyncio.run(rules.rule_weekly_report(person.id))
+
+
+def test_schedule_of_the_messages(server):
+    friday = datetime(2026, 1, 2, 23, 50, tzinfo=engine._scheduler.timezone)
+    first = {job.id: f"{job.trigger.get_next_fire_time(None, friday):%a %H:%M %Z}" for job in engine._scheduler.get_jobs()}
+    assert first == {"morning_checkin": "Sat 09:00 EET", "weekly_report": "Sun 10:00 EET", "pattern_scan": "Sat 00:00 EET"}
 
 
 @pytest.fixture
@@ -403,6 +453,7 @@ def test_closing_one_tab_keeps_the_other(person):
 
 class OllamaStub(BaseHTTPRequestHandler):
     prompts: list = []
+    reply = "Відповідь моделі"
 
     def log_message(self, *args):
         pass
@@ -420,7 +471,7 @@ class OllamaStub(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        self._send({"model": "stub", "message": {"role": "assistant", "content": "Відповідь моделі"}, "done": True})
+        self._send({"model": "stub", "message": {"role": "assistant", "content": self.reply}, "done": True})
 
 
 @pytest.fixture
@@ -443,6 +494,19 @@ def test_model_answers_when_it_is_there(person, ollama):
     assert "45 minutes" in json.dumps(OllamaStub.prompts[0]["messages"])
 
 
+def test_model_chooses_a_category_only_when_no_word_is_known(person, ollama, monkeypatch):
+    monkeypatch.setattr(OllamaStub, "reply", "транспорт")
+    known, unknown = person.ask("spent 250 on groceries", "spent 250 on a zorb")
+    assert known.startswith("Записав: 250.0 UAH — їжа.") and unknown.startswith("Записав: 250.0 UAH — транспорт.")
+
+
+def test_model_does_not_touch_the_fixed_confirmations(person, ollama):
+    fixed = person.ask("задача: здати звіт", "виконав задачу здати звіт", "потренувався 40 хв", "купити молоко", "вдячний за сонце", "новий контакт Марія")
+    assert OllamaStub.prompts == [] and not any("Відповідь моделі" in answer for answer in fixed)
+    written = person.ask("вчив SQL 30 хв", "витратив 60 грн на каву", "спав 7 годин", "Привіт")
+    assert all("Відповідь моделі" in answer for answer in written)
+
+
 def test_missing_model_is_not_asked(person, ollama, monkeypatch):
     monkeypatch.setattr(llm, "MODEL", "not-pulled")
     assert person.get("/api/health").json()["model"] is None
@@ -458,6 +522,7 @@ def test_missing_model_is_not_asked(person, ollama, monkeypatch):
     ("spent $1,200 on a laptop", 1200, "USD", "a laptop"),
     ("витратив 300 на книгу", 300, "UAH", "книгу"),
     ("витратив 300 на курс", 300, "UAH", "курс"),
+    ("bought a phone for $500, it was worth it", 500, "USD", "a phone, it was worth it"),
     ("spent 300 on a course to learn SQL", 300, "UAH", "a course to learn SQL"),
 ])
 def test_expense_is_understood(person, message, amount, currency, description):
@@ -469,7 +534,8 @@ def test_expense_is_understood(person, message, amount, currency, description):
 def test_question_about_money_in_english_and_time_that_is_not_money(person):
     _, total, hours = person.ask("spent 250 on groceries", "How much did I spend?", "spent 2 hours on reading")
     assert "250 UAH" in total
-    assert "Записав" not in hours
+    assert "120 хв навчання" in hours and "UAH" not in hours
+    assert len(person.get("/api/finance/summary/{id}").json()["recent_transactions"]) == 1
 
 
 def test_answer_does_not_wait_for_a_model_that_is_away(person):

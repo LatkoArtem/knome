@@ -1,3 +1,4 @@
+import re
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
@@ -11,6 +12,7 @@ import agents.relationships as relationships_agent
 import agents.career as career_agent
 import agents.goals as goals_agent
 import agents.home as home_agent
+from agents.facts import told
 from graph.queries import commit_updates, get_user_context
 from llm.client import llm_respond
 from llm.prompts import GENERAL_SYSTEM
@@ -78,7 +80,7 @@ _RELATIONSHIPS_KW = [
 _CAREER_KW = [
     "навичка", "скіл", "skill", "досягнення", "achievement", "кар'єра",
     "career", "резюме", "resume", "портфоліо", "portfolio", "cv",
-    "вакансі", "заявку", "job application", "подав заявку",
+    "вакансі", "заявку", "job application", "applied for", "подав заявку",
     "змінити роботу", "нова робота", "шукаю роботу", "знайти роботу",
     "пошук роботи", "нова посада", "змінити місце роботи",
 ]
@@ -95,16 +97,28 @@ _HOME_KW = [
 ]
 
 
+# "купити молоко", "завтра треба купити подарунок за 500 грн", "need to buy milk": the shopping list
+_TO_BUY = re.compile(
+    r"\s*(?:(?:сьогодні|завтра|ще|мені|нам|треба|потрібно|не забути|today|tomorrow|i|we|need to|have to|must|don['’]t forget to)\s+){0,4}"
+    r"(?:купити|buy)\s[^?]*$"
+)
+
+
 def _classify_domain(text: str) -> str:
     text_lower = text.lower()
-    if text_lower.startswith(tuple(productivity_agent._ADD_TASK_KW)):
+    if productivity_agent.is_task(text):
         return "productivity"  # "задача: купити квиток" is a task, whatever it is about
-    if financial_agent.is_expense(text_lower):
+    if financial_agent.is_expense(text):
         return "finance"  # "spent 300 on a course" is about money, whatever it was spent on
-    if text_lower.startswith("купити "):
-        return "home"  # the shopping list
+    if productivity_agent.is_task_report(text):
+        return "productivity"
+    if workout_agent.is_finished(text):
+        return "workout"
+    if _TO_BUY.match(text_lower):
+        return "home"
+    text_lower = told(text_lower, workout_agent._LOG)  # "не потренувався, спав 7 годин" is about sleep
     scores = {
-        "learning": sum(1 for w in _LEARNING_KW if w in text_lower),
+        "learning": sum(1 for w in _LEARNING_KW if w in text_lower) + learning_agent.is_session(text),
         "finance": sum(1 for w in _FINANCE_KW if w in text_lower),
         "health": sum(1 for w in _HEALTH_KW if w in text_lower) + health_agent.mentions_food(text_lower),
         "workout": sum(1 for w in _WORKOUT_KW if w in text_lower),
@@ -116,7 +130,7 @@ def _classify_domain(text: str) -> str:
         "home": sum(1 for w in _HOME_KW if w in text_lower),
     }
     best = max(scores, key=scores.get)
-    return best if scores[best] > 0 else "general"
+    return best if scores[best] > 0 else "workout" if workout_agent.is_missed(text) else "general"
 
 
 async def classify_intent(state: KnomeState) -> dict:
@@ -248,7 +262,7 @@ async def run_general(state: KnomeState) -> dict:
     if any(w in text_lower for w in _WEEKLY_KW):
         from graph.queries import (
             days_ago, get_spending, get_recent_checkins,
-            get_learning_sessions, get_recent_workout_sessions, get_life_goals, average,
+            get_learning_sessions, get_recent_workout_sessions, get_life_goals, average, spending_line,
         )
         uid, week = state["user_id"], days_ago(6)
         domain_parts: list[str] = []
@@ -267,7 +281,7 @@ async def run_general(state: KnomeState) -> dict:
         try:
             spending = get_spending(uid, since=week)
             if spending["count"]:
-                domain_parts.append(f"Фінанси: витрачено {spending['total']:.0f} {spending['currency']}")
+                domain_parts.append(f"Фінанси: витрачено {spending_line(spending)}")
         except Exception:
             pass
 

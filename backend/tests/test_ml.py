@@ -51,6 +51,19 @@ def test_burnout_sees_a_drop_in_learning():
     assert burnout.predict(fine, 1, 7).factors == ["learning_drop:85%"]
 
 
+@pytest.mark.parametrize("minutes, texts", [
+    ([], ["коротку сесію замість довгої", "Цього тижня ще немає навчання"]),
+    ([10], ["коротку сесію замість довгої"]),
+    ([40, 40], ["відстеж чи вплине це на навчання"]),
+])
+def test_short_night_and_learning_are_linked_once(person, minutes, texts):
+    add_checkin(person.id, 4, 8, 8)
+    for duration in minutes:
+        add_learning_session(person.id, duration, "")
+    tips = [tip["text"] for tip in person.get("/api/insights/{id}").json()["insights"]]
+    assert len(tips) == len(texts) and all(any(text in tip for tip in tips) for text in texts), tips
+
+
 def test_sm2_schedule():
     ease, interval, repetitions = 2.5, 0, 0
     intervals = []

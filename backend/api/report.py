@@ -38,7 +38,7 @@ async def generate_weekly_report(user_id: str):
         if "avg_sleep" in h:
             parts.append(f"Середній сон: {h['avg_sleep']}г.")
         if f.get("total_spent"):
-            parts.append(f"Витрати за тиждень: {f['total_spent']:.0f} {f.get('currency', 'UAH')}.")
+            parts.append(f"Витрати за тиждень: {f['total_spent']}.")
         if l.get("total_minutes"):
             parts.append(f"Навчання: {l['total_minutes']} хвилин у {l.get('session_count', 0)} сесіях.")
         parts.append("Продовжуй в тому ж темпі — ти молодець!")

@@ -2,6 +2,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, timedelta
+from agents.facts import told
 from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import RELATIONSHIPS_SYSTEM
@@ -15,6 +16,8 @@ _INTERACTION_KW = [
     "побачився з", "побачилася з", "спілкувався з", "спілкувалася з",
     "talked to", "met with", "called",
 ]
+_MET = re.compile("|".join([*_INTERACTION_KW, "познайомився", "познайомилась"]), re.I)
+
 
 def _nominative(name: str) -> str:
     """Best-effort Ukrainian genitive → nominative conversion for names."""
@@ -112,7 +115,8 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             return f"Найближчі дні народження: {names}.", updates
         return "Найближчих днів народження немає. Але в тебе є день народження друга? Назви ім'я — додам контакт!", updates
 
-    if any(k in low for k in _INTERACTION_KW):
+    fact = told(low, _MET)  # "не зателефонував" is not a call
+    if any(k in fact for k in _INTERACTION_KW):
         person = _extract_interaction_person(message, contacts)
         if person:
             existing = next((c for c in contacts if person.lower() in c["name"].lower()), None)
@@ -131,7 +135,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             return f"Твої контакти ({len(contacts)}): {names}.", updates
         return "Контактів ще немає — додай першого!", updates
 
-    if any(k in low for k in _ADD_KW):
+    if any(k in fact for k in _ADD_KW):
         # Minimal add — name extracted from message after keyword
         name_part = message
         for kw in _ADD_KW:

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api } from '../api'
 import { catName } from '../i18n'
+import OtherCurrencies from '../components/OtherCurrencies'
 
 /* ── Skeleton ──────────────────────────────────────────────── */
 function Skel({ w = 'w-full', h = 'h-4' }) {
@@ -157,6 +158,7 @@ export default function Dashboard() {
             <>
               <div className="stat-value-sm">{finance.total_spent?.toFixed(0)}
                 <span className="text-xs font-normal text-zinc-500 ml-1.5">{finance.currency}</span>
+                <OtherCurrencies spending={finance} />
               </div>
               <p className="text-xs text-zinc-500 mt-0.5">{finance.recent_transactions?.length ?? 0} {t('dashboard.unit_tx')}</p>
               {finance.by_category && (

@@ -6,6 +6,7 @@ import { useStore } from '../store'
 import { api } from '../api'
 import { isoDay } from '../dates'
 import { catName } from '../i18n'
+import OtherCurrencies from '../components/OtherCurrencies'
 import { IllustrationFinance } from '../components/Illustrations'
 
 const CATS = ['авто', 'їжа', 'транспорт', 'розваги', 'навчання', "здоров'я", 'комунальні', 'одяг', 'інше']
@@ -44,7 +45,7 @@ function MonobankCard({ userId, onSynced }) {
         body: JSON.stringify({ token: token.trim() }),
       })
       const d = await res.json()
-      if (!res.ok) { setMsg({ err: true, text: d.detail || t('finance.monobank_err') }); return }
+      if (!res.ok) { setMsg({ err: true, text: t([`finance.monobank_err_${res.status}`, 'finance.monobank_err']) }); return }
       setMsg({ err: false, text: t('finance.monobank_msg_connected', { name: d.name }) })
       setShowInput(false); setToken('')
       setStatus({ connected: true })
@@ -58,7 +59,7 @@ function MonobankCard({ userId, onSynced }) {
     try {
       const res = await api(`/monobank/sync/${userId}`, { method: 'POST' })
       const d = await res.json()
-      if (!res.ok) { setMsg({ err: true, text: d.detail || t('finance.monobank_err_sync') }); return }
+      if (!res.ok) { setMsg({ err: true, text: t([`finance.monobank_err_${res.status}`, 'finance.monobank_err_sync']) }); return }
       setMsg({ err: false, text: t('finance.monobank_msg_synced', { count: d.imported }) })
       onSynced()
     } catch { setMsg({ err: true, text: t('finance.monobank_err_sync') }) }
@@ -164,7 +165,7 @@ function SpendingChart({ transactions, currency }) {
 
 const BUDGET_CATS = ['їжа', 'транспорт', 'розваги', 'навчання', "здоров'я", 'комунальні', 'одяг', 'інше']
 
-function BudgetSection({ userId, currency }) {
+function BudgetSection({ userId }) {
   const { t } = useTranslation()
   const [budgets, setBudgets] = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -237,7 +238,7 @@ function BudgetSection({ userId, currency }) {
                   </div>
                   <div className="flex items-center gap-2 text-xs">
                     <span className={over ? 'text-red-400 font-semibold' : 'text-zinc-400'}>
-                      {b.spent.toFixed(0)} / {b.limit_amount.toFixed(0)} {currency}
+                      {b.spent.toFixed(0)} / {b.limit_amount.toFixed(0)} {b.currency}
                     </span>
                     <button onClick={() => remove(b.category)} className="text-zinc-700 hover:text-red-400 transition-colors">
                       <Trash2 className="w-3.5 h-3.5" />
@@ -360,7 +361,7 @@ export default function Finance() {
         )}
 
         {/* Budget */}
-        <BudgetSection userId={userId} currency={data?.currency || 'UAH'} />
+        <BudgetSection userId={userId} />
 
         {/* Summary */}
         {data && (
@@ -370,6 +371,7 @@ export default function Finance() {
                 <p className="section-label mb-1">{t('finance.summary_title')}</p>
                 <div className="stat-value">{data.total_spent?.toFixed(0)}
                   <span className="text-sm font-normal text-zinc-500 ml-1.5">{data.currency}</span>
+                  <OtherCurrencies spending={data} />
                 </div>
               </div>
               <span className="text-2xl">💸</span>

@@ -7,8 +7,8 @@ How Knome works inside, what to know before changing it, and what the first plan
 1. The browser opens `/ws/chat/{user_id}` and sends `{"auth": "<access token>"}` as the first message. A browser cannot add headers to a WebSocket, and a token in the address would end up in the server log. A wrong or expired token closes the socket with code 4401, and the client takes a new token and connects again.
 2. The server answers `{"ready": true}` and accepts messages like `{"text": "..."}`.
 3. A new user goes through the onboarding graph in `backend/agents/onboarding.py`: name, areas of interest, one question for each area.
-4. Everyone else goes through `backend/agents/orchestrator.py`. An amount of money next to a word like "spent" goes straight to the finance agent. For any other message it counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers. A message that starts with "задача:" or "add task" is always a task. A message longer than 4000 characters is refused.
-5. The agent reads the numbers out of the text with regular expressions, saves the record and builds an answer from a template. If Ollama has the model, the model gets the facts and writes the text of the answer. The records never depend on the model, except the spending category when keywords do not decide it.
+4. Everyone else goes through `backend/agents/orchestrator.py`. An amount of money next to a word like "spent" goes straight to the finance agent, a finished task or workout to its own agent, and "buy milk" to the shopping list. For any other message it counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers. A message that starts with "задача:" or "add task" is always a task. A message longer than 4000 characters is refused.
+5. The agent leaves out the parts of the message that did not happen (see below), reads the numbers out of the rest with regular expressions, saves the record and builds an answer from a template. If Ollama has the model, the model gets the facts and adds its own text to the answers about learning, money, health and general questions. The answers that confirm a task, a workout, a purchase, gratitude or a contact are always the template. The records never depend on the model, except the category of an expense without a single known keyword.
 6. The answer goes back word by word as `{"token": "..."}` and ends with `{"done": true}`. Messages that Knome sends first look like `{"text": "...", "trigger_type": "..."}`.
 
 ## Data
@@ -28,9 +28,15 @@ How Knome works inside, what to know before changing it, and what the first plan
 - If an old refresh token comes back more than 30 seconds after its use, somebody has copied it, and the whole session ends. The 30 seconds are for two tabs that refresh at the same moment.
 - A guest gets the same tokens as a registered user, without an email and a password. When the session ends, nobody can open the guest's records again.
 
+## What counts as a record
+
+`backend/agents/facts.py` splits a message into clauses and drops those where the word that makes a record ("bought", "slept", "studied", "worked out") is denied, planned, only imagined or asked about. "Didn't buy coffee for 60 UAH, bought tea for 40 UAH" saves the tea. If nothing is left, nothing is saved, and the answer says so. The same file finds "yesterday" and "the day before yesterday". It is a list of words, not an understanding of the text, so a new way to say "no" needs a new word there and a phrase in `backend/tests/test_facts.py`.
+
+A finished task closes only the task that the message names: the same words, or all the words of one name inside the other. If two tasks fit or none does, nothing is closed and the answer shows the list.
+
 ## Food and the network
 
-`backend/agents/health.py` takes the words after "ate" up to the end of the phrase as the name of a food. `backend/integrations/food.py` looks it up in the built-in table. Only if the table has nothing, `_outgoing` cuts the name to the first food and three words, and that goes to Open Food Facts.
+`backend/agents/health.py` takes the words after "ate" up to the end of the phrase as the name of a food. `backend/integrations/food.py` looks it up in the built-in table by whole words in any case or number, so "steak" is not "tea". A dish of several foods is split at "with" or "and", and the result is the average of the parts it knows. Only if the first food is not in the table, `_outgoing` cuts the name to the first food and three words, and that goes to Open Food Facts.
 
 ## Calculations
 
@@ -38,15 +44,17 @@ A check-in keeps only the values that the message names. The others are NULL and
 
 `backend/agents/duration.py` reads every duration: "1.5 hours", "1 год 30 хв", "45 min". Only pages turn into minutes by a guess, and the answer says so.
 
+Money in different currencies is never added up. A total names each currency on its own: "440 UAH + 35 USD". Categories, limits, the chart, the forecast and the spending reminder use only the currency with the most records.
+
 None of these is a trained model.
 
 | What | How | Where |
 |---|---|---|
 | Burnout score | points for low mood, short sleep, low energy and a drop in learning, thresholds chosen by hand | `backend/ml/burnout.py` |
 | Spending forecast | average per day in each category, times 30 | `backend/ml/forecasting.py` |
-| Spending category | stems of keywords at the start of a word, then the language model if it is there | `backend/ml/classifier.py` |
+| Spending category | stems of keywords at the start of a word; the language model, if there is one, only when no keyword is found | `backend/ml/classifier.py` |
 | Review dates | the SM-2 algorithm | `backend/ml/sm2.py` |
-| Links between areas | rules, for example short sleep and little learning in the same week | `backend/graph/queries.py`, `backend/llm/insights.py` |
+| Links between areas | rules, for example a short night and less than an hour of learning in the same week | `backend/graph/queries.py`, `backend/llm/insights.py` |
 
 ## Messages that Knome sends first
 

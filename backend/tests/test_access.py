@@ -2,7 +2,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import read_answer
+from auth import db as auth_db
+from conftest import Person, read_answer
+from graph.schema import get_connection
 from main import app
 
 PUBLIC = {
@@ -94,19 +96,35 @@ def test_guest_gets_a_profile_and_only_their_own(server, person):
     assert {g["description"] for g in records["Goal"]} == {"Python", "відкласти на відпустку"}
 
 
-def test_export_has_everything_and_delete_leaves_nothing(person, stranger):
-    for who in (person, stranger):
-        who.post("/api/reflection/journal/{id}", {"text": "Запис"})
-        who.post("/api/workout/session/{id}", {"duration": 40, "exercises": [{"exercise_name": "жим", "sets": 3}]})
-        who.ask("Витратив 250 грн на каву")
+def _stored():
+    """How many records both databases hold."""
+    tables = ("auth_users", "user_integrations", "refresh_tokens")
+    return (
+        get_connection().execute("MATCH (n) RETURN count(n)").get_next()[0],
+        [auth_db._get_conn().execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables],
+    )
+
+
+def _fill(who):
+    who.post("/api/reflection/journal/{id}", {"text": "Запис"})
+    who.post("/api/workout/session/{id}", {"duration": 40, "exercises": [{"exercise_name": "жим", "sets": 3}]})
+    who.ask("Витратив 250 грн на каву")
+
+
+def test_export_has_everything_and_delete_leaves_nothing(server, stranger):
+    _fill(stranger)
+    before = _stored()
+    person = Person(server)
+    _fill(person)
+    auth_db.save_integration(person.id, "monobank", "token")
     exported = person.get("/api/user/export/{id}").json()["records"]
     assert {"JournalEntry", "WorkoutSession", "ExerciseLog", "Transaction"} <= set(exported)
+    nodes, tables = _stored()
+    assert nodes == before[0] + 1 + sum(map(len, exported.values()))  # nothing is stored that the export does not show
+    assert all(now > then for now, then in zip(tables, before[1]))
 
     deleted = person.client.delete(f"/api/user/delete/{person.id}", headers=person.headers)
     assert deleted.status_code == 200
+    assert _stored() == before
     assert person.get("/api/finance/summary/{id}").status_code == 404
     assert person.post("/api/auth/refresh").status_code == 401
-
-    from graph.queries import export_user
-    assert export_user(person.id) == {}
-    assert set(export_user(stranger.id)) >= {"JournalEntry", "WorkoutSession", "ExerciseLog", "Transaction"}

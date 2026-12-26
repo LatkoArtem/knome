@@ -7,7 +7,7 @@
 
 A personal assistant you write to like a friend: "spent 250 on groceries", "slept 7 hours, mood 8", "studied Python for 30 minutes". It saves each record in a graph database and shows learning, money and health on one page. It is for a person who wants to keep these notes on their own computer. The interface is in English and Ukrainian, the answers are in Ukrainian.
 
-It works without a language model: built-in rules read the messages and write the answers. If [Ollama](https://ollama.com) runs on the same computer, a local model writes the answers instead. That mode is tested only against a stub so far.
+It works without a language model: built-in rules read the messages and write the answers. If [Ollama](https://ollama.com) runs on the same computer, a local model writes the answers about learning, money, health and general questions. Saved tasks, workouts, purchases, gratitude and contacts are always confirmed with a fixed text. The mode with a model is tested only against a stub so far.
 
 <img src="assets/screens/dashboard.webp" alt="Dashboard of the demo account: 3 learning sessions, 15974 UAH spent in 30 days, average mood 7.9, average sleep 7.5 hours and a low burnout score, 8 of 100" width="100%">
 
@@ -19,7 +19,7 @@ It works without a language model: built-in rules read the messages and write th
 ## What you can do with it
 
 - Log an expense, a check-in, a workout, a task or a learning session with one message in the chat, or fill in a form on its page. Meals are logged only in the chat.
-- Ask "How much did I spend?" and get the total of the month by category.
+- Ask "How much did I spend?" and get the total of the month by category. Each currency has its own total.
 - Set a monthly limit for a category and see how much of it is spent.
 - Review topics on the dates picked by SM-2, a spaced repetition algorithm.
 - Get a reminder in the chat after three days without learning, after four low moods in a row, or on a day when spending is twice the usual.
@@ -54,7 +54,7 @@ In words: the React chat sends a message, FastAPI checks whose it is, a LangGrap
 | Interface | React, Vite, Tailwind CSS | `frontend/src` |
 | Server and live chat | FastAPI, WebSocket | `backend/main.py`, `backend/api` |
 | Access check for every private route | one shared dependency; the chat socket checks its token itself | `backend/auth/deps.py`, `backend/api/chat.py` |
-| Picking the topic of a message and writing the answer | LangGraph, keywords, regular expressions | `backend/agents` |
+| Picking the topic of a message, reading the record and writing the answer | LangGraph, keywords, regular expressions | `backend/agents` |
 | Text from a model, optional | Ollama, `qwen2.5:7b` by default | `backend/llm` |
 | Records | Kuzu, an embedded graph database | `backend/graph` |
 | Accounts and sessions | SQLite, bcrypt, short access token and a refresh cookie | `backend/auth` |
@@ -106,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 196 backend tests and 7 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, the monthly total and limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
+There are 273 backend tests and 8 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
 
 What was checked and how:
 
@@ -116,8 +116,12 @@ What was checked and how:
 
 ## What it does not do yet
 
-- The answers are in Ukrainian only, and so is the first conversation with a guest. The rules understand short messages in Ukrainian and simple ones in English.
-- The category of an expense comes from a list of keywords. Without a known word the expense goes to "other"; the form on the finance page lets you pick the category yourself.
+- The answers, the tips on the dashboard and the weekly report are in Ukrainian only, and so is the first conversation with a guest. The rules understand short messages in Ukrainian and simple ones in English.
+- Only what already happened is saved. A plan, a wish, a denial or a question, like "I want to buy a laptop for $1000" or "I haven't slept for 20 hours", gets a hint instead. The rules look at words, not at the meaning, so an unusual phrase can still be read wrong. Every answer shows what was saved.
+- One message saves one expense: after "spent 100 on coffee and 200 on a taxi" the answer says that only the first sum is saved. The chat knows "yesterday" and "the day before yesterday"; a record with any other date in it is saved for today.
+- The category of an expense comes from a list of keywords. Without a known word the expense goes to "other", or a model picks the category if there is one. The form on the finance page lets you pick the category yourself.
+- Money is never converted. The categories, the monthly limits, the chart, the forecast and the reminder about spending count only the currency you use most.
+- Calories are a rough estimate. Without grams in the message a portion is usually 200 g, grains are counted by dry weight, and "buckwheat with chicken" is the average of the two.
 - One message goes to one area: "slept 7 hours, spent 200 on food" saves only the expense. A check-in and a meal in one message are both saved.
 - One server process only: Kuzu lets a single process open the database. Kuzu itself is no longer developed, so its version is fixed in `requirements.txt`.
 - The records and the Monobank token are stored without encryption.

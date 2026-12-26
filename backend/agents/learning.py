@@ -1,6 +1,8 @@
 import re
 
 from agents.duration import DURATION, parse_minutes
+from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, told, without
+from agents.health import SLEEP_RE
 from graph.queries import (
     add_goal,
     add_learning_session,
@@ -15,7 +17,11 @@ from llm.client import llm_respond
 from llm.prompts import LEARNING_SYSTEM
 from llm.context import format_context
 
-_SESSION_KW = ["позаймав", "позаймал", "вивч", "пройш", "прочитав", "прочитала", "studied", "learned", "read", "practice"]
+_STUDIED = re.compile(  # only the past; "read" and "practice" look the same in a plan, see facts.told
+    r"\b(?:(?:по)?займа(?:в|ла)с[яь]|(?:ви|на)?вч(?:ив|ила)(?:с[яь])?|вивча(?:в|ла)|вивчення|пройш(?:ов|ла)|(?:про)?чита(?:в|ла)|"
+    r"studied|learned|learnt|practi[cs](?:ed|ing|e)|read(?:ing)?)\b",
+    re.I,
+)
 _GOAL_KW = ["хочу вивчити", "додай ціль", "ціль навч", "want to learn", "new goal"]
 _PROGRESS_KW = ["прогрес", "скільки", "статус", "яка ціль", "моє навчання", "progress", "how am i", "summary"]
 _RECALL_KW = ["що я вчив", "що вчив", "що я читав", "що читав", "що вивчав", "що я вивчав",
@@ -31,17 +37,28 @@ _WANT_LEARN_KW = [
 ]
 
 
-_AMOUNT = rf"(?:for\s+)?(?:{DURATION}|(?<!\d)\d+\s*(?:стор\w*|pages?\b))"
-_STUDY_VERB = r"(?:(?:по)?займа[вл]\w*|вивч\w+|прочита\w+|пройш\w+|studied|learned|practiced|practicing|read)"
+_PAGES = re.compile(r"(?<!\d)(\d+)\s*(?:стор|pages?\b)", re.I)
+_AMOUNT = rf"(?:(?:for|за)\s+)?(?:{DURATION}|(?<!\d)\d+\s*(?:стор\w*|pages?\b))"
+
+
+def _minutes(text: str) -> int | None:
+    """"Спав 7 годин, читав книгу" does not say how long the reading was."""
+    return parse_minutes(without(text, SLEEP_RE))
+
+
+def is_session(text: str) -> bool:
+    """The message says that a person studied and how much."""
+    text = told(text, _STUDIED)
+    return bool(_STUDIED.search(text) and (_minutes(text) or _PAGES.search(text)))
 
 
 def _extract_topic(text: str) -> str:
     """«позаймався 30 хв по React» gives «React», «позаймався Python 45 хвилин» gives «Python»."""
-    text = re.sub(_AMOUNT, "|", text, flags=re.I)
-    for lead in (r"(?:по|on)", _STUDY_VERB):
-        match = re.search(rf"\b{lead}\s+([^|.,;!?]+)", text, re.I)
+    text = re.sub(DAY_WORDS, " ", re.sub(_AMOUNT, "|", text, flags=re.I), flags=re.I)
+    for lead in (r"\b(?:по|on)", _STUDIED.pattern):
+        match = re.search(rf"{lead}\s+([^|.,;!?]+)", text, re.I)
         if match and match.group(1).strip():
-            return match.group(1).strip(" «»\"")
+            return " ".join(match.group(1).split()).strip(" «»\"")
     return ""
 
 
@@ -99,16 +116,17 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         return "Сьогодні навчальних сесій ще не записано.", []
 
     # Log session
-    minutes, estimated = parse_minutes(text), ""
+    fact = told(user_message, _STUDIED)
+    minutes, estimated = _minutes(fact), ""
     # Book reading: accept page count as duration proxy, and say so
     if not minutes:
-        pages_m = re.search(r"(?<!\d)(\d+)\s*(?:стор|pages?\b)", text)
-        if pages_m and any(w in text for w in ["прочитав", "прочитала", "read"]):
+        pages_m = _PAGES.search(fact)
+        if pages_m and re.search(r"чита(?:в|ла)\b|\bread", fact, re.I):
             minutes, estimated = max(30, int(pages_m.group(1)) // 3), " (приблизно, за кількістю сторінок)"
 
-    if minutes and any(w in text for w in _SESSION_KW):
-        topic = _extract_topic(user_message)
-        add_learning_session(user_id, minutes, topic)
+    if minutes and _STUDIED.search(fact):
+        topic, when = _extract_topic(fact), day(fact)
+        add_learning_session(user_id, minutes, topic, date=when)
 
         # SM-2: update review schedule if topic is known
         review_info = ""
@@ -118,11 +136,12 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             days = review["interval_days"]
             review_info = f" Next review of «{topic}» in {days} day(s)."
 
-        fallback = f"Записав: {minutes} хв навчання{estimated}. Так тримати!"
+        saved = f"Записав: {minutes} хв навчання{estimated}.{day_note(when)} Так тримати!"
         topic_str = f" on «{topic}»" if topic else ""
         action = f"Logged learning session: {minutes} minutes{topic_str}. Saved.{review_info}"
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
-        return response or fallback, []
+        # The parsed numbers always come first: they show what was saved
+        return f"{saved}\n\n{response}" if response else saved, []
 
     # Add goal
     if any(text.startswith(kw) or kw in text for kw in _GOAL_KW):
@@ -138,6 +157,12 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         action = f"Added new learning goal: «{desc}»."
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
         return response or fallback, []
+
+    if (_minutes(text) or _PAGES.search(text)) and "?" not in text:
+        fallback = f"{NOT_SAVED} Після заняття напиши: «позаймався SQL 30 хвилин». Щоб не забути: «задача: вивчити SQL»."
+        action = "User plans to study or says that they did not. Nothing was saved."
+        response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
+        return f"{fallback}\n\n{response}" if response else fallback, []
 
     # Show progress
     if any(w in text for w in _PROGRESS_KW):

@@ -139,8 +139,7 @@ def get_user_context(user_id: str) -> dict:
 
     finance_ctx: dict = {}
     if spending["count"]:
-        finance_ctx["total_spent"] = spending["total"]
-        finance_ctx["currency"] = spending["currency"]
+        finance_ctx["total_spent"] = spending_line(spending)
         finance_ctx["top_categories"] = list(spending["by_category"])[:3]
         finance_ctx["transaction_count"] = spending["count"]
 
@@ -186,19 +185,14 @@ def _detect_patterns(health: dict, learning: dict, finance: dict) -> list[str]:
             if last_mood < health["avg_mood"] - 1.5:
                 patterns.append("mood_declining")
 
-    if learning:
-        total_min = learning.get("total_minutes", 0)
-        count = learning.get("session_count", 0)
-        if count == 0:
-            patterns.append("no_learning_this_week")
-        elif total_min < 60:
-            patterns.append("low_learning_this_week")
+    minutes = learning.get("total_minutes", 0)  # a week without sessions has no learning data at all
+    if not learning and (health or finance):
+        patterns.append("no_learning_this_week")
+    elif learning and minutes < 60:
+        patterns.append("low_learning_this_week")
 
-    if health and learning:
-        last_sleep = health.get("last_sleep", 8)
-        total_min = learning.get("total_minutes", 0)
-        if last_sleep < 6 and total_min < 60:
-            patterns.append("sleep_learning_risk:poor_sleep_may_reduce_focus")
+    if health.get("last_sleep", 8) < 6 and minutes < 60:
+        patterns.append("sleep_learning_risk:poor_sleep_may_reduce_focus")
 
     if finance and health:
         last_mood = health.get("last_mood", 5)
@@ -283,19 +277,32 @@ def in_main_currency(transactions: list[dict]) -> list[dict]:
     return [t for t in transactions if t["currency"] == main]
 
 
-def get_spending(user_id: str, since: str) -> dict:
-    """Totals since a date, in the most used currency, largest category first."""
+def get_spending(user_id: str, since: str, currency: str = "") -> dict:
+    """Totals since a date in one currency, the most used by default, largest category first. The rest is named apart."""
     # ponytail: adds up at most 1000 records, use sum() in Cypher if somebody spends more often
-    transactions = in_main_currency(get_recent_transactions(user_id, limit=1000, since=since))
-    by_category: Counter = Counter()
+    transactions = get_recent_transactions(user_id, limit=1000, since=since)
+    main = in_main_currency(transactions)
+    currency = currency or (main[0]["currency"] if main else "UAH")
+    by_category, others, count = Counter(), Counter(), 0
     for t in transactions:
-        by_category[t["category"]] += t["amount"]
+        if t["currency"] == currency:
+            by_category[t["category"]] += t["amount"]
+            count += 1
+        else:
+            others[t["currency"]] += t["amount"]
     return {
-        "currency": transactions[0]["currency"] if transactions else "UAH",
+        "currency": currency,
         "by_category": dict(by_category.most_common()),
         "total": round(sum(by_category.values()), 2),
-        "count": len(transactions),
+        "count": count,
+        "other_currencies": {code: round(amount, 2) for code, amount in others.most_common()},
     }
+
+
+def spending_line(spending: dict) -> str:
+    """The total in words, every currency on its own: "440 UAH + 35 USD"."""
+    totals = {spending["currency"]: spending["total"], **spending["other_currencies"]}
+    return " + ".join(f"{amount:.0f} {currency}" for currency, amount in totals.items())
 
 
 def add_transaction(
@@ -358,6 +365,7 @@ def add_food_entry(
     fat: float = 0.0,
     carbs: float = 0.0,
     method: str = "manual",
+    date: str = "",
 ) -> str:
     conn = get_connection()
     fid = str(uuid.uuid4())
@@ -365,7 +373,7 @@ def add_food_entry(
         "CREATE (:FoodEntry {id: $id, date: $date, name: $name, calories: $cal, "
         "protein: $prot, fat: $fat, carbs: $carbs, method: $method})",
         {
-            "id": fid, "date": _now(), "name": name,
+            "id": fid, "date": date or _now(), "name": name,
             "cal": calories, "prot": protein, "fat": fat, "carbs": carbs,
             "method": method,
         },

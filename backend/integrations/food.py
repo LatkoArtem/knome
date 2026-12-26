@@ -5,7 +5,7 @@ Food nutrition lookup:
 """
 import logging
 import re
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -29,6 +29,9 @@ _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
     "pasta": (371, 13.0, 1.5, 74.9),
     "хліб": (265, 9.0, 3.2, 49.0),
     "bread": (265, 9.0, 3.2, 49.0),
+    "гречана каша": (343, 13.3, 3.4, 71.5),
+    "рисова каша": (344, 6.7, 0.7, 78.9),
+    "вівсяна каша": (389, 16.9, 6.9, 66.3),
     "кукурудзяна каша": (328, 8.3, 1.2, 73.7),
     "пшоно": (348, 11.5, 3.3, 69.3),
     "perlovka": (324, 9.3, 1.1, 73.7),
@@ -105,6 +108,7 @@ _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
     "виноград": (67, 0.6, 0.4, 17.2),
     "grape": (67, 0.6, 0.4, 17.2),
     "суниця": (33, 0.7, 0.3, 7.7),
+    "полуниця": (33, 0.7, 0.3, 7.7),
     "strawberry": (33, 0.7, 0.3, 7.7),
     "кавун": (30, 0.6, 0.2, 7.6),
     "watermelon": (30, 0.6, 0.2, 7.6),
@@ -160,59 +164,53 @@ _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
 }
 
 
-_UA_SPLIT = re.compile(r"\s+(?:з|зі|і|та|and|with|&|,)\s+", re.IGNORECASE)
+_DISH_SPLIT = re.compile(r"\s(?:з|зі|із|і|й|та|and|with|&|,)\s", re.IGNORECASE)
+_WITHOUT = re.compile(r"\s(?:без|without)\s", re.IGNORECASE)
+
+_ENDING = re.compile(r"(?:ами|ями|ого|ою|ею|єю|ом|ем|єм|ам|ям|ах|ях|ів|їв|ий|им|ої|[аяуюиіїеєойь])$")
+_STEMS = {"огірк": "огірок", "перц": "перец", "тунц": "тунец", "сок": "сік", "яєц": "яйц"}
 
 
-def _lookup_one(token: str) -> Optional[tuple]:
-    """Look up a single food token against the built-in DB."""
-    t = token.lower().strip()
-    if not t:
-        return None
+def _stem(word: str) -> str:
+    """One form for every case or number: "гречку" and "гречка", "strawberries" and "strawberry"."""
+    if word.isascii():
+        return re.sub(r"oe$", "o", re.sub(r"(?:ie|y)$", "i", re.sub(r"s$", "", word)))
+    stem = _ENDING.sub("", word)
+    return _STEMS.get(stem, stem)
 
-    # 1. Exact match
-    if t in _BUILT_IN:
-        return _BUILT_IN[t]
 
-    # 2. Substring match
-    for key, vals in _BUILT_IN.items():
-        if key in t or t in key:
-            return vals
+def _stems(name: str) -> tuple[str, ...]:
+    return tuple(_stem(w) for w in re.findall(r"[^\W\d_]+", name.lower()))
 
-    # 3. Stem match — first 4 chars (handles Ukrainian/Russian declension)
-    if len(t) >= 4:
-        stem = t[:4]
-        for key, vals in _BUILT_IN.items():
-            if key.startswith(stem):
-                return vals
 
+_BY_STEM = {_stems(name): values for name, values in _BUILT_IN.items()}
+
+
+def _find(table: dict[tuple, Any], name: str) -> Any | None:
+    """The food that the name ends with, by whole words: "chicken soup" is a soup, "eggplant" and "steak" are not here.
+
+    An English name must end with it: "apple pie" is not an apple. A Ukrainian one may go on: "суп гороховий".
+    """
+    words = _stems(_WITHOUT.split(name)[0])
+    for end in range(len(words), max(0, len(words) - 1) if name.isascii() else 0, -1):
+        for size in (2, 1):  # "chicken breast" before "breast"
+            if size <= end and (found := table.get(words[end - size:end])) is not None:
+                return found
     return None
 
 
 def _lookup_builtin(query: str) -> Optional[dict]:
     """
-    Looks up nutrition for a food query, handling:
-    - Exact / substring / stem matches
-    - Compound foods (e.g. 'гречка з куркою' → average of гречка + курка)
+    Nutrition of a food from the table above. A dish of several foods is their average:
+    'гречка з куркою' → (гречка + курка) / 2. None if the first of them is not in the table.
     """
-    # Try the full query first
-    result = _lookup_one(query)
-    if result:
-        kcal, prot, fat, carbs = result
-        return {"name": query, "calories_per_100g": kcal, "protein_per_100g": prot,
-                "fat_per_100g": fat, "carbs_per_100g": carbs, "source": "builtin"}
-
-    # Split compound foods and average components
-    components = _UA_SPLIT.split(query)
-    if len(components) > 1:
-        found = [_lookup_one(c) for c in components]
-        found = [f for f in found if f is not None]
-        if found:
-            avg = tuple(round(sum(v[i] for v in found) / len(found), 1) for i in range(4))
-            kcal, prot, fat, carbs = avg
-            return {"name": query, "calories_per_100g": kcal, "protein_per_100g": prot,
-                    "fat_per_100g": fat, "carbs_per_100g": carbs, "source": "builtin"}
-
-    return None
+    foods = [_find(_BY_STEM, part) for part in _DISH_SPLIT.split(query)]
+    if foods[0] is None:
+        return None
+    known = [f for f in foods if f is not None]
+    kcal, prot, fat, carbs = (round(sum(values) / len(known), 1) for values in zip(*known))
+    return {"name": query, "calories_per_100g": kcal, "protein_per_100g": prot,
+            "fat_per_100g": fat, "carbs_per_100g": carbs, "source": "builtin"}
 
 
 def _is_relevant(product_name: str, query: str) -> bool:
@@ -271,7 +269,7 @@ async def _search_off(query: str) -> Optional[dict]:
 
 def _outgoing(query: str) -> str:
     """The only words of a message that may leave the computer: the first food in it, three words at most."""
-    return " ".join(re.findall(r"[^\W\d_][\w'’ʼ-]*", _UA_SPLIT.split(query)[0])[:3])
+    return " ".join(re.findall(r"[^\W\d_][\w'’ʼ-]*", _DISH_SPLIT.split(query)[0])[:3])
 
 
 async def search_food(query: str) -> Optional[dict]:
@@ -298,16 +296,15 @@ _DEFAULT_PORTIONS: dict[str, int] = {
 }
 
 
+_PORTION_BY_STEM = {_stems(name): grams for name, grams in _DEFAULT_PORTIONS.items()}
+
+
 def estimate_portion(food_name: str, text: str) -> int:
     """Estimate portion size in grams from text. Defaults to 200g."""
     m = re.search(r"(\d+)\s*(?:г\b|гр\b|грам|g\b|gram)", text.lower())
     if m:
         return int(m.group(1))
-    food_lower = food_name.lower()
-    for key, portion in _DEFAULT_PORTIONS.items():
-        if key in food_lower:
-            return portion
-    return 200
+    return _find(_PORTION_BY_STEM, _DISH_SPLIT.split(food_name)[0]) or 200
 
 
 def calculate_nutrients(per_100g: dict, grams: int) -> dict:

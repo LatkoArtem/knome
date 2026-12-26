@@ -64,6 +64,12 @@
 
   "login": {
     "error": "Помилка",
+    "error_401": "Невірний email або пароль",
+    "error_409": "Цей email уже зареєстровано",
+    "error_429": "Забагато спроб. Спробуй за хвилину",
+    "error_name": "Введи ім'я",
+    "error_email": "Неправильна адреса email",
+    "error_password": "Пароль має містити щонайменше 6 символів",
     "error_connection": "Не вдалося підключитись до сервера",
     "subtitle": "Персональний помічник",
     "tab_login": "Вхід",
@@ -143,6 +149,8 @@
     "no_transactions_title": "Транзакцій ще немає",
     "no_transactions_sub": "Напиши у чаті або натисни «+ Додати»",
     "monobank_err": "Помилка",
+    "monobank_err_401": "Monobank не прийняв токен або не відповідає",
+    "monobank_err_429": "Monobank дозволяє один запит на хвилину. Спробуй пізніше",
     "monobank_err_connection": "Помилка підключення",
     "monobank_err_sync": "Помилка синхронізації",
     "monobank_msg_connected": "Підключено: {{name}}",

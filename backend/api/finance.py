@@ -34,6 +34,7 @@ async def finance_summary(user_id: str):
         "total_spent": spending["total"],
         "by_category": spending["by_category"],
         "currency": spending["currency"],
+        "other_currencies": spending["other_currencies"],
     }
 
 
@@ -74,9 +75,11 @@ async def get_user_budgets(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
     budgets = get_budgets(user_id)
-    spending = get_spending(user_id, since=date.today().replace(day=1).isoformat())["by_category"]
+    # The same currency as on the rest of the page, even if this month began with a payment in another one
+    currency = get_spending(user_id, days_ago(29))["currency"]
+    spending = get_spending(user_id, date.today().replace(day=1).isoformat(), currency)["by_category"]
     return [
-        {**b, "spent": round(spending.get(b["category"], 0), 2),
+        {**b, "currency": currency, "spent": round(spending.get(b["category"], 0), 2),
          "pct": round(spending.get(b["category"], 0) / b["limit_amount"] * 100, 1) if b["limit_amount"] else 0}
         for b in budgets
     ]
