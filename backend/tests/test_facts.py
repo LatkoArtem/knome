@@ -146,3 +146,12 @@ def test_net_worth_is_counted_for_each_currency(person):
     totals = person.get("/api/networth/summary/{id}").json()["by_currency"]
     assert {t["currency"]: (t["total_assets"], t["total_debts"], t["net_worth"]) for t in totals} == {
         "UAH": (84000, 0, 84000), "USD": (1000, 1500, -500), "EUR": (0, 200, -200)}
+
+
+def test_subscriptions_are_counted_for_each_currency(person):
+    for amount, currency, cycle in ((100, "UAH", "monthly"), (1200, "UAH", "yearly"), (10, "USD", "monthly")):
+        person.post("/api/subscriptions/{id}", {"name": "x", "amount": amount, "currency": currency, "billing_cycle": cycle})
+    each = {"UAH": 200, "USD": 10}
+    assert person.get("/api/subscriptions/{id}").json()["monthly_totals"] == each
+    summary = person.get("/api/subscriptions/summary/{id}").json()
+    assert (summary["monthly_totals"], summary["by_category"]) == (each, {"other": each})

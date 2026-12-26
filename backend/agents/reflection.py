@@ -45,7 +45,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             return "За що саме? Напиши: «вдячний за 1. ... 2. ... 3. ...»", updates
         gid = q.add_gratitude_entry(user_id, *items)
         updates.append({"type": "gratitude", "id": gid})
-        return "Подяку записано — гарна практика!", updates
+        return f"Подяку записано: {', '.join(items)}. Гарна практика!", updates
 
     if any(k in low for k in _REVIEW_KW):
         reviews = q.get_weekly_reviews(user_id, limit=1)

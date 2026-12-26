@@ -281,7 +281,7 @@
     "delete_confirm_btn": "🗑️ Так, видалити все",
     "delete_loading": "Видалення...",
     "cancel": "Скасувати",
-    "version": "Knome v0.5 · Зроблено з ❤️"
+    "version": "Knome"
   },
 
   "workout": {
@@ -677,6 +677,6 @@
     "list_empty_sub": "Додай першу підписку для контролю витрат",
     "btn_deactivate": "Деактивувати",
     "stat_count": "Підписок",
-    "stat_monthly": "₴/місяць"
+    "stat_monthly": "/місяць"
   }
 }

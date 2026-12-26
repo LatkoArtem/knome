@@ -87,8 +87,8 @@ function JournalTab({ userId }) {
               <div className="flex items-center justify-between mb-2">
                 <span className="text-2xs text-zinc-500 tabular-nums">{e.date?.slice(0, 10)}</span>
                 <div className="flex gap-3 text-2xs text-zinc-600">
-                  <span>{t('reflection.journal_mood')} {e.mood}/10</span>
-                  <span>{t('reflection.journal_energy')} {e.energy}/10</span>
+                  {e.mood != null && <span>{t('reflection.journal_mood')} {e.mood}/10</span>}
+                  {e.energy != null && <span>{t('reflection.journal_energy')} {e.energy}/10</span>}
                 </div>
               </div>
               <p className="text-sm text-zinc-300 leading-relaxed">{e.text}</p>

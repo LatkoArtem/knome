@@ -106,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 274 backend tests and 8 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
+There are 291 backend tests and 8 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
 
 What was checked and how:
 
@@ -117,7 +117,8 @@ What was checked and how:
 ## What it does not do yet
 
 - The answers, the tips on the dashboard and the weekly report are in Ukrainian only, and so is the first conversation with a guest. The rules understand short messages in Ukrainian and simple ones in English.
-- Only what already happened is saved. A plan, a wish, a denial or a question, like "I want to buy a laptop for $1000" or "I haven't slept for 20 hours", gets a hint instead. The rules look at words, not at the meaning, so an unusual phrase can still be read wrong. Every answer shows what was saved.
+- An expense, a check-in, a meal, a workout or a learning session is saved only if it already happened. A plan, a wish, a denial or a question, like "I want to buy a laptop for $1000" or "I haven't slept for 20 hours", gets a hint instead. The rules look at words, not at the meaning, so an unusual phrase can still be read wrong. The answer shows what was saved: the sum and its category, the values of a check-in, the food, the length and the exercises of a workout, the time and the topic of learning.
+- Goals, tasks, home tasks and contacts are found by keywords alone, so a question with such a word can be saved too: "What is my life goal?" becomes a goal.
 - One message saves one expense: after "spent 100 on coffee and 200 on a taxi" the answer says that only the first sum is saved. The chat knows "yesterday" and "the day before yesterday"; a record with any other date in it is saved for today.
 - The category of an expense comes from a list of keywords. Without a known word the expense goes to "other", or a model picks the category if there is one. The form on the finance page lets you pick the category yourself.
 - Money is never converted. The categories, the monthly limits, the chart, the forecast and the reminder about spending count only the currency you use most.

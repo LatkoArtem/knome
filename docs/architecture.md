@@ -40,7 +40,7 @@ A finished task closes only the task that the message names: the same words, or 
 
 ## Calculations
 
-A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart. The duration of a workout works the same way: without it the workout counts, its minutes do not.
+A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart. A journal entry from the chat has no mood and no energy at all. The duration of a workout works the same way: without it the workout counts, its minutes do not.
 
 `backend/agents/duration.py` reads every duration: "1.5 hours", "1 год 30 хв", "45 min". Only pages turn into minutes by a guess, and the answer says so.
 

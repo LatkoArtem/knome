@@ -7,7 +7,12 @@ from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import CAREER_SYSTEM
 
-_SKILL_KW       = {"навичка", "скіл", "skill", "вміння", "додати навичку", "вивчив", "освоїв"}
+# Whole words, because "скільки" is not a "скіл". The name follows them: "нова навичка: Docker", "освоїв новий скіл Docker"
+_SKILL = re.compile(
+    r"\b(?:навичка|додати навичку|скіл|skills?|вміння|вивчив|освоїв)\b[\s:—–-]*"
+    r"(?:(?:навичк[ау]|скіл|вміння|нов(?:а|е|у|ий))\b[\s:—–-]*)*(?P<name>.*)",
+    re.I,
+)
 _ACHIEVEMENT_KW = {"досягнення", "achievement", "виконав", "зробив", "реалізував", "запустив", "закінчив"}
 _JOB_KW         = {"вакансі", "вакансію", "заявку", "подав заявку", "job application", "applied for"}
 # What the person did: "не подав заявку" and "хочу подати заявку" are not an application
@@ -80,18 +85,16 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
         salary_str = f" (зарплата: {salary})" if salary else ""
         return f"Заявку на вакансію записано! 💪\n{position} @ {company}{salary_str}\nТримаємо кулаки!", updates
 
-    fact = told(message, _DID).lower()
-    if any(k in fact for k in _SKILL_KW):
-        # Extract skill name — everything after the keyword
-        name = message
-        for kw in _SKILL_KW:
-            name = name.lower().replace(kw, "").strip()
-        name = name.strip().title() or "Нова навичка"
+    fact = told(message, _DID)
+    if skill := _SKILL.search(told(fact, _SKILL)):
+        name = skill["name"].lstrip(" «\"").rstrip(" .,;!»\"")
+        if not name:
+            return "Яку саме навичку? Напиши: «навичка: Docker»", updates
         sid = q.add_career_skill(user_id, name, 5, "general")
         updates.append({"type": "career_skill_added", "name": name, "id": sid})
         return f"Навичку «{name}» додано на рівні 5/10!", updates
 
-    if any(k in fact for k in _ACHIEVEMENT_KW):
+    if any(k in fact.lower() for k in _ACHIEVEMENT_KW):
         title = message[:80].strip()
         aid = q.add_achievement(user_id, title, "", "medium", "")
         updates.append({"type": "achievement_added", "id": aid})

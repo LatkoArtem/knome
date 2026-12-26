@@ -78,7 +78,7 @@ _RELATIONSHIPS_KW = [
     "birthday", "crm", "люди", "relationships", "познайомився", "познайомилась",
 ]
 _CAREER_KW = [
-    "навичка", "скіл", "skill", "досягнення", "achievement", "кар'єра",
+    "навичка", "skill", "досягнення", "achievement", "кар'єра",
     "career", "резюме", "resume", "портфоліо", "portfolio", "cv",
     "вакансі", "заявку", "job application", "applied for", "подав заявку",
     "змінити роботу", "нова робота", "шукаю роботу", "знайти роботу",
@@ -125,7 +125,7 @@ def _classify_domain(text: str) -> str:
         "productivity": sum(1 for w in _PRODUCTIVITY_KW if w in text_lower),
         "reflection": sum(1 for w in _REFLECTION_KW if w in text_lower),
         "relationships": sum(1 for w in _RELATIONSHIPS_KW if w in text_lower),
-        "career": sum(1 for w in _CAREER_KW if w in text_lower),
+        "career": sum(1 for w in _CAREER_KW if w in text_lower) + bool(re.search(r"\bскіл\b", text_lower)),  # not "скільки"
         "goals": sum(1 for w in _GOALS_KW if w in text_lower),
         "home": sum(1 for w in _HOME_KW if w in text_lower),
     }

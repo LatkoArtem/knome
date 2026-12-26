@@ -140,7 +140,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
         name_part = message
         for kw in _ADD_KW:
             name_part = name_part.lower().replace(kw, "").strip()
-        name = name_part.strip().title() or "Невідомий"
+        name = re.sub(r"^\W*(?:(?:з|із|зі)\s+)?", "", name_part).title() or "Невідомий"
         contact_id = q.add_contact(user_id, name, "friend")
         updates.append({"type": "contact_added", "name": name})
         return f"Контакт {name} додано!", updates

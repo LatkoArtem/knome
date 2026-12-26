@@ -136,7 +136,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             days = review["interval_days"]
             review_info = f" Next review of «{topic}» in {days} day(s)."
 
-        saved = f"Записав: {minutes} хв навчання{estimated}.{day_note(when)} Так тримати!"
+        saved = f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)} Так тримати!"
         topic_str = f" on «{topic}»" if topic else ""
         action = f"Logged learning session: {minutes} minutes{topic_str}. Saved.{review_info}"
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
@@ -147,7 +147,8 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     if any(text.startswith(kw) or kw in text for kw in _GOAL_KW):
         for kw in _GOAL_KW:
             if kw in text:
-                desc = text[text.index(kw) + len(kw):].strip().capitalize()
+                # "ціль навчання: SQL" is "SQL", without the end of the word and the colon
+                desc = re.sub(r"^\w*[\s:—–-]*", "", text[text.index(kw) + len(kw):]).strip().capitalize()
                 break
         else:
             desc = text.capitalize()
@@ -156,7 +157,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         fallback = f"Ціль додано: «{desc}». Вперед!"
         action = f"Added new learning goal: «{desc}»."
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
-        return response or fallback, []
+        return f"{fallback}\n\n{response}" if response else fallback, []
 
     if (_minutes(text) or _PAGES.search(text)) and "?" not in text:
         fallback = f"{NOT_SAVED} Після заняття напиши: «позаймався SQL 30 хвилин». Щоб не забути: «задача: вивчити SQL»."

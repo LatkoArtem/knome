@@ -800,7 +800,9 @@ def get_pomodoros_today(user_id: str) -> list[dict]:
 
 # --- Reflection ---
 
-def add_journal_entry(user_id: str, text: str, mood: int = 5, energy: int = 5, tags: str = "") -> str:
+def add_journal_entry(
+    user_id: str, text: str, mood: int | None = None, energy: int | None = None, tags: str = ""
+) -> str:
     conn = get_connection()
     eid = str(uuid.uuid4())
     conn.execute(

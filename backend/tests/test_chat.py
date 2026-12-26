@@ -507,6 +507,42 @@ def test_model_does_not_touch_the_fixed_confirmations(person, ollama):
     assert all("Відповідь моделі" in answer for answer in written)
 
 
+def test_journal_entry_does_not_invent_mood_and_energy(person):
+    person.ask("Сьогодні чудовий день", "нотатка: здав звіт")
+    person.post("/api/reflection/journal/{id}", {"text": "Запис"})
+    entries = person.get("/api/reflection/journal/{id}").json()["entries"]
+    assert [(e["mood"], e["energy"]) for e in entries] == [(None, None)] * 3
+
+
+@pytest.mark.parametrize("message, shown", [
+    ("Позаймався Python 45 хвилин", "45 хв навчання. Тема: Python."),
+    ("Прочитав 60 сторінок", "Тема: не вказано."),
+    ("вдячний за 1. сонце 2. каву", "Подяку записано: сонце, каву."),
+    ("додай ціль: вивчити SQL", "«Вивчити sql»"),
+    ("ціль навчання: SQL", "«Sql»"),
+])
+def test_answer_shows_what_was_saved_with_a_model_too(person, ollama, message, shown):
+    assert shown in person.ask(message)[0]
+
+
+@pytest.mark.parametrize("message, page, name", [
+    ("нова навичка Docker", "CareerSkill", "Docker"),
+    ("навичка: REST API", "CareerSkill", "REST API"),
+    ("навичка — .NET.", "CareerSkill", ".NET"),
+    ("освоїв новий скіл Docker", "CareerSkill", "Docker"),
+    ("нова навичка", "CareerSkill", None),
+    ("Скільки коштує кава?", "CareerSkill", None),
+    ("Чи варто додати навичку Excel у резюме?", "CareerSkill", None),
+    ("новий контакт Марія", "Contact", "Марія"),
+    ("новий контакт: Марія", "Contact", "Марія"),
+    ("познайомилась із Марком", "Contact", "Марком"),
+])
+def test_name_is_saved_without_the_words_around_it(person, message, page, name):
+    person.ask(message)
+    records = person.get("/api/user/export/{id}").json()["records"]
+    assert [r["name"] for r in records.get(page, [])] == ([name] if name else [])
+
+
 def test_missing_model_is_not_asked(person, ollama, monkeypatch):
     monkeypatch.setattr(llm, "MODEL", "not-pulled")
     assert person.get("/api/health").json()["model"] is None
