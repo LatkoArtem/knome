@@ -1,5 +1,6 @@
 import re
 
+from agents.duration import parse_minutes
 from llm.client import llm_respond
 from llm.prompts import PRODUCTIVITY_SYSTEM
 from graph.queries import (
@@ -14,7 +15,7 @@ from graph.queries import (
 
 _ADD_TASK_KW = [
     "додай задач", "нова задач", "задача:", "завдання:", "треба зробити",
-    "add task", "new task", "todo:", "нагадай", "запиши задач",
+    "add task", "new task", "todo:", "нагадай", "запиши задач", "task:",
 ]
 _DONE_TASK_KW = [
     "виконав задач", "зробив задач", "готово:", "завершив",
@@ -63,7 +64,7 @@ def _extract_task_title(message: str) -> str:
     """Extract task title after trigger keywords."""
     triggers = [
         "додай задачу", "нова задача", "задача:", "завдання:", "треба зробити",
-        "add task", "new task", "todo:", "запиши задачу",
+        "add task", "new task", "todo:", "запиши задачу", "task:",
     ]
     text = message.strip()
     for trigger in triggers:
@@ -82,7 +83,7 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
     text = message.lower()
 
     # --- Add a task ---
-    if any(kw in text for kw in _ADD_TASK_KW):
+    if any(kw in text for kw in _ADD_TASK_KW) and not text.startswith(tuple(_DONE_TASK_KW)):
         title = _extract_task_title(message)
         priority = _parse_priority(message)
 
@@ -133,8 +134,7 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
 
     # --- Pomodoro ---
     if any(kw in text for kw in _POMODORO_KW):
-        dur_match = re.search(r"(\d+)\s*(хв|хвилин|min)", text)
-        duration = int(dur_match.group(1)) if dur_match else 25
+        duration = parse_minutes(text) or 25
 
         pomodoro_id = add_pomodoro(user_id, duration=duration, completed=False)
         today_sessions = get_pomodoros_today(user_id)

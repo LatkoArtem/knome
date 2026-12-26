@@ -12,7 +12,7 @@ _NEGATIVE_MOOD_KW = ["нікудишній", "жахливий", "погано",
 _SUMMARY_KW = ["здоров", "самопочуття", "настрій", "health", "how am i", "check-in", "статус"]
 
 _NUMBER = r"(\d+(?:[.,]\d+)?)"
-_HOURS = rf"{_NUMBER}\s*(?:годин\w*|год\b|г\b|hours?\b|hrs?\b|h\b)"
+_HOURS = rf"{_NUMBER}\s*(?:годин\w*|год\b|г\b|hours?\b|hrs?\b|h\b)(?:\s*(\d+)\s*(?:хв\w*|min\w*|m\b))?"
 _SLEEP = r"(?:спав|спала|\bсон\b|сну\b|slept|sleep)"
 _MOOD = r"(?:настрій|самопочуття|mood)"
 _ENERGY = r"(?:енергі\w|energy)"
@@ -37,7 +37,8 @@ def _parse_sleep(text: str) -> float | None:
         rf"{_HOURS}\s+(?:of\s+)?{_SLEEP}",                         # 7 hours of sleep
     ):
         if m := re.search(pattern, text):
-            hours = float(m.group(1).replace(",", "."))
+            hours, *minutes = (float(n.replace(",", ".")) for n in m.groups() if n)
+            hours = round(hours + sum(minutes) / 60, 2)
             return hours if hours <= 24 else None
     return None
 
@@ -95,7 +96,7 @@ async def _log_food(user_id: str, food_name: str, user_message: str) -> tuple[st
         protein=macros["protein"],
         fat=macros["fat"],
         carbs=macros["carbs"],
-        method="openfoodfacts",
+        method=nutrition["source"],
     )
     return (
         f"Записав: {food_name} (~{portion}г) — "

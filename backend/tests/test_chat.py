@@ -11,12 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from agents.financial import _parse_amount_currency
+from agents.duration import parse_minutes
+from agents.financial import _parse_amount_currency, is_expense
 from agents.health import _parse_checkin, _parse_food_name
 from agents.learning import _extract_topic
 from agents.onboarding import _extract_name
-from graph.queries import add_checkin, add_learning_session, add_transaction
+from agents.workout import _parse_duration
+from graph.queries import add_checkin, add_learning_session, add_transaction, add_workout_session
 from llm import client as llm
+from ml.classifier import classify_sync
 from triggers import engine, rules, store
 
 
@@ -53,6 +56,56 @@ def test_expenses_are_saved_and_added_up(person):
     assert summary["total_spent"] == 4050 and len(summary["recent_transactions"]) == 3
 
 
+def test_only_this_month_counts_in_the_total_and_in_the_limit(person):
+    last_month = date.today().replace(day=1) - timedelta(days=1)
+    add_transaction(person.id, 999, "UAH", "їжа", "обід", date=last_month.isoformat())
+    person.ask("Витратив 500 грн на їжу", "Витратив 200 грн на каву")
+    person.post("/api/finance/budget/{id}", {"category": "їжа", "limit_amount": 1600})
+    assert "всього: 700 UAH):\n• їжа: 700" in person.ask("Скільки я витратив?")[0]
+    limit = person.get("/api/finance/budgets/{id}").json()[0]
+    assert (limit["spent"], limit["pct"]) == (700, 43.8)
+
+
+def test_every_expense_that_the_app_suggests_has_a_category():
+    root = Path(__file__).parent.parent.parent
+    agents = " ".join(path.read_text("utf-8") for path in (root / "backend/agents").glob("*.py"))
+    chat_page = (root / "frontend/src/pages/Chat.jsx").read_text("utf-8")
+    phrases = re.findall(r"«([^»{]+)»", agents) + re.findall(r"text: '([^']+)'", chat_page)
+    categories = {phrase: classify_sync(phrase) for phrase in phrases if is_expense(phrase)}
+    assert len(categories) >= 5 and "інше" not in categories.values(), categories
+
+
+@pytest.mark.parametrize("message, answer, page, records", [
+    ("Прочитала 60 сторінок за 2 години", "120 хв", "LearningSession", [("duration", 120)]),
+    ("Яке моє навчання?", "За останній тиждень: 0 хв", None, []),
+    ("починаю 25 хв", "Таймер 25 хв", "PomodoroSession", [("duration", 25)]),
+    ("починаю 1.5 години", "Таймер 90 хв", "PomodoroSession", [("duration", 90)]),
+    ("купити молоко", "Додав до списку покупок", "ShoppingItem", [("name", "молоко")]),
+    ("зробив прибирання", "Прибирання виконано", "HomeTask", [("last_done", date.today().isoformat())]),
+    ("вдячний за 1. сонце 2. каву 3. друзів", "Подяку записано", "GratitudeEntry", [("item1", "сонце"), ("item3", "друзів")]),
+    ("вдячна", "За що саме?", None, []),
+    ("task: name", "Задачу додано: «name»", "Task", [("title", "name")]),
+    ("finished workout", "Тренування записано", "WorkoutSession", [("notes", "finished workout")]),
+    ("create a workout plan", "Відповідай по пунктах", None, []),
+])
+def test_phrase_that_the_app_suggests_works(person, message, answer, page, records):
+    assert answer in person.ask(message)[0]
+    saved = person.get("/api/user/export/{id}").json()["records"]
+    assert list(saved) == ([page] if page else [])
+    assert [(field, saved[page][0][field]) for field, _ in records] == records
+
+
+def test_finished_task_is_not_added_again(person):
+    assert "виконана" in person.ask("task: report", "completed task: report")[1]
+    assert person.get("/api/productivity/tasks/{id}").json()["tasks"] == []
+
+
+def test_home_task_is_done_once_and_not_added_again(person):
+    person.ask("треба прибрати кухню", "зробила прибирання")
+    [task] = person.get("/api/user/export/{id}").json()["records"]["HomeTask"]
+    assert (task["name"], task["last_done"]) == ("Прибрати: кухню", date.today().isoformat())
+
+
 def test_checkin_is_saved_for_today(person):
     answer, greeting = person.ask("Спав 7 годин, настрій 8, енергія 6", "Привіт")
     assert "Настрій: 8/10" in answer and "не вказано" not in answer
@@ -66,6 +119,74 @@ def test_study_session_plans_a_review(person):
     summary = person.get("/api/learning/summary/{id}").json()
     assert (summary["total_minutes"], summary["recent_sessions"][0]["topic"]) == (45, "Python")
     assert person.get("/api/learning/due/{id}").json()["all"][0]["topic_name"] == "python"
+
+
+def test_second_study_session_moves_the_same_review(person):
+    person.ask("Studied SQL for 1.5 hours", "Позаймався sql 2 години")
+    sessions = person.get("/api/user/export/{id}").json()["records"]["LearningSession"]
+    assert sorted(s["duration"] for s in sessions) == [90, 120]
+    [review] = person.get("/api/learning/due/{id}").json()["all"]
+    in_six_days = (date.today() + timedelta(days=6)).isoformat()
+    assert (review["topic_name"], review["interval_days"], review["next_review_date"]) == ("sql", 6, in_six_days)
+
+
+def test_time_guessed_from_pages_is_called_a_guess(person):
+    assert "30 хв навчання (приблизно, за кількістю сторінок)" in person.ask("Прочитав 60 сторінок")[0]
+    assert "приблизно" not in person.ask("Прочитав 60 сторінок за 2 години")[0]
+
+
+@pytest.mark.parametrize("text, minutes", [
+    ("1.5 hours", 90), ("1,5 години", 90), ("2 години", 120), ("0.5 год", 30), ("45 хв", 45), ("30 min", 30),
+    ("1 година 30 хвилин", 90), ("1h 30m", 90), ("1 hour and 15 minutes", 75), ("60-90 хв", 90),
+    ("2 години тому", None), ("2 hours ago for 30 min", 30), ("2 години тому що треба", 120),
+    ("1/2 hour", None), ("1:30 години", None), ("100 годин", None), ("біг 500 м", None), ("9" * 400 + " год", None),
+])
+def test_minutes(text, minutes):
+    assert parse_minutes(text) == minutes
+
+
+def test_long_message_does_not_stop_the_server(person):
+    start = time.monotonic()
+    assert "задовге" in person.ask("потренувався " + "1" * 50_000)[0]
+    assert "записано" in person.ask("потренувався " + "1" * 3_900)[0]
+    assert time.monotonic() - start < 5
+
+
+def test_task_from_the_chat_is_on_the_list(person):
+    person.ask("Задача: купити квиток", "Нагадай заплатити за оренду", "Todo: call the bank, urgent")
+    tasks = person.get("/api/productivity/tasks/{id}").json()["tasks"]
+    assert sorted((t["title"], t["priority"]) for t in tasks) == [
+        ("call the bank, urgent", 5), ("Нагадай заплатити за оренду", 3), ("купити квиток", 3)]
+
+
+@pytest.mark.parametrize("message, answer, duration, minutes_this_week, exercises", [
+    ("потренувався 1,5 години", "Тренування записано! 90 хв.", 90, 90, []),
+    ("потренувався, жим 80кг 4×5", "Тривалість: не вказано", None, None, [("жим", "80.0")]),
+    ("потренувався 60 хв: жим 82,5кг 4×5, присід 100кг 3×8", "60 хв", 60, 60, [("жим", "82.5"), ("присід", "100.0")]),
+])
+def test_workout_is_saved_as_it_was_told(person, message, answer, duration, minutes_this_week, exercises):
+    assert answer in person.ask(message)[0]
+    [workout] = person.get("/api/workout/sessions/{id}").json()["sessions"]
+    saved = person.get(f"/api/workout/session/{workout['id']}/exercises").json()["exercises"]
+    assert workout["duration"] == duration
+    assert sorted((e["name"], e["weight"]) for e in saved) == exercises
+    summary = person.get("/api/workout/summary/{id}").json()
+    assert (summary["sessions_this_week"], summary["minutes_this_week"]) == (1, minutes_this_week)
+
+
+def test_workout_without_a_duration_does_not_count_in_minutes(person):
+    add_workout_session(person.id, 45, date=_days_ago(7))
+    *_, answer = person.ask("потренувався", "потренувався 40 хв", "Мій прогрес у тренуваннях")
+    assert "За останні 7 днів: 2 тренувань, 40 хвилин загалом" in answer
+    assert person.get("/api/workout/summary/{id}").json()["minutes_this_week"] == 40
+    assert "82.5 кг → рекомендую 85 кг" in person.ask("потренувався, жим 82,5 кг 4×5", "яку вагу на жим у тренуванні?")[1]
+
+
+@pytest.mark.parametrize("answers, minutes", [
+    ("1. сила\n2. ні\n3. 3 дні\n6. 1,5 години", 90), ("1. сила\n2. ні\n6.60 хв", 60), ("6) 45", 45),
+])
+def test_duration_in_the_questionnaire(answers, minutes):
+    assert _parse_duration(answers) == minutes
 
 
 def test_week_counts_every_checkin(person):
@@ -91,6 +212,7 @@ def test_examples_of_the_english_interface_work(person):
     ("mood was really good today 8/10", (None, 8, None)),
     ("настрій чудовий бо спав 8 годин", (8, None, None)),
     ("slept badly, worked 10 hours", (None, None, None)),
+    ("спав 7 год 30 хв", (7.5, None, None)),
     ("спав з 23 до 7", (None, None, None)),
 ])
 def test_checkin_values(text, values):
@@ -124,6 +246,9 @@ def test_food_calories_come_from_the_built_in_table(person, sent_out):
     assert "ккал" in person.ask("З'їв банан")[0]
     assert person.get("/api/health-domain/summary/{id}").json()["avg_calories_7d"] > 50
     assert sent_out == []
+    person.ask("З'їв кіноа")
+    saved = person.get("/api/user/export/{id}").json()["records"]["FoodEntry"]
+    assert {f["name"]: f["method"] for f in saved} == {"банан": "builtin", "кіноа": "manual"}
 
 
 @pytest.mark.parametrize("message", [
@@ -179,6 +304,10 @@ def test_no_word_mixes_latin_and_cyrillic_letters():
     ("Вивчав нейронні мережі 2 години.", "нейронні мережі"),
     ("Прочитав 60 сторінок", ""),
     ("studied SQL 40 min", "SQL"),
+    ("studied SQL for 1.5 hours", "SQL"),
+    ("позаймався Python 1.5 години", "Python"),
+    ("studied Go for 1 hour and 30 minutes", "Go"),
+    ("studied SQL 2 hours ago", "SQL"),
     ("Studied Python for 30 minutes", "Python"),
 ])
 def test_topic(text, topic):

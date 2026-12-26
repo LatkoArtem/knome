@@ -1,4 +1,6 @@
 import re
+
+from agents.duration import DURATION, parse_minutes
 from graph.queries import (
     add_goal,
     add_learning_session,
@@ -13,9 +15,9 @@ from llm.client import llm_respond
 from llm.prompts import LEARNING_SYSTEM
 from llm.context import format_context
 
-_SESSION_KW = ["позаймав", "вивч", "пройш", "прочитав", "studied", "learned", "read", "practice"]
+_SESSION_KW = ["позаймав", "позаймал", "вивч", "пройш", "прочитав", "прочитала", "studied", "learned", "read", "practice"]
 _GOAL_KW = ["хочу вивчити", "додай ціль", "ціль навч", "want to learn", "new goal"]
-_PROGRESS_KW = ["прогрес", "скільки", "статус", "яка ціль", "progress", "how am i", "summary"]
+_PROGRESS_KW = ["прогрес", "скільки", "статус", "яка ціль", "моє навчання", "progress", "how am i", "summary"]
 _RECALL_KW = ["що я вчив", "що вчив", "що я читав", "що читав", "що вивчав", "що я вивчав",
               "what did i learn", "what did i study", "recall", "що було сьогодні"]
 _WANT_LEARN_KW = [
@@ -29,18 +31,8 @@ _WANT_LEARN_KW = [
 ]
 
 
-def _extract_minutes(text: str) -> int | None:
-    m = re.search(r"(\d+)\s*(хвилин|хв\b|год\b|h\b|hours?\b|min\w*|годин)", text)
-    if not m:
-        return None
-    val = int(m.group(1))
-    if "год" in m.group(2) or m.group(2).startswith("h"):
-        val *= 60
-    return val
-
-
-_AMOUNT = r"(?:for\s+)?\d+\s*(?:хвилин\w*|хв\b|годин\w*|год\b|min\w*|hours?\b|h\b|стор\w*|pages?\b)"
-_STUDY_VERB = r"(?:позаймав\w*|займав\w*|вивч\w+|прочита\w+|пройш\w+|studied|learned|practiced|practicing|read)"
+_AMOUNT = rf"(?:for\s+)?(?:{DURATION}|(?<!\d)\d+\s*(?:стор\w*|pages?\b))"
+_STUDY_VERB = r"(?:(?:по)?займа[вл]\w*|вивч\w+|прочита\w+|пройш\w+|studied|learned|practiced|practicing|read)"
 
 
 def _extract_topic(text: str) -> str:
@@ -107,12 +99,12 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         return "Сьогодні навчальних сесій ще не записано.", []
 
     # Log session
-    minutes = _extract_minutes(text)
-    # Book reading: accept page count as duration proxy
+    minutes, estimated = parse_minutes(text), ""
+    # Book reading: accept page count as duration proxy, and say so
     if not minutes:
-        pages_m = re.search(r'(\d+)\s*(стор|сторінок|pages?)', text)
+        pages_m = re.search(r"(?<!\d)(\d+)\s*(?:стор|pages?\b)", text)
         if pages_m and any(w in text for w in ["прочитав", "прочитала", "read"]):
-            minutes = max(30, int(pages_m.group(1)) // 3)
+            minutes, estimated = max(30, int(pages_m.group(1)) // 3), " (приблизно, за кількістю сторінок)"
 
     if minutes and any(w in text for w in _SESSION_KW):
         topic = _extract_topic(user_message)
@@ -126,7 +118,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             days = review["interval_days"]
             review_info = f" Next review of «{topic}» in {days} day(s)."
 
-        fallback = f"Записав: {minutes} хв навчання. Так тримати!"
+        fallback = f"Записав: {minutes} хв навчання{estimated}. Так тримати!"
         topic_str = f" on «{topic}»" if topic else ""
         action = f"Logged learning session: {minutes} minutes{topic_str}. Saved.{review_info}"
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
@@ -155,9 +147,9 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         hours, mins = divmod(total_min, 60)
         goals_str = (
             "\n".join(f"• {g['description']} ({g['status']})" for g in goals)
-            if goals else "No goals yet"
+            if goals else "ще немає"
         )
-        time_str = f"{hours}h {mins}min" if hours else f"{mins}min"
+        time_str = f"{hours} год {mins} хв" if hours else f"{mins} хв"
         fallback = (
             f"Навчання:\n\nЦілі:\n{goals_str}\n\n"
             f"За останній тиждень: {time_str} ({len(sessions)} сесій)"

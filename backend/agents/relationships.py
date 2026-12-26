@@ -95,17 +95,14 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             # Check if already in contacts
             existing = next((c for c in contacts if person.lower() in c["name"].lower()), None)
             if existing:
-                bd_note = f" День народження: {existing.get('birthday')}." if existing.get("birthday") else ""
-                return (
-                    f"Знаю {existing['name']}!{bd_note}\n"
-                    f"Хочеш встановити нагадування про день народження або записати нотатку?"
-                ), updates
+                bd_note = f"День народження: {existing['birthday']}." if existing.get("birthday") else "Дати народження ще немає."
+                return f"Знаю {existing['name']}! {bd_note}", updates
             else:
                 cid = q.add_contact(user_id, person, "friend")
                 updates.append({"type": "contact_added", "name": person})
                 return (
-                    f"Додав {person} до контактів і запишу нагадування про день народження! 🎂\n"
-                    f"Вкажи дату ДН щоб не пропустити: «{person}: ДН 15 квітня»"
+                    f"Додав {person} до контактів 🎂 Нагадувань про дні народження поки немає.\n"
+                    "Дату можна вказати, коли додаєш контакт на сторінці «Контакти»: там видно, скільки днів лишилося."
                 ), updates
 
         # Show upcoming birthdays

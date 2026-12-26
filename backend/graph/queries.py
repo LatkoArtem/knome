@@ -537,7 +537,7 @@ def get_workout_context(user_id: str) -> dict:
     if sessions:
         ctx["session_count"] = len(sessions)
         ctx["last_session_date"] = sessions[0]["date"]
-        ctx["total_duration"] = sum(s["duration"] for s in sessions)
+        ctx["total_duration"] = total_minutes(sessions)
     if active:
         ctx["active_program"] = active["name"]
         ctx["program_goal"] = active["goal"]
@@ -627,12 +627,13 @@ def get_active_workout_program(user_id: str) -> Optional[dict]:
 
 def add_workout_session(
     user_id: str,
-    duration: int = 60,
+    duration: int | None = None,
     notes: str = "",
     rating: int = 0,
     program_id: str = "",
     date: str = "",
 ) -> str:
+    """Without a duration it is stored as NULL and does not count in the minutes of the week."""
     conn = get_connection()
     sid = str(uuid.uuid4())
     conn.execute(
@@ -677,6 +678,12 @@ def get_recent_workout_sessions(user_id: str, limit: int = 10) -> list[dict]:
         f"ORDER BY s.date DESC LIMIT {limit}",
         {"uid": user_id})
     return [{"id": r[0], "date": r[1], "duration": r[2], "notes": r[3], "rating": r[4]} for r in rows]
+
+
+def total_minutes(sessions: list[dict]) -> int | None:
+    """Minutes of the sessions with a known duration. None if there are sessions but nobody named how long."""
+    known = [s["duration"] for s in sessions if s["duration"] is not None]
+    return sum(known) if known or not sessions else None
 
 
 def get_session_exercises(session_id: str) -> list[dict]:

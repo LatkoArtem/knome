@@ -12,6 +12,7 @@ from graph.queries import (
     add_exercise_log,
     get_recent_workout_sessions,
     get_session_exercises,
+    total_minutes,
 )
 
 router = APIRouter()
@@ -27,7 +28,7 @@ class WorkoutProgramRequest(BaseModel):
 
 
 class WorkoutSessionRequest(BaseModel):
-    duration: int = 60
+    duration: Optional[int] = None
     notes: str = ""
     rating: int = 0
     program_id: str = ""
@@ -119,7 +120,7 @@ async def workout_summary(user_id: str):
     return {
         "total_sessions": total,
         "sessions_this_week": len(weekly),
-        "minutes_this_week": sum(s["duration"] for s in weekly),
+        "minutes_this_week": total_minutes(weekly),
         "last_session_date": last_date,
         "active_program": active,
     }

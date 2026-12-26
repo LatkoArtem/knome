@@ -28,7 +28,7 @@ class KnomeState(TypedDict):
 
 _LEARNING_KW = [
     "навч", "вивч", "урок", "курс", "learn", "study", "studied", "topic", "skill",
-    "книг", "позаймав", "читав", "прогрес навч", "вчив", "що я вчив",
+    "книг", "позаймав", "позаймал", "читав", "читала", "прогрес навч", "вчив", "вчила", "що я вчив",
     "хочу вчитися", "хочу повчитися", "що вчити", "що повторити",
     "хочу навчатися", "хочу позайматися",
 ]
@@ -60,7 +60,7 @@ _WORKOUT_KW = [
 _PRODUCTIVITY_KW = [
     "задач", "завдан", "проект", "дедлайн", "pomodoro", "помодоро",
     "таймер фокус", "task", "todo", "список задач", "план на день",
-    "треба зробити", "починаю фокус", "є вільний час", "вільний час",
+    "треба зробити", "починаю", "є вільний час", "вільний час",
     "що робити", "чим зайнятися", "скучно", "з чого почати",
 ]
 _REFLECTION_KW = [
@@ -97,8 +97,12 @@ _HOME_KW = [
 
 def _classify_domain(text: str) -> str:
     text_lower = text.lower()
+    if text_lower.startswith(tuple(productivity_agent._ADD_TASK_KW)):
+        return "productivity"  # "задача: купити квиток" is a task, whatever it is about
     if financial_agent.is_expense(text_lower):
         return "finance"  # "spent 300 on a course" is about money, whatever it was spent on
+    if text_lower.startswith("купити "):
+        return "home"  # the shopping list
     scores = {
         "learning": sum(1 for w in _LEARNING_KW if w in text_lower),
         "finance": sum(1 for w in _FINANCE_KW if w in text_lower),

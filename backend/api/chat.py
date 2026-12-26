@@ -18,6 +18,7 @@ router = APIRouter()
 
 UNAUTHORIZED = 4401  # close code: the client takes a new access token and connects again
 _AUTH_TIMEOUT_SEC = 10
+_MAX_MESSAGE = 4000  # the regular expressions of the agents need seconds for 50 000 digits, and everybody else waits
 
 _UNSUPPORTED_LANG_MSG = "Вибачте, я розумію лише українську та англійську мови."
 
@@ -175,6 +176,9 @@ async def websocket_chat(websocket: WebSocket, user_id: str):
                 return
             user_text = _message_text(raw)
             if not user_text:
+                continue
+            if len(user_text) > _MAX_MESSAGE:
+                await _stream_text(websocket, f"Повідомлення задовге. Найбільше {_MAX_MESSAGE} символів.")
                 continue
             if not _is_supported_language(user_text):
                 await _stream_text(websocket, _UNSUPPORTED_LANG_MSG)

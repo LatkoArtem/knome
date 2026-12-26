@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 import uuid
 from datetime import date
 from graph import queries as q
@@ -36,13 +37,13 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
         return f"Записано до щоденника! ✍️\n\n{resp}", updates
 
     if any(k in low for k in _GRATITUDE_KW):
-        # Extract up to 3 items separated by commas/newlines
-        items = [s.strip() for s in message.replace('\n', ',').split(',') if s.strip()]
-        # Filter out the trigger words
-        items = [i for i in items if not any(k in i.lower() for k in _GRATITUDE_KW)][:3]
-        while len(items) < 3:
-            items.append("")
-        gid = q.add_gratitude_entry(user_id, items[0], items[1], items[2])
+        # Up to 3 items after the trigger word: "вдячний за 1. сонце 2. кава", "gratitude: sun, coffee"
+        trigger = "|".join(_GRATITUDE_KW)
+        text = re.split(rf"(?:{trigger})(?:\s+(?:за|for)\b)?\s*:?", message, maxsplit=1, flags=re.IGNORECASE)[1]
+        items = [s.strip(" .;") for s in re.split(r"\d[.)]|[,\n]", text) if s.strip(" .;")][:3]
+        if not items:
+            return "За що саме? Напиши: «вдячний за 1. ... 2. ... 3. ...»", updates
+        gid = q.add_gratitude_entry(user_id, *items)
         updates.append({"type": "gratitude", "id": gid})
         return "Подяку записано — гарна практика!", updates
 
