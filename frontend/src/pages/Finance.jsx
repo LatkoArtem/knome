@@ -9,21 +9,6 @@ import { catName } from '../i18n'
 import { IllustrationFinance } from '../components/Illustrations'
 
 const CATS = ['авто', 'їжа', 'транспорт', 'розваги', 'навчання', "здоров'я", 'комунальні', 'одяг', 'інше']
-const CAT_HINTS = [
-  { cat: 'їжа',       kw: ['кава','pizza','піца','ресторан','кафе','продукти','atb','silpo','glovo','sushi','їжа','обід','макдо','burger','доставка'] },
-  { cat: 'транспорт', kw: ['uber','bolt','uklon','таксі','метро','бензин','bus','паркінг','поїзд','авіа'] },
-  { cat: 'розваги',   kw: ['netflix','spotify','кіно','concert','steam','game','бар','пиво','клуб'] },
-  { cat: 'навчання',  kw: ['курс','udemy','coursera','книга','репетитор','skillshare'] },
-  { cat: "здоров'я",  kw: ['аптека','pharmacy','gym','фітнес','лікар','ліки','вітаміни'] },
-  { cat: 'комунальні',kw: ['інтернет','телефон','оренда','газ','електрика','kyivstar','vodafone','icloud'] },
-  { cat: 'одяг',      kw: ['одяг','zara','hm','uniqlo','взуття','куртка','футболка'] },
-]
-const guessCategory = (desc) => {
-  if (!desc) return null
-  const l = desc.toLowerCase()
-  for (const { cat, kw } of CAT_HINTS) if (kw.some(w => l.includes(w))) return cat
-  return null
-}
 
 const CAT_COLOR = {
   'їжа':        'bg-orange-500/10 text-orange-400 border-orange-500/20',
@@ -287,7 +272,7 @@ export default function Finance() {
   const [currency, setCurrency] = useState('UAH')
   const [category, setCategory] = useState('авто')
   const [desc, setDesc] = useState('')
-  const [hint, setHint] = useState(null)
+  const [hint, setHint] = useState(null) // { desc, category }: what the server would choose for this description
   const [saving, setSaving] = useState(false)
 
   const load = () => {
@@ -296,9 +281,13 @@ export default function Finance() {
   }
   useEffect(() => { load() }, [userId])
 
-  const onDescChange = (v) => {
-    setDesc(v)
-    if (category === 'авто') setHint(guessCategory(v))
+  const loadHint = async () => {
+    if (category !== 'авто' || !desc.trim()) return
+    const res = await api('/finance/classify', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description: desc }),
+    }).catch(() => null)
+    if (res?.ok) setHint({ desc, category: (await res.json()).category })
   }
 
   const save = async () => {
@@ -308,7 +297,7 @@ export default function Finance() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ amount: parseFloat(amount), currency, category: category === 'авто' ? null : category, description: desc }),
     })
-    setSaving(false); setShowForm(false); setAmount(''); setDesc(''); setCategory('авто'); setHint(null)
+    setSaving(false); setShowForm(false); setAmount(''); setDesc(''); setCategory('авто')
     load()
   }
 
@@ -340,16 +329,16 @@ export default function Finance() {
                   {['UAH','USD','EUR'].map(c => <option key={c}>{c}</option>)}
                 </select>
               </div>
-              <select value={category} onChange={e => { setCategory(e.target.value); setHint(null) }}
+              <select value={category} onChange={e => setCategory(e.target.value)}
                 className="input bg-zinc-900">
                 {CATS.map(c => <option key={c} value={c}>{c === 'авто' ? t('finance.auto_category') : catName(t, c)}</option>)}
               </select>
               <div>
                 <input type="text" placeholder={t('finance.desc_placeholder')} value={desc}
-                  onChange={e => onDescChange(e.target.value)}
+                  onChange={e => setDesc(e.target.value)} onBlur={loadHint}
                   className="input" />
-                {category === 'авто' && hint && (
-                  <p className="text-xs text-blue-400 mt-1.5 ml-0.5">{t('finance.hint_category')} <strong>{catName(t, hint)}</strong></p>
+                {category === 'авто' && hint?.desc === desc && (
+                  <p className="text-xs text-blue-400 mt-1.5 ml-0.5">{t('finance.hint_category')} <strong>{catName(t, hint.category)}</strong></p>
                 )}
               </div>
               <div className="flex gap-2 pt-1">

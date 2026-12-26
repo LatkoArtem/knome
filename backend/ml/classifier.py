@@ -19,63 +19,70 @@ logger = logging.getLogger(__name__)
 # Category definitions
 # ---------------------------------------------------------------------------
 
+# Each entry is the start of a word, so one stem covers every case: "кав'ярн" is кав'ярня and кав'ярні.
+# A short stem lists its endings, otherwise "газ" would find "газета" and "bar" would find "barber".
 _RULES: dict[str, list[str]] = {
     "їжа": [
-        "їжа", "ресторан", "кафе", "кава", "coffee", "food", "grocer", "cafe", "pizza", "піца",
-        "lunch", "dinner", "breakfast", "обід", "вечеря", "сніданок",
-        "макдональдс", "mcdonald", "kfc", "burger", "бургер", "суші", "sushi",
-        "продукти", "супермаркет", "атб", "atb", "сільпо", "silpo", "фора", "fora",
+        r"їж(?:а|у|і|ею)\b", "ресторан", "кафе", r"кав(?:а|у|и|і|ою)\b", "кав['’ʼ]ярн", "coffee", "(?:sea|fast)?food",
+        "grocer", "cafe", "pizza", "піц", "lunch", "dinner", "breakfast", "обід", "вечер", "снідан",
+        "макдональдс", "mcdonald", "kfc", "(?:cheese|ham)?burger", "(?:чіз|гам)?бургер", "суші", "sushi",
+        "продукт(?!ив)", "супермаркет", "supermarket", "атб", "atb", "сільпо", "silpo", r"фор[ауиі]\b", r"fora\b",
         "novus", "новус", "варус", "varus", "ашан", "auchan",
-        "delivery", "доставка", "glovo", "uklon food", "bolt food", "meest",
-        "пекарня", "bakery", "снек", "snack", "морозиво", "ice cream",
-        "шаурма", "shawarma", "суп", "борщ",
+        "delivery", "доставк", "glovo", "uklon food", "bolt food", "meest",
+        "пекарн", "bakery", "снек", "snack", "морозив", "ice cream",
+        "шаурм", "shawarma", r"суп(?:и|у|ом|ів)?\b", "борщ", "хліб", "молок", "м['’ʼ]яс", "овоч", "фрукт",
     ],
     "транспорт": [
         "метро", "metro", "таксі", "taxi", "uber", "bolt", "uklon",
-        "bus", "автобус", "маршрутка", "тролейбус", "трамвай",
-        "транспорт", "transport", "бензин", "petrol", "fuel", "пальне",
-        "паркінг", "parking", "парковка", "поїзд", "train", "електричка",
-        "укрзалізниця", "ukrzaliznytsia", "квиток", "ticket",
+        r"(?:mini)?bus(?:es)?\b", "автобус", "маршрут[кц]", "тролейбус", "трамва",
+        "транспорт", "transport", "бензин", "petrol", "fuel", r"пальн(?:е|ого|им)\b",
+        "паркінг", "parking", "парков[кц]", "поїзд", r"trains?\b", "електрич[кц]",
+        "укрзалізниц", "ukrzaliznytsia", "квитк", "квиток", "ticket",
         "авіа", "airline", "ryanair", "wizz", "мотоцикл", "велосипед",
     ],
     "розваги": [
-        "кіно", "cinema", "concert", "концерт", "game", "гра", "steam", "playstation",
-        "розваги", "entertainment", "netflix", "spotify", "youtube premium",
+        r"кіно(?!а\b)", "cinema", "concert", "концерт", "(?:video)?game", r"(?:відео)?гр(?:а|у|и|і|ою)\b", "(?:відео)?ігр",
+        "steam", "playstation", "розваг", "entertainment", "netflix", "spotify", "youtube premium",
         "apple tv", "hbo", "disney", "patreon", "twitch", "стрімінг",
-        "театр", "theatre", "музей", "museum", "парк", "escape room",
+        "театр", "theatre", "музе[йюїя]", "museum", r"парк(?:у|и|ом|ів)?\b", "escape room",
         "боулінг", "bowling", "більярд", "karaoke", "караоке",
-        "бар", "bar", "клуб", "club", "пиво", "beer", "вино", "wine",
+        r"бар(?:у|и|і|ом|ів)?\b", r"bars?\b", r"клуб(?:у|и|і|ом|ів)?\b", r"(?:night)?clubs?\b",
+        r"пив(?:о|а|ом)\b", "beer", r"вин(?:о|а|ом)\b", "wine",
     ],
     "навчання": [
-        "курс", "course", "книга", "book", "udemy", "coursera", "prometheus",
-        "навчання", "learning", "education", "tutorial", "підписка на курс",
+        "курс", "course", "книг", "книж", r"(?:e-?|audio|text)?books?\b", "udemy", "coursera", "prometheus",
+        "навчан", "learning", "education", "tutorial", "підписк[ауи] на курс",
         "skillshare", "duolingo", "lingoda", "preply", "репетитор", "tutor",
-        "університет", "university", "школа", "school", "олімпіада",
-        "конференція", "conference", "вебінар", "webinar",
+        "університет", "university", "(?:авто)?школ", "school", "олімпіад",
+        "конференц", "conference", "вебінар", "webinar",
         "leetcode", "pluralsight", "linkedin learning",
     ],
     "здоров'я": [
-        "аптека", "pharmacy", "pharmacist", "ліки", "таблетки", "medicine",
-        "лікар", "doctor", "лікарня", "hospital", "клініка", "clinic",
-        "gym", "спортзал", "фітнес", "fitness", "yoga", "йога",
-        "здоров'я", "health", "стоматолог", "dentist", "окуліст",
-        "аналізи", "analysis", "лабораторія", "lab", "мрт", "узд",
-        "вітаміни", "vitamins", "протеїн", "protein", "supplement",
+        "апте[кц]", "pharmac", r"лік(?:и|ів|ами)\b", "таблет", "medicine",
+        "лікар", "doctor", "hospital", "кліні[кц]", "clinic",
+        "gym", "спортзал", "фітнес", "fitness", "yoga", r"йог(?:а|у|и|ою)\b",
+        "здоров", "health", "стоматолог", "dentist", "окуліст",
+        "аналіз", "analysis", "лабораторі", r"labs?\b", "мрт", r"узд\b",
+        "вітамін", "vitamin", "протеїн", "protein", "supplement",
     ],
     "комунальні": [
-        "комунальні", "utilities", "інтернет", "internet", "wifi",
-        "телефон", "phone", "мобільний", "mobile", "київстар", "kyivstar",
-        "vodafone", "lifecell", "lifecell", "електрика", "electricity",
-        "газ", "gas", "вода", "water", "опалення", "heating",
-        "оренда", "rent", "квартира", "apartment", "страховка", "insurance",
+        "комунал", "utilit", "інтернет", "internet", "wi-?fi",
+        "телефон", "phone", "мобільн", "mobile", "київстар", "kyivstar",
+        "vodafone", "lifecell", "електрик", "electric", r"газ(?:у|ом)?\b", r"gas\b",
+        r"вод(?:а|у|и|ою)\b", r"water\b", "опален", "heating",
+        "оренд", r"rent\b", "квартир", "apartment", "страх(?:ов|ув)", "insurance",
         "icloud", "google one", "subscri",
     ],
     "одяг": [
-        "одяг", "clothes", "clothing", "взуття", "shoes", "шопінг", "shopping",
-        "zara", "h&m", "hm", "uniqlo", "reserved", "lcwaikiki",
-        "футболка", "джинси", "jeans", "куртка", "jacket", "пальто", "coat",
-        "сумка", "bag", "аксесуари", "accessories",
+        "одяг", "clothes", "clothing", "взутт", "shoe", "шопінг", "shopping",
+        "zara", "h&m", r"hm\b", "uniqlo", "reserved", "lcwaikiki",
+        "футбол(?:к|ок)", "джинс", "jeans", "курт(?:к|ок|ц)", "jacket", "пальто", "coat",
+        "сум(?:к|ок|ц)", r"bags?\b", "аксесуар", "accessor",
     ],
+}
+_PATTERNS = {
+    # not after a letter: "ATB" is found in "LIQPAY*ATB" and in "shop_atb"
+    category: [re.compile(rf"(?<![^\W\d_])(?:{stem})") for stem in stems] for category, stems in _RULES.items()
 }
 
 ALL_CATEGORIES = list(_RULES.keys()) + ["інше"]
@@ -98,8 +105,8 @@ def classify_rule(description: str) -> tuple[str, float]:
     text = _normalize(description)
     scores: dict[str, int] = {}
 
-    for cat, keywords in _RULES.items():
-        hits = sum(1 for kw in keywords if kw in text)
+    for cat, patterns in _PATTERNS.items():
+        hits = sum(1 for pattern in patterns if pattern.search(text))
         if hits:
             scores[cat] = hits
 
