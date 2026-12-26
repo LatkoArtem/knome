@@ -31,7 +31,7 @@ function SkillBar({ level }) {
 }
 
 /* ─── Skills Tab ───────────────────────────────────────────────── */
-function SkillsTab({ userId }) {
+function SkillsTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [skills, setSkills]       = useState([])
   const [showForm, setShowForm]   = useState(false)
@@ -41,6 +41,7 @@ function SkillsTab({ userId }) {
   const [saving, setSaving]       = useState(false)
 
   const load = () => {
+    onLoad()
     api(`/career/skills/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setSkills(d?.skills || [])).catch(() => {})
@@ -154,7 +155,7 @@ function SkillsTab({ userId }) {
 }
 
 /* ─── Achievements Tab ─────────────────────────────────────────── */
-function AchievementsTab({ userId }) {
+function AchievementsTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [achievements, setAchievements] = useState([])
   const [showForm, setShowForm]   = useState(false)
@@ -164,6 +165,7 @@ function AchievementsTab({ userId }) {
   const [saving, setSaving]       = useState(false)
 
   const load = () => {
+    onLoad()
     api(`/career/achievements/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setAchievements(d?.achievements || [])).catch(() => {})
@@ -272,11 +274,12 @@ export default function Career() {
   const [tab, setTab]       = useState('skills')
   const [summary, setSummary] = useState(null)
 
-  useEffect(() => {
+  // The open tab calls it with every load of its list, so the numbers above always match the list
+  const loadSummary = () => {
     if (!userId) return
     api(`/career/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }, [userId])
+  }
 
   const topLevel = summary?.top_skills?.[0]?.level ?? null
 
@@ -322,8 +325,8 @@ export default function Career() {
         ))}
       </div>
 
-      {tab === 'skills'       && <SkillsTab       userId={userId} />}
-      {tab === 'achievements' && <AchievementsTab userId={userId} />}
+      {tab === 'skills'       && <SkillsTab       userId={userId} onLoad={loadSummary} />}
+      {tab === 'achievements' && <AchievementsTab userId={userId} onLoad={loadSummary} />}
     </div>
   )
 }

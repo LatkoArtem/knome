@@ -14,7 +14,7 @@ const STATUS_STYLES = {
 }
 
 /* ─── Life Goals Tab ───────────────────────────────────────────── */
-function LifeGoalsTab({ userId }) {
+function LifeGoalsTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [goals, setGoals]       = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -25,6 +25,7 @@ function LifeGoalsTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
+    onLoad()
     api(`/goals/life/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setGoals(d?.goals || [])).catch(() => {})
@@ -159,7 +160,7 @@ function LifeGoalsTab({ userId }) {
 }
 
 /* ─── Bucket List Tab ──────────────────────────────────────────── */
-function BucketTab({ userId }) {
+function BucketTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [items, setItems]       = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -169,6 +170,7 @@ function BucketTab({ userId }) {
   const [completing, setCompleting] = useState(null)
 
   const load = () => {
+    onLoad()
     api(`/goals/bucket/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setItems(d?.items || [])).catch(() => {})
@@ -291,11 +293,12 @@ export default function Goals() {
   const [tab, setTab]       = useState('life')
   const [summary, setSummary] = useState(null)
 
-  useEffect(() => {
+  // The open tab calls it with every load of its list, so the numbers above always match the list
+  const loadSummary = () => {
     if (!userId) return
     api(`/goals/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }, [userId])
+  }
 
   return (
     <div className="page-narrow">
@@ -347,8 +350,8 @@ export default function Goals() {
         ))}
       </div>
 
-      {tab === 'life'   && <LifeGoalsTab userId={userId} />}
-      {tab === 'bucket' && <BucketTab   userId={userId} />}
+      {tab === 'life'   && <LifeGoalsTab userId={userId} onLoad={loadSummary} />}
+      {tab === 'bucket' && <BucketTab   userId={userId} onLoad={loadSummary} />}
     </div>
   )
 }

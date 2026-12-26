@@ -165,7 +165,7 @@ function SpendingChart({ transactions, currency }) {
 
 const BUDGET_CATS = ['їжа', 'транспорт', 'розваги', 'навчання', "здоров'я", 'комунальні', 'одяг', 'інше']
 
-function BudgetSection({ userId }) {
+function BudgetSection({ userId, spending }) {
   const { t } = useTranslation()
   const [budgets, setBudgets] = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -177,7 +177,7 @@ function BudgetSection({ userId }) {
     if (!userId) return
     api(`/finance/budgets/${userId}`).then(r => r.ok ? r.json() : []).then(setBudgets).catch(() => {})
   }
-  useEffect(() => { load() }, [userId])
+  useEffect(() => { load() }, [userId, spending]) // a new expense changes how much of a limit is spent
 
   const save = async () => {
     if (!limit || saving) return
@@ -361,7 +361,7 @@ export default function Finance() {
         )}
 
         {/* Budget */}
-        <BudgetSection userId={userId} />
+        <BudgetSection userId={userId} spending={data} />
 
         {/* Summary */}
         {data && (

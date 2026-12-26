@@ -14,7 +14,7 @@ function StatTile({ label, value, color }) {
 }
 
 /* ─── Journal Tab ──────────────────────────────────────────────── */
-function JournalTab({ userId }) {
+function JournalTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [entries, setEntries] = useState([])
   const [text, setText]       = useState('')
@@ -24,6 +24,7 @@ function JournalTab({ userId }) {
   const [saving, setSaving]   = useState(false)
 
   const load = () => {
+    onLoad()
     api(`/reflection/journal/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setEntries(d?.entries || [])).catch(() => {})
@@ -108,13 +109,14 @@ function JournalTab({ userId }) {
 }
 
 /* ─── Gratitude Tab ────────────────────────────────────────────── */
-function GratitudeTab({ userId }) {
+function GratitudeTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [entries, setEntries] = useState([])
   const [items, setItems]     = useState(['', '', ''])
   const [saving, setSaving]   = useState(false)
 
   const load = () => {
+    onLoad()
     api(`/reflection/gratitude/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setEntries(d?.entries || [])).catch(() => {})
@@ -182,7 +184,7 @@ function GratitudeTab({ userId }) {
 }
 
 /* ─── Weekly Tab ───────────────────────────────────────────────── */
-function WeeklyTab({ userId }) {
+function WeeklyTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [reviews, setReviews] = useState([])
   const [wins, setWins]       = useState('')
@@ -199,6 +201,7 @@ function WeeklyTab({ userId }) {
   }
 
   const load = () => {
+    onLoad()
     api(`/reflection/weekly/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setReviews(d?.reviews || [])).catch(() => {})
@@ -279,11 +282,12 @@ export default function Reflection() {
   const [tab, setTab]       = useState('journal')
   const [summary, setSummary] = useState(null)
 
-  useEffect(() => {
+  // The open tab calls it with every load of its list, so the numbers above always match the list
+  const loadSummary = () => {
     if (!userId) return
     api(`/reflection/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }, [userId])
+  }
 
   const TABS = [
     { id: 'journal',   label: t('reflection.tab_journal'),   Icon: NotebookPen },
@@ -323,9 +327,9 @@ export default function Reflection() {
         ))}
       </div>
 
-      {tab === 'journal'   && <JournalTab   userId={userId} />}
-      {tab === 'gratitude' && <GratitudeTab userId={userId} />}
-      {tab === 'weekly'    && <WeeklyTab    userId={userId} />}
+      {tab === 'journal'   && <JournalTab   userId={userId} onLoad={loadSummary} />}
+      {tab === 'gratitude' && <GratitudeTab userId={userId} onLoad={loadSummary} />}
+      {tab === 'weekly'    && <WeeklyTab    userId={userId} onLoad={loadSummary} />}
     </div>
   )
 }
