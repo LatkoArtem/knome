@@ -151,6 +151,10 @@ def test_only_a_short_name_of_a_food_goes_out(person, sent_out, message, saved, 
     assert sent_out == sent
 
 
+def test_checkin_with_a_question_is_saved(person):
+    assert "Настрій: 8/10" in person.ask("Спав 7 годин, настрій 8. Що далі?")[0]
+
+
 def test_checkin_and_meal_in_one_message_are_both_saved(person):
     answer = person.ask("Slept 7 hours, ate pizza, mood 8")[0]
     assert "Настрій: 8/10" in answer and "Записав: pizza" in answer

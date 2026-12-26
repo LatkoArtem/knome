@@ -133,7 +133,7 @@ def _log_checkin(
 
 async def process(user_message: str, user_id: str, context: dict | None = None) -> tuple[str, list]:
     text = user_message.lower()
-    is_checkin = "?" not in text and any(w in text for w in _CHECKIN_KW)
+    is_checkin = any(w in text for w in _CHECKIN_KW)
 
     # One message may hold a check-in and a meal: both are saved
     saved = []
@@ -154,7 +154,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
         return response or fallback, []
 
-    if is_checkin:
+    if is_checkin and "?" not in text:  # a question gets the summary below
         is_negative = any(w in text for w in _NEGATIVE_MOOD_KW)
         is_fatigue = any(w in text for w in ["стомл", "втомл", "виснаж", "немає сил", "нема сил"])
         if is_fatigue:
