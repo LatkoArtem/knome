@@ -84,15 +84,16 @@ def _task_list(tasks: list[dict]) -> str:
     return "Твої задачі:\n" + "\n".join(lines)
 
 
+# English words are whole, Ukrainian ones from their start: "flowers" is not "low", "неважлива" is not "важлива"
+_PRIORITIES = {
+    5: re.compile(r"\b(?:терміново|критич|дуже важлив|(?:urgent|critical)\b)", re.I),
+    4: re.compile(r"\b(?:важлив|висок|(?:important|high)\b)", re.I),
+    2: re.compile(r"\b(?:низьк|(?:потім|колись|low)\b)", re.I),
+}
+
+
 def _parse_priority(text: str) -> int:
-    t = text.lower()
-    if any(w in t for w in ["терміново", "urgent", "критич", "critical", "дуже важлив"]):
-        return 5
-    if any(w in t for w in ["важлив", "important", "high", "висок"]):
-        return 4
-    if any(w in t for w in ["низьк", "low", "потім", "колись"]):
-        return 2
-    return 3
+    return next((priority for priority, words in _PRIORITIES.items() if words.search(text)), 3)
 
 
 def _extract_task_title(message: str) -> str:

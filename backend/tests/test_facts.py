@@ -43,6 +43,8 @@ def test_phrase_without_a_record_and_without_a_hint_saves_nothing_either(person)
         "I trained a model for 2 hours", "I worked out the budget", "Everything worked out well", "finished my workout plan",
         "яку вагу на жим 4×5", "жим 80кг 4×5?", "посилка 30x40 см, 5 кг", "режим роботи 5х2",
         "завтра починаю 25 хв", "не подав заявку на вакансію аналітика", "не зателефонував мамі",
+        "Didn't buy a laptop for $1000, bought a cable", "Didn't pay $20 for Spotify, bought tea",
+        "didnt spend 100 UAH on coffee, bought tea", "Didn't study SQL for 1 hour. Read a book", "Didn't learn SQL for 1 hour. Read a book",
     )
     assert _records(person) == {}
 
@@ -59,6 +61,24 @@ def test_phrase_without_a_record_and_without_a_hint_saves_nothing_either(person)
     ("went to sleep late and slept 5 hours", "CheckIn", {"sleep_hours": 5}),
     ("Спав 5 годин, бо не купив каву, настрій 4", "CheckIn", {"sleep_hours": 5, "mood": 4}),
     ("не вчив SQL, вчив Python 2 години", "LearningSession", {"duration": 120, "topic_id": "Python"}),
+    ("Didn't buy coffee for 60 UAH, bought tea for 40 UAH", "Transaction", {"amount": 40, "description": "tea"}),
+    ("Didn't pay for the 500 UAH ticket, spent 200 UAH on a taxi", "Transaction", {"amount": 200, "category": "транспорт"}),
+    ("Didn't study SQL for 1 hour, studied Python for 2 hours", "LearningSession", {"duration": 120, "topic_id": "Python"}),
+    ("Didn't train for 1 hour, worked out", "WorkoutSession", {"duration": None}),
+    ("Didn't work out for 1 hour, trained legs", "WorkoutSession", {"duration": None}),
+    ("Didn't eat 500 g of pizza, ate soup", "FoodEntry", {"name": "soup", "calories": 105}),
+    # a sum or a duration of something else
+    ("знижка на 100 грн, заплатив 400 грн за взуття", "Transaction", {"amount": 400, "description": "взуття"}),
+    ("знижка на 100 грн, за взуття заплатив 400 грн", "Transaction", {"amount": 400, "description": "взуття"}),
+    ("Знижка 100 грн, витратив 400 на взуття", "Transaction", {"amount": 400, "description": "взуття"}),
+    ("замість кави за 60 грн купив чай за 40 грн", "Transaction", {"amount": 40, "description": "чай"}),
+    ("Instead of a laptop for $1000 I bought a phone for $500", "Transaction", {"amount": 500, "description": "a phone"}),
+    ("за 60 грн купив каву, а за 40 грн чай", "Transaction", {"amount": 60, "description": "каву"}),
+    ("Кава за 60 грн, чай за 40 грн, купив", "Transaction", {"amount": 60, "description": "Кава, чай"}),
+    ("Працював 8 годин, вчив SQL 2 години", "LearningSession", {"duration": 120, "topic_id": "SQL"}),
+    ("Вчив SQL і Python 2 години", "LearningSession", {"duration": 120, "topic_id": "SQL і Python"}),
+    ("Купив книгу на 500 сторінок, прочитав 90 сторінок", "LearningSession", {"duration": 30}),
+    ("Працював 8 годин, потренувався 1 годину", "WorkoutSession", {"duration": 60}),
 ])
 def test_fact_next_to_a_plan_or_a_denial_is_saved(person, phrase, page, fields):
     person.ask(phrase)
@@ -90,7 +110,7 @@ def test_record_is_saved_on_its_day(person, phrase, page, days, fields):
 
 def test_only_the_first_sum_is_saved_and_the_answer_says_so(person):
     both, one = person.ask("spent 100 on coffee and 200 on a taxi", "spent 100 on coffee")
-    assert "записано лише першу" in both and "записано лише першу" not in one
+    assert "записано лише одну" in both and "записано лише одну" not in one
     assert [(t["amount"], t["description"]) for t in _records(person)["Transaction"]] == [(100, "coffee")] * 2
 
 

@@ -3,7 +3,7 @@ import re
 from typing import Optional
 
 from agents.duration import DURATION, parse_minutes
-from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, is_plain, told, without
+from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, is_plain, own_first, told, without
 from agents.health import SLEEP_RE
 from llm.client import llm_respond
 from llm.prompts import WORKOUT_SYSTEM
@@ -395,7 +395,7 @@ def _extract_days_label(text: str) -> str:
 def _save(user_id: str, message: str, fact: str) -> str:
     """Save what `fact`, the part of the message that happened, says about a workout. Returns the answer."""
     exercises = _parse_exercises(fact)
-    duration, when = parse_minutes(without(fact, SLEEP_RE)), day(fact)
+    duration, when = parse_minutes(own_first(without(fact, SLEEP_RE), _LOG)), day(fact)
 
     same_day = None
     if duration is None and not _LOG.search(fact):  # exercises alone belong to the workout of that day, if it is saved

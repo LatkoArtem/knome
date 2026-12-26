@@ -1,7 +1,7 @@
 import re
 
 from agents.duration import DURATION, parse_minutes
-from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, told, without
+from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, own_first, told, without
 from agents.health import SLEEP_RE
 from graph.queries import (
     add_goal,
@@ -44,7 +44,7 @@ _AMOUNT = rf"(?:(?:for|за)\s+)?(?:{DURATION}|(?<!\d)\d+\s*(?:стор\w*|pages
 
 def _minutes(text: str) -> int | None:
     """"Спав 7 годин, читав книгу" does not say how long the reading was."""
-    return parse_minutes(without(text, SLEEP_RE))
+    return parse_minutes(own_first(without(text, SLEEP_RE), _STUDIED))
 
 
 def is_session(text: str) -> bool:
@@ -121,7 +121,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     minutes, estimated = _minutes(fact), ""
     # Book reading: accept page count as duration proxy, and say so
     if not minutes:
-        pages_m = _PAGES.search(fact)
+        pages_m = _PAGES.search(own_first(fact, _STUDIED))
         if pages_m and re.search(r"чита(?:в|ла)\b|\bread", fact, re.I):
             minutes, estimated = max(30, int(pages_m.group(1)) // 3), " (приблизно, за кількістю сторінок)"
 

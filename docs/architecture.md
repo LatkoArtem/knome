@@ -30,7 +30,7 @@ How Knome works inside, what to know before changing it, and what the first plan
 
 ## What counts as a record
 
-`backend/agents/facts.py` splits a message into clauses and drops those where the word that makes a record ("bought", "slept", "studied", "worked out") is denied, planned, only imagined or asked about. "Didn't buy coffee for 60 UAH, bought tea for 40 UAH" saves the tea. If nothing is left, nothing is saved, and the answer says so. A list of exercises has no verb to check, so any word of a plan or a denial in the message stops it. The same file finds "yesterday" and "the day before yesterday". It is a list of words, not an understanding of the text, so a new way to say "no" needs a new word there and a phrase in `backend/tests/test_facts.py`.
+`backend/agents/facts.py` splits a message into clauses and drops those where the word that makes a record ("bought", "slept", "studied", "worked out") is denied, planned, only imagined or asked about. "Didn't buy coffee for 60 UAH, bought tea for 40 UAH" saves the tea. The sum or the duration comes from the clause with that word, if it has one: "discount of 100 UAH, paid 400 UAH for shoes" is 400. If nothing is left, nothing is saved, and the answer says so. A list of exercises has no verb to check, so any word of a plan or a denial in the message stops it. The same file finds "yesterday" and "the day before yesterday". It is a list of words, not an understanding of the text, so a new way to say "no" needs a new word there and a phrase in `backend/tests/test_facts.py`.
 
 A finished task closes only the task that the message names: the same words, or all the words of one name inside the other. If two tasks fit or none does, nothing is closed and the answer shows the list.
 

@@ -1,7 +1,7 @@
 import re
 from datetime import date
 
-from agents.facts import DAY_WORDS, day, day_note, told
+from agents.facts import DAY_WORDS, clauses, day, day_note, told
 from graph.queries import add_transaction, get_spending, spending_line
 from llm.client import llm_respond
 from llm.prompts import FINANCE_SYSTEM
@@ -68,12 +68,25 @@ def is_expense(text: str) -> bool:
     return bool(_SPENT_RE.search(text) and _amounts(text))
 
 
+def _spending(text: str) -> str:
+    """The part with the sum that was spent: "знижка на 100 грн, заплатив 400 грн за взуття" is about 400."""
+    sums = [m.group() for m in _amounts(text)]
+    for clause, _ in clauses(text):
+        if (verb := _SPENT_RE.search(clause)) and (own := _amounts(clause)):
+            after = clause[verb.start():]
+            # "замість кави за 60 грн купив чай за 40 грн": with a sum on both sides the one after the verb is right
+            part = after if len(own) > len(_amounts(after)) > 0 else clause
+            return part if [m.group() for m in _amounts(part)] != sums else text
+    return text
+
+
 def _description(text: str) -> str:
     """What the money went on: the words after the verb, or before it, without the amount, the day and the preposition."""
     amounts = _amounts(text)
     if len(amounts) > 1:  # "coffee for 60 and tea for 40": only the first one is saved
         first, second = amounts[:2]
-        text = text[:first.end() if re.search(rf"{_ON}\s*$", text[:first.start()], re.I) else second.start()]
+        cut = text[:first.end() if re.search(rf"{_ON}\s*$", text[:first.start()], re.I) else second.start()]
+        text = cut if _SPENT_RE.search(cut) else text
     before, after = _SPENT_RE.split(text, maxsplit=1)
     before = re.sub(r"\b(?:я|ми|також|ще|щойно|нарешті|i|we|also|just|finally|have)\b|['’]ve\b", " ", before, flags=re.I)
     for part in (after, before):
@@ -99,13 +112,14 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
 
     if is_expense(user_message):
         fact = told(user_message, _SPENT_RE)
-        amount, currency = _parse_amount_currency(fact)
-        desc, when = _description(fact), day(fact)
+        spending = _spending(fact)
+        amount, currency = _parse_amount_currency(spending)
+        desc, when = _description(spending), day(fact)
         category, _, _ = await classify(desc, amount)
         add_transaction(user_id, amount, currency, category, desc, date=when)
         saved = f"Записав: {amount} {currency} — {category}.{day_note(when)}"
         if len(_amounts(fact)) > 1:
-            saved += "\nУ повідомленні кілька сум, записано лише першу. Інші витрати напиши окремо."
+            saved += "\nУ повідомленні кілька сум, записано лише одну. Інші витрати напиши окремо."
         action = f"Logged expense: {amount} {currency} on «{category}» ({desc}). Saved."
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
         # The parsed numbers always come first: they show what was saved

@@ -16,6 +16,7 @@ from agents.financial import _parse_amount_currency, is_expense
 from agents.health import _parse_checkin, _parse_food_name
 from agents.learning import _extract_topic
 from agents.onboarding import _extract_name
+from agents.productivity import _parse_priority
 from agents.workout import _parse_duration
 from integrations.food import _lookup_builtin
 from graph.queries import add_checkin, add_learning_session, add_transaction, add_workout_session
@@ -159,6 +160,15 @@ def test_task_from_the_chat_is_on_the_list(person):
     tasks = person.get("/api/productivity/tasks/{id}").json()["tasks"]
     assert sorted((t["title"], t["priority"]) for t in tasks) == [
         ("call the bank, urgent", 5), ("Нагадай заплатити за оренду", 3), ("купити квиток", 3)]
+
+
+@pytest.mark.parametrize("text, priority", [
+    ("buy flowers", 3), ("follow up with the bank", 3), ("highlight the report", 3), ("неважлива дрібниця", 3),
+    ("report, low priority", 2), ("report, high priority", 4), ("Important call", 4), ("важливий дзвінок", 4),
+    ("здати звіт, низький пріоритет", 2), ("Терміново здати звіт", 5), ("critical bug", 5),
+])
+def test_priority_is_a_whole_word(text, priority):
+    assert _parse_priority(text) == priority
 
 
 @pytest.mark.parametrize("message, answer, duration, minutes_this_week, exercises", [
