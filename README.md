@@ -106,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 291 backend tests and 8 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
+There are 292 backend tests and 8 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
 
 What was checked and how:
 
