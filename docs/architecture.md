@@ -7,7 +7,7 @@ How Knome works inside, what to know before changing it, and what the first plan
 1. The browser opens `/ws/chat/{user_id}` and sends `{"auth": "<access token>"}` as the first message. A browser cannot add headers to a WebSocket, and a token in the address would end up in the server log. A wrong or expired token closes the socket with code 4401, and the client takes a new token and connects again.
 2. The server answers `{"ready": true}` and accepts messages like `{"text": "..."}`.
 3. A new user goes through the onboarding graph in `backend/agents/onboarding.py`: name, areas of interest, one question for each area.
-4. Everyone else goes through `backend/agents/orchestrator.py`. It counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers.
+4. Everyone else goes through `backend/agents/orchestrator.py`. An amount of money next to a word like "spent" goes straight to the finance agent. For any other message it counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers.
 5. The agent reads the numbers out of the text with regular expressions, saves the record and builds an answer from a template. If Ollama has the model, the model gets the facts and writes the text of the answer. The records never depend on the model, except the spending category when keywords do not decide it.
 6. The answer goes back word by word as `{"token": "..."}` and ends with `{"done": true}`. Messages that Knome sends first look like `{"text": "...", "trigger_type": "..."}`.
 
@@ -28,7 +28,13 @@ How Knome works inside, what to know before changing it, and what the first plan
 - If an old refresh token comes back more than 30 seconds after its use, somebody has copied it, and the whole session ends. The 30 seconds are for two tabs that refresh at the same moment.
 - A guest gets the same tokens as a registered user, without an email and a password. When the session ends, nobody can open the guest's records again.
 
+## Food and the network
+
+`backend/agents/health.py` takes the words after "ate" up to the end of the phrase as the name of a food. `backend/integrations/food.py` looks it up in the built-in table. Only if the table has nothing, `_outgoing` cuts the name to the first food and three words, and that goes to Open Food Facts.
+
 ## Calculations
+
+A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart.
 
 None of these is a trained model.
 

@@ -7,12 +7,12 @@
 
 A personal assistant you write to like a friend: "spent 250 on groceries", "slept 7 hours, mood 8", "studied Python for 30 minutes". It saves each record in a graph database and shows learning, money and health on one page. It is for a person who wants to keep these notes on their own computer. The interface is in English and Ukrainian, the answers are in Ukrainian.
 
-It works without a language model: built-in rules read the messages and write the answers. If [Ollama](https://ollama.com) runs on the same computer, a local model writes the answers instead.
+It works without a language model: built-in rules read the messages and write the answers. If [Ollama](https://ollama.com) runs on the same computer, a local model writes the answers instead. That mode is tested only against a stub so far.
 
-<img src="assets/screens/dashboard.webp" alt="Dashboard of the demo account: 3 learning sessions, 15974 UAH spent in 30 days, average mood 7.9 and sleep 7.5 hours, a low burnout score, a spending forecast, three short notes and a weekly report in Ukrainian" width="100%">
+<img src="assets/screens/dashboard.webp" alt="Dashboard of the demo account: 3 learning sessions, 15974 UAH spent in 30 days, average mood 7.9, average sleep 7.5 hours and a low burnout score, 8 of 100" width="100%">
 
 > [!IMPORTANT]
-> Knome is not a doctor and not a financial adviser. The burnout score and the spending forecast are simple arithmetic on your own notes. Do not base decisions about health or money on them.
+> Knome is not a doctor and not a financial adviser. The burnout score and the spending forecast are simple arithmetic on your own notes: the forecast is the average per day times 30, so with 30 days of demo data it repeats the total. Do not base decisions about health or money on them.
 
 <img src="assets/divider.webp" alt="" width="100%">
 
@@ -21,7 +21,7 @@ It works without a language model: built-in rules read the messages and write th
 - Log an expense, a check-in, a meal, a workout, a task or a learning session with one message in the chat, or fill in a form on its page.
 - Ask "How much did I spend?" and get the total of the month by category.
 - Set a monthly limit for a category and see how much of it is spent.
-- Review topics on the dates that the SM-2 algorithm picks.
+- Review topics on the dates picked by SM-2, a spaced repetition algorithm.
 - Get a reminder in the chat after three days without learning, after four low moods in a row, or on a day when spending is twice the usual.
 - Try it as a guest without an email. Download all your records as JSON or delete the account with everything in it.
 
@@ -29,7 +29,9 @@ There are also pages for contacts, career, goals, subscriptions, net worth, home
 
 <img src="assets/screens/chat.webp" alt="Chat with messages in English and answers in Ukrainian: an expense and a check-in are saved, then the assistant lists the spending of the month by category. A label says: rules, no model" width="100%">
 
-<img src="assets/screens/finance.webp" alt="Finance page: a bar chart of spending over 14 days and monthly limits for food, transport and fun, where fun is almost used up" width="100%">
+The answers say: saved 250 UAH under food; check-in saved with sleep 7 hours, mood 8 and energy 7; 11183 UAH spent this month, by category.
+
+<img src="assets/screens/finance.webp" alt="Part of the finance page: a bar chart of spending over 14 days and monthly limits for food, transport and fun, where fun is almost used up" width="100%">
 
 The screenshots show the demo account. Its data is invented.
 
@@ -38,17 +40,21 @@ The screenshots show the demo account. Its data is invented.
 ```mermaid
 flowchart LR
   A["Message<br/>React chat"]:::warm --> B["Access check<br/>FastAPI"]:::soft --> C["Agent<br/>LangGraph"]:::soft --> D["Record<br/>Kuzu"]:::soft --> E["Answer<br/>rules or Ollama"]:::cool
+  E ~~~ F[" "]:::gap
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
   classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF
+  classDef gap fill:none,stroke:none
 ```
+
+In words: the React chat sends a message, FastAPI checks whose it is, a LangGraph agent reads the numbers out of it, Kuzu keeps the record, and the rules or Ollama write the answer.
 
 | Part | Built with | Where |
 |---|---|---|
 | Interface | React, Vite, Tailwind CSS | `frontend/src` |
 | Server and live chat | FastAPI, WebSocket | `backend/main.py`, `backend/api` |
-| Access check for every private address | one shared dependency | `backend/auth/deps.py` |
-| Choice of the area and the answer | LangGraph, keywords, regular expressions | `backend/agents` |
+| Access check for every private route | one shared dependency; the chat socket checks its token itself | `backend/auth/deps.py`, `backend/api/chat.py` |
+| Picking the topic of a message and writing the answer | LangGraph, keywords, regular expressions | `backend/agents` |
 | Text from a model, optional | Ollama, `qwen2.5:7b` by default | `backend/llm` |
 | Records | Kuzu, an embedded graph database | `backend/graph` |
 | Accounts and sessions | SQLite, bcrypt, short access token and a refresh cookie | `backend/auth` |
@@ -56,7 +62,7 @@ flowchart LR
 
 [docs/architecture.md](docs/architecture.md) follows one message from the browser to the database and explains the access rules and the formulas.
 
-Your records stay on your computer, with two exceptions. The name of a food that is not in the built-in table goes to [Open Food Facts](https://world.openfoodfacts.org) to find its calories. If you connect Monobank, the server asks the bank for your statement. The page also loads its font from Google Fonts.
+Your records stay on your computer, with two exceptions. When you log a food that is not in the built-in table, its name goes to [Open Food Facts](https://world.openfoodfacts.org) to find the calories: at most three words that follow "ate" or "food:" (or the same in Ukrainian), and nothing else from the message. If you connect Monobank, the server asks the bank for your statement. The page also loads its font from Google Fonts.
 
 ## Run it
 
@@ -75,7 +81,7 @@ uvicorn main:app --port 8000
 
 `seed.py` is optional. It makes a demo account with 30 days of invented data and prints its email and password.
 
-Then the interface, in a second terminal in the same folder:
+Then the interface, in a second terminal, in the `knome` folder:
 
 ```bash
 cd frontend
@@ -83,9 +89,9 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and sign in, register or continue as a guest.
+Open http://localhost:5173 and sign in, register or continue without an account as a guest.
 
-To get answers from a model, install Ollama and run `ollama pull qwen2.5:7b`. The label in the chat changes from "rules, no model" to the name of the model.
+To get answers from a model, install Ollama and run `ollama pull qwen2.5:7b`. The label in the chat changes from "rules, no model" to the name of the model. This mode is tested only against a stub of the Ollama API, not yet with a real model.
 
 Nothing has to be configured on your own computer. To change something, copy `.env.example` to `.env`: it explains `ENV`, `JWT_SECRET`, `KUZU_DB_PATH`, `AUTH_DB_PATH`, `OLLAMA_BASE_URL`, `LLM_MODEL` and `BACKEND_URL`. With `ENV=production` the server does not start without `JWT_SECRET`.
 
@@ -100,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-One test takes the list of addresses from the running app and calls each one without a token and as another user. The others cover sessions, the chat, the parsing of messages, the reminders, the formulas and the demo data. They use a temporary database. GitHub Actions runs them together with the build of the interface.
+There are 123 backend tests and 6 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
 
 What was checked and how:
 
@@ -111,6 +117,7 @@ What was checked and how:
 ## What it does not do yet
 
 - The answers are in Ukrainian only, and so is the first conversation with a guest. The rules understand short messages in Ukrainian and simple ones in English.
+- One message goes to one area: "slept 7 hours, spent 200 on food" saves only the expense. A check-in and a meal in one message are both saved.
 - One server process only: Kuzu lets a single process open the database. Kuzu itself is no longer developed, so its version is fixed in `requirements.txt`.
 - The records and the Monobank token are stored without encryption.
 - Reminders for a user who is offline wait in the memory of the server and disappear when it restarts.
