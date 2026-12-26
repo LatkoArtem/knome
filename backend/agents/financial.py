@@ -1,42 +1,89 @@
 import re
-from graph.queries import add_transaction, get_recent_transactions
+from datetime import date
+
+from agents.facts import DAY_WORDS, day, day_note, told
+from graph.queries import add_transaction, get_spending, spending_line
 from llm.client import llm_respond
 from llm.prompts import FINANCE_SYSTEM
 from llm.context import format_context
 from ml.classifier import classify
 
-_SPEND_KW = ["витрат", "куп", "заплат", "paid", "spent", "bought", "buy"]
-_SUMMARY_KW = ["скільки", "витрати", "бюджет", "статистик", "spending", "budget", "how much", "summary"]
+_SPEND_KW = ["витрат", "куп", "заплат", "paid", "pay ", "spent", "spend", "bought", "buy"]  # about money, spent or not
+_SUMMARY = re.compile(r"скільки|\bвитрати?\b|бюджет|статистик|spending|budget|how much|summary", re.I)
 _REGRET_KW = ["більше ніж хотів", "більше ніж хотіла", "перевитрат", "занадто багато витрат",
               "марно витрат", "не варт", "пошкодував", "пошкодувала", "ліміт витрат"]
 
-_CURRENCY_MAP = {
-    "грн": "UAH", "uah": "UAH", "₴": "UAH",
-    "usd": "USD", "$": "USD", "дол": "USD",
-    "eur": "EUR", "€": "EUR", "євро": "EUR",
+_CURRENCIES = {
+    "UAH": r"грн|гривень|гривн[яюі]|uah|hryvnias?|₴",
+    "USD": r"usd|\$|дол(?:ар\w*)?\b|dollars?|bucks?",
+    "EUR": r"euros?|eur|€|євро",
 }
+_CURRENCY = f"(?:{'|'.join(_CURRENCIES.values())})"
+# Groups of three digits are thousands: 1 200, 1,200.50, 1 500,50. Money has no third decimal place
+_SEP = "[ \u00a0\u202f,.]"
+_GROUPED = rf"[1-9]\d{{0,2}}(?:{_SEP}\d{{3}})+(?:[.,]\d{{1,2}})?(?!\d)"
+_NUMBER = rf"(?<![\d.,])(?:{_GROUPED}|\d+(?:[.,]\d+)?)"
+# Only the past: "купити" and "buy" are a plan. "Мені заплатили" and "paid me" are an income
+_SPENT = (
+    r"(?:(?<!мені )(?<!нам )\b(?:витратив|витратила|витратили|купив|купила|купили|(?:за|с|о)платив|(?:за|с|о)платила|"
+    r"(?:за|с|о)платили|придбав|придбала|придбали|витрачено|куплено|(?:за|с|о)плачено)|"
+    r"(?<!was )(?<!got )(?<!get )\b(?:spent|paid|bought))\b(?!\s+(?:мені|нам|me|us(?!\s?\$))\b)"
+)
+_SPENT_RE = re.compile(rf"{_SPENT}|^\s*(?:витрат[аи]|expense)\b", re.I)
+_ON = r"\b(?:на|за|on|for)"
+_MONEY = rf"{_NUMBER}\s*{_CURRENCY}|{_CURRENCY}\s*{_NUMBER}"
+
+
+def _month_start() -> str:
+    return date.today().replace(day=1).isoformat()
+
+
+def _to_float(number: str) -> float:
+    if re.fullmatch(_GROUPED, number):
+        number = re.sub(rf"{_SEP}(?=\d{{3}})", "", number)
+    return float(number.replace(",", "."))
+
+
+def _amounts(text: str) -> list[re.Match]:
+    """Sums of money in the order of the message."""
+    found = list(re.finditer(_MONEY, text, re.I))
+    if not found and _SPENT_RE.search(text):
+        # "spent 250 on groceries": no currency means hryvnia. "spent 2 hours on..." is not money
+        first = re.search(rf"{_SPENT}\s+(?:(?:{DAY_WORDS}|about|around|десь|приблизно|майже)\s+)?({_NUMBER})(?=\s+{_ON}\s)", text, re.I)
+        found = list(re.compile(rf"{_NUMBER}(?=\s+{_ON}\s)", re.I).finditer(text, first.start(1))) if first else []
+    return found
 
 
 def _parse_amount_currency(text: str) -> tuple[float, str] | None:
-    patterns = [
-        r"(\d+(?:[.,]\d+)?)\s*(грн|uah|usd|\$|€|eur|дол|євро)",
-        r"(грн|uah|usd|\$|€|eur|дол|євро)\s*(\d+(?:[.,]\d+)?)",
-    ]
-    for pat in patterns:
-        m = re.search(pat, text, re.IGNORECASE)
-        if m:
-            groups = m.groups()
-            try:
-                amount = float(groups[0].replace(",", "."))
-                cur = _CURRENCY_MAP.get(groups[1].lower(), "UAH")
-            except (ValueError, IndexError):
-                try:
-                    amount = float(groups[1].replace(",", "."))
-                    cur = _CURRENCY_MAP.get(groups[0].lower(), "UAH")
-                except (ValueError, IndexError):
-                    continue
-            return amount, cur
-    return None
+    if not (found := _amounts(text)):
+        return None
+    amount = found[0].group()
+    currency = next((code for code, words in _CURRENCIES.items() if re.search(words, amount, re.I)), "UAH")
+    return _to_float(re.search(_NUMBER, amount).group()), currency
+
+
+def is_expense(text: str) -> bool:
+    """The message says that money was spent and how much."""
+    text = told(text, _SPENT_RE)
+    return bool(_SPENT_RE.search(text) and _amounts(text))
+
+
+def _description(text: str) -> str:
+    """What the money went on: the words after the verb, or before it, without the amount, the day and the preposition."""
+    amounts = _amounts(text)
+    if len(amounts) > 1:  # "coffee for 60 and tea for 40": only the first one is saved
+        first, second = amounts[:2]
+        text = text[:first.end() if re.search(rf"{_ON}\s*$", text[:first.start()], re.I) else second.start()]
+    before, after = _SPENT_RE.split(text, maxsplit=1)
+    before = re.sub(r"\b(?:я|ми|також|ще|щойно|нарешті|i|we|also|just|finally|have)\b|['’]ve\b", " ", before, flags=re.I)
+    for part in (after, before):
+        part = re.sub(rf"(?:{_ON}\s+)?(?:{_MONEY})|^\s*{_NUMBER}(?=\s+{_ON}\s)|{DAY_WORDS}", " ", part, flags=re.I)
+        for sentence in re.split(r"[.!?\n](?=\s|$)", part):
+            sentence = re.sub(rf"^\W*{_ON}\s|\s(?:{_ON}|and|і|й|та)\W*$", " ", f" {sentence} ", flags=re.I)
+            sentence = re.sub(r"\s+(?=[,;:])", "", " ".join(sentence.split())).strip(" ,.:;!-")
+            if len(sentence) > 2:
+                return sentence
+    return text.strip()
 
 
 def _llm_prompt(action: str, user_message: str, context: dict | None) -> str:
@@ -49,92 +96,63 @@ def _llm_prompt(action: str, user_message: str, context: dict | None) -> str:
 
 async def process(user_message: str, user_id: str, context: dict | None = None) -> tuple[str, list]:
     text = user_message.lower()
-    parsed = _parse_amount_currency(text)
+
+    if is_expense(user_message):
+        fact = told(user_message, _SPENT_RE)
+        amount, currency = _parse_amount_currency(fact)
+        desc, when = _description(fact), day(fact)
+        category, _, _ = await classify(desc, amount)
+        add_transaction(user_id, amount, currency, category, desc, date=when)
+        saved = f"Записав: {amount} {currency} — {category}.{day_note(when)}"
+        if len(_amounts(fact)) > 1:
+            saved += "\nУ повідомленні кілька сум, записано лише першу. Інші витрати напиши окремо."
+        action = f"Logged expense: {amount} {currency} on «{category}» ({desc}). Saved."
+        response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
+        # The parsed numbers always come first: they show what was saved
+        return f"{saved}\n\n{response}" if response else saved, []
 
     # Spending regret — suggest budget
     if any(w in text for w in _REGRET_KW):
-        txs = get_recent_transactions(user_id, limit=20)
-        budget_note = "Встанови бюджет на місяць — і я буду попереджати коли ліміт витрат перевищується!"
-        if txs:
-            total = sum(t["amount"] for t in txs)
-            fallback = f"Розумію! Витрачено вже {total:.0f} {txs[0]['currency']} цього місяця.\n{budget_note}"
+        spending = get_spending(user_id, since=_month_start())
+        budget_note = "Постав ліміт на місяць на сторінці «Фінанси»: там видно, скільки вже витрачено в кожній категорії."
+        if spending["count"]:
+            fallback = f"Розумію! Витрачено вже {spending_line(spending)} цього місяця.\n{budget_note}"
         else:
-            fallback = f"Зрозумів — треба контролювати витрати.\n{budget_note}\nСпробуй: «встановити бюджет на їжу 3000 грн»"
+            fallback = f"Зрозумів — треба контролювати витрати, для цього є бюджет.\n{budget_note}"
         action = "User expressed regret about overspending. Suggest setting up a budget."
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
         return (f"{fallback}\n\n{response}" if response else fallback), []
 
-    # Summary FIRST — "Скільки витратив?" must not fall into the expense-log branch
-    if any(w in text for w in _SUMMARY_KW) and not parsed:
-        txs = get_recent_transactions(user_id, limit=20)
-        if not txs:
-            fallback = "Витрат ще не записано. Спробуй: «Витратив 500 грн на їжу»"
-            action = "User asked for spending summary but no transactions recorded yet."
+    if _SUMMARY.search(text):
+        spending = get_spending(user_id, since=_month_start())
+        if not spending["count"]:
+            fallback = "Цього місяця витрат ще не записано. Спробуй: «Витратив 500 грн на їжу»"
+            action = "User asked for spending summary but no transactions recorded this month."
             response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
             return response or fallback, []
-        by_cat: dict[str, float] = {}
-        for tx in txs:
-            by_cat[tx["category"]] = by_cat.get(tx["category"], 0) + tx["amount"]
-        total = sum(by_cat.values())
-        currency = txs[0]["currency"] if txs else "UAH"
-        lines = "\n".join(f"• {cat}: {amt:.0f}" for cat, amt in sorted(by_cat.items(), key=lambda x: -x[1]))
+        total = spending_line(spending)  # 20 USD and 20 UAH must not become 40
+        lines = "\n".join(f"• {cat}: {amt:.0f}" for cat, amt in spending["by_category"].items())
+        if spending["other_currencies"]:
+            lines += f"\nКатегорії пораховано лише в {spending['currency']}."
         # Always include structured data to prevent LLM hallucination of amounts
-        prefix = f"Твої витрати (всього: {total:.0f} {currency}):\n{lines}"
+        prefix = f"Твої витрати цього місяця (всього: {total}):\n{lines}"
         action = (
             f"User asked how much they spent. "
-            f"Total: {total:.0f} {currency} across {len(txs)} transactions. "
+            f"Total: {total} this month. "
             f"By category: {lines}"
         )
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
         return f"{prefix}\n\n{response}" if response else prefix, []
 
-    # Log transaction
     if any(w in text for w in _SPEND_KW):
-        if parsed:
-            amount, currency = parsed
-            # Extract meaningful description from original message (not lowercased)
-            desc_raw = re.sub(
-                r"^(витратив|витратила|купив|купила|заплатив|заплатила|spent|paid|bought)\s*",
-                "", user_message, flags=re.IGNORECASE,
-            )
-            desc_raw = re.sub(
-                r"\s*\d+(?:[.,]\d+)?\s*(грн|uah|usd|\$|€|eur|дол|євро)\s*",
-                " ", desc_raw, flags=re.IGNORECASE,
-            ).strip(" ,.-")
-            desc = desc_raw if len(desc_raw) > 2 else user_message
-            category, _, _ = await classify(desc, amount)
-            add_transaction(user_id, amount, currency, category, desc)
-            fallback = f"Записав: {amount} {currency} — {category}. Баланс оновлено!"
-            action = f"Logged expense: {amount} {currency} on «{category}» ({desc}). Saved."
-            response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
-            return response or fallback, []
-        fallback = "Вкажи суму. Наприклад: «Витратив 200 грн на каву»"
-        action = "User wants to log expense but no amount detected."
+        if _SPENT_RE.search(told(user_message, _SPENT_RE)):
+            fallback = "Вкажи суму. Наприклад: «Витратив 200 грн на каву»"
+            action = "User wants to log expense but no amount detected."
+        else:
+            fallback = "Нічого не записано: я зберігаю лише витрати, які вже зроблено. Коли купиш, напиши: «Купив книгу за 300 грн». Для списку покупок: «купити молоко»."
+            action = "User talks about money that is not spent: a plan, a question or a denial. Nothing was saved."
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
-        return response or fallback, []
-
-    # Show summary
-    if any(w in text for w in _SUMMARY_KW):
-        txs = get_recent_transactions(user_id, limit=20)
-        if not txs:
-            fallback = "Витрат ще не записано. Спробуй: «Витратив 500 грн на їжу»"
-            action = "User asked for spending summary but no transactions recorded yet."
-            response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
-            return response or fallback, []
-        by_cat: dict[str, float] = {}
-        for tx in txs:
-            by_cat[tx["category"]] = by_cat.get(tx["category"], 0) + tx["amount"]
-        total = sum(by_cat.values())
-        currency = txs[0]["currency"] if txs else "UAH"
-        lines = "\n".join(f"• {cat}: {amt:.0f}" for cat, amt in sorted(by_cat.items(), key=lambda x: -x[1]))
-        prefix = f"Твої витрати (всього: {total:.0f} {currency}):\n{lines}"
-        action = (
-            f"User requested spending summary. "
-            f"Total: {total:.0f} {currency} across {len(txs)} transactions. "
-            f"By category: {lines}"
-        )
-        response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
-        return f"{prefix}\n\n{response}" if response else prefix, []
+        return f"{fallback}\n\n{response}" if response else fallback, []
 
     fallback = (
         "Можу записати витрату або показати статистику. Наприклад:\n"

@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api, logout } from '../api'
+import { useSignOut } from '../hooks/useSignOut'
 
 function Section({ title, children }) {
   return (
@@ -31,12 +31,12 @@ function Row({ label, description, action }) {
 export default function Settings() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const signOut = useSignOut()
   const userId = useStore((s) => s.userId)
   const userName = useStore((s) => s.userName)
   const userEmail = useStore((s) => s.userEmail)
   const language = useStore((s) => s.language)
   const setLanguage = useStore((s) => s.setLanguage)
-  const logout = useStore((s) => s.logout)
 
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -45,7 +45,7 @@ export default function Settings() {
   const handleExport = async () => {
     setExporting(true)
     try {
-      const res = await fetch(`${API}/user/export/${userId}`)
+      const res = await api(`/user/export/${userId}`)
       if (!res.ok) return
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -59,7 +59,8 @@ export default function Settings() {
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      await fetch(`${API}/user/delete/${userId}`, { method: 'DELETE' })
+      const res = await api(`/user/delete/${userId}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(`Delete failed: ${res.status}`)
       logout(); navigate('/login')
     } catch (e) { console.error(e) }
     finally { setDeleting(false) }
@@ -120,9 +121,9 @@ export default function Settings() {
         <Section title={t('settings.account_title')}>
           <Row
             label={t('settings.logout_label')}
-            description={t('settings.logout_sub')}
+            description={t(userEmail ? 'settings.logout_sub' : 'settings.logout_sub_guest')}
             action={
-              <button onClick={() => { logout(); navigate('/login') }} className="btn-ghost text-xs px-3 py-1.5">
+              <button onClick={signOut} className="btn-ghost text-xs px-3 py-1.5">
                 {t('settings.logout_btn')}
               </button>
             }

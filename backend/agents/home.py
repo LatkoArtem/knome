@@ -1,13 +1,15 @@
 from __future__ import annotations
 import re
 from datetime import date, timedelta
+from agents.facts import told
 from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import GENERAL_SYSTEM
 
 _CLEANING_KW  = {"прибрати", "прибирання", "помити посуд", "пилосос", "прання", "прати", "помити підлогу",
                  "підмести", "clean", "cleaning"}
-_SHOPPING_KW  = {"купити", "список покупок", "покупки", "shopping list", "в магазин", "до магазину"}
+_SHOPPING_KW  = {"купити", "buy ", "список покупок", "покупки", "shopping list", "в магазин", "до магазину"}
+_CLEANED      = re.compile(r"\bзроби(?:в|ла)\b.{0,40}\bприбирання", re.I)
 _MEAL_KW      = {"що приготувати", "меню", "страва", "обід", "вечеря", "сніданок", "meal plan"}
 _LIST_TASKS_KW = {"домашні справи", "household tasks", "що треба вдома", "що ще треба зробити вдома",
                   "список домашніх"}
@@ -52,10 +54,18 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             task_name = task_name.split(",")[0].split(".")[0].strip()
         if not task_name or task_name.lower() in {"вдома", "дома", "квартиру", "давно не робив", "давно не робила"}:
             task_name = "Прибирання вдома"
+        else:
+            task_name = f"Прибрати: {task_name}"  # "приб" finds it again below
 
         # Check when last cleaning was done
         tasks = q.get_home_tasks(user_id)
         cleaning_tasks = [t for t in tasks if "приб" in t.get("name", "").lower() or "clean" in t.get("name", "").lower()]
+
+        if _CLEANED.search(told(message, _CLEANED)):
+            done = cleaning_tasks[0] if cleaning_tasks else {
+                "id": q.add_home_task(user_id, task_name, category="cleaning", frequency="weekly"), "frequency": "weekly"}
+            q.mark_home_task_done(done["id"], done["frequency"])
+            return "Прибирання виконано ✅ Дату записано до домашніх справ.", updates
 
         if cleaning_tasks:
             last = cleaning_tasks[0]
@@ -67,7 +77,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
 
         tid = q.add_home_task(user_id, task_name, category="cleaning", frequency="weekly")
         updates.append({"type": "home_task_added", "name": task_name})
-        return f"Задачу «{task_name}» додано до домашніх справ 🏠\nКоли зробиш — напиши «зробив {task_name.lower()}»", updates
+        return f"Задачу «{task_name}» додано до домашніх справ 🏠\nКоли зробиш — напиши «зробив прибирання»", updates
 
     # Meal planning
     if any(k in low for k in _MEAL_KW):

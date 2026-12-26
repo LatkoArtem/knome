@@ -3,8 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recha
 import { Dumbbell, Plus, X, Trophy, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 function StatTile({ value, label, color }) {
   return (
@@ -31,9 +30,9 @@ export default function Workout() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/workout/summary/${userId}`)
+    api(`/workout/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-    fetch(`${API}/workout/sessions/${userId}?limit=10`)
+    api(`/workout/sessions/${userId}?limit=10`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setSessions(d?.sessions || [])).catch(() => {})
   }
@@ -46,7 +45,7 @@ export default function Workout() {
     if (saving) return
     setSaving(true)
     const exList = parseExLines(exercises)
-    await fetch(`${API}/workout/session/${userId}`, {
+    await api(`/workout/session/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -92,7 +91,7 @@ export default function Workout() {
 
       {saved && (
         <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-300 text-center animate-fade-in">
-          ✓ Тренування збережено!
+          ✓ {t('workout.saved')}
         </div>
       )}
 
@@ -103,7 +102,7 @@ export default function Workout() {
           <p className="section-label mb-4">{t('workout.stats_title')}</p>
           <div className="grid grid-cols-3 gap-3">
             <StatTile value={summary?.sessions_this_week} label={t('workout.stat_week')}    color="text-blue-400" />
-            <StatTile value={summary?.total_minutes}      label={t('workout.stat_minutes')}  color="text-blue-300" />
+            <StatTile value={summary?.minutes_this_week}      label={t('workout.stat_minutes')}  color="text-blue-300" />
             <StatTile value={summary?.total_sessions}     label={t('workout.stat_total')}    color="text-zinc-400" />
           </div>
           {summary?.last_session_date && (
@@ -125,7 +124,7 @@ export default function Workout() {
               <div className="flex gap-1.5 mt-2 flex-wrap">
                 {[
                   { label: summary.active_program.goal,                   cls: 'bg-blue-500/10 border-blue-500/20 text-blue-300'   },
-                  { label: `${summary.active_program.days_per_week} дн/тиж`, cls: 'bg-zinc-700/50 border-zinc-600/30 text-zinc-400' },
+                  { label: t('workout.days_per_week', { n: summary.active_program.days_per_week }), cls: 'bg-zinc-700/50 border-zinc-600/30 text-zinc-400' },
                   { label: summary.active_program.level,                  cls: 'bg-zinc-700/50 border-zinc-600/30 text-zinc-400'   },
                 ].map(({ label, cls }) => (
                   <span key={label} className={`badge ${cls}`}>{label}</span>
@@ -150,7 +149,7 @@ export default function Workout() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm text-zinc-300">{t('workout.duration_label')}</label>
-                  <span className="text-sm font-bold text-zinc-100">{duration} хв</span>
+                  <span className="text-sm font-bold text-zinc-100">{duration} {t('dashboard.unit_min')}</span>
                 </div>
                 <input
                   type="range" min={15} max={180} step={5} value={duration}
@@ -158,7 +157,7 @@ export default function Workout() {
                   style={durTrack} className="w-full cursor-pointer"
                 />
                 <div className="flex justify-between text-2xs text-zinc-700 mt-1">
-                  <span>15 хв</span><span>180 хв</span>
+                  <span>15 {t('dashboard.unit_min')}</span><span>180 {t('dashboard.unit_min')}</span>
                 </div>
               </div>
 
@@ -227,7 +226,7 @@ export default function Workout() {
         <div className="card overflow-hidden sm:col-span-2">
           <div className="px-5 py-3 border-b border-white/[0.06] flex items-center justify-between">
             <p className="section-label">{t('workout.history_title')}</p>
-            <span className="text-2xs text-zinc-600 tabular-nums">{summary?.total_sessions ?? 0} всього</span>
+            <span className="text-2xs text-zinc-600 tabular-nums">{summary?.total_sessions ?? 0} {t('health.history_count')}</span>
           </div>
           {sessions.length > 0 ? (
             <ul className="divide-y divide-white/[0.04]">
@@ -235,7 +234,7 @@ export default function Workout() {
                 <li key={s.id || i} className="flex items-center justify-between px-5 py-3 hover:bg-zinc-800/20 transition-colors">
                   <span className="text-xs text-zinc-500 tabular-nums shrink-0">{s.date?.slice(0, 10)}</span>
                   <div className="flex items-center gap-3 text-xs font-medium">
-                    <span className="text-blue-400">⏱ {s.duration} хв</span>
+                    {s.duration != null && <span className="text-blue-400">⏱ {s.duration} {t('dashboard.unit_min')}</span>}
                     {s.rating > 0 && (
                       <span className="text-amber-400">{'⭐'.repeat(Math.min(s.rating, 5))}</span>
                     )}

@@ -11,10 +11,19 @@ def _user_exists(user_id: str) -> bool:
     return bool(q.get_user(user_id))
 
 
+def _monthly_totals(subs: list[dict]) -> dict[str, float]:
+    """Each currency on its own: 100 UAH and 10 USD are not 110 of anything."""
+    totals: dict[str, float] = {}
+    for s in subs:
+        monthly = s["amount"] * {"yearly": 1 / 12, "weekly": 4.33}.get(s["billing_cycle"], 1)
+        totals[s["currency"]] = totals.get(s["currency"], 0) + monthly
+    return {currency: round(total, 2) for currency, total in totals.items()}
+
+
 class SubscriptionRequest(BaseModel):
     name: str
     amount: float
-    currency: Optional[str] = "UAH"
+    currency: str = "UAH"
     billing_cycle: Optional[str] = "monthly"
     category: Optional[str] = "other"
     next_billing: Optional[str] = ""
@@ -37,20 +46,7 @@ def get_subscriptions(user_id: str):
     if not _user_exists(user_id):
         raise HTTPException(404, "User not found")
     subs = q.get_subscriptions(user_id)
-    # Compute monthly total
-    monthly_total = 0.0
-    for s in subs:
-        if not s.get("is_active", True):
-            continue
-        cycle = s.get("billing_cycle", "monthly")
-        amount = s.get("amount", 0)
-        if cycle == "yearly":
-            monthly_total += amount / 12
-        elif cycle == "weekly":
-            monthly_total += amount * 4.33
-        else:
-            monthly_total += amount
-    return {"subscriptions": subs, "monthly_total": round(monthly_total, 2)}
+    return {"subscriptions": subs, "monthly_totals": _monthly_totals(subs)}
 
 
 @router.patch("/{sub_id}/deactivate")
@@ -63,21 +59,14 @@ def deactivate_subscription(sub_id: str):
 def get_summary(user_id: str):
     if not _user_exists(user_id):
         raise HTTPException(404, "User not found")
-    subs = q.get_subscriptions(user_id)
-    active = [s for s in subs if s.get("is_active", True)]
-    monthly_total = 0.0
-    by_category: dict[str, float] = {}
-    for s in active:
-        cycle = s.get("billing_cycle", "monthly")
-        amount = s.get("amount", 0)
-        monthly = amount / 12 if cycle == "yearly" else amount * 4.33 if cycle == "weekly" else amount
-        monthly_total += monthly
-        cat = s.get("category", "other")
-        by_category[cat] = round(by_category.get(cat, 0) + monthly, 2)
+    active = q.get_subscriptions(user_id)
     return {
         "active_count": len(active),
-        "monthly_total": round(monthly_total, 2),
-        "by_category": by_category,
+        "monthly_totals": _monthly_totals(active),
+        "by_category": {
+            category: _monthly_totals([s for s in active if s["category"] == category])
+            for category in {s["category"] for s in active}
+        },
         "upcoming_billing": sorted(
             [s for s in active if s.get("next_billing")],
             key=lambda x: x["next_billing"]

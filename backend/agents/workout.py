@@ -1,6 +1,10 @@
+import logging
 import re
 from typing import Optional
 
+from agents.duration import DURATION, parse_minutes
+from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, is_plain, told, without
+from agents.health import SLEEP_RE
 from llm.client import llm_respond
 from llm.prompts import WORKOUT_SYSTEM
 from graph.queries import (
@@ -10,7 +14,12 @@ from graph.queries import (
     get_active_workout_program,
     get_workout_programs,
     create_workout_program,
+    days_ago,
+    set_workout_notes,
+    total_minutes,
 )
+
+logger = logging.getLogger(__name__)
 
 # Match numbered answers 1–6
 _NUMBERED_RE = re.compile(r'(?:^|\n)\s*[1-6][\.\)]', re.MULTILINE)
@@ -41,12 +50,9 @@ def _parse_days(text: str) -> int:
 
 
 def _parse_duration(text: str) -> int:
-    m = re.search(r"(\d+)\s*(хв|хвилин|min)", text.lower())
-    if m:
-        return int(m.group(1))
-    m2 = re.search(r"(\d+(?:\.\d+)?)\s*(год|hours?)", text.lower())
-    if m2:
-        return int(float(m2.group(1)) * 60)
+    """The answer to the last question of the questionnaire."""
+    if minutes := parse_minutes(re.sub(r"(?m)^\s*6[.)]", " ", text)):  # "6.60 хв" is an answer number and 60
+        return minutes
     for val, minutes in [("90", 90), ("45", 45), ("30", 30)]:
         if val in text:
             return minutes
@@ -234,14 +240,22 @@ def _build_program(message: str, days_label: str = "") -> str:
     return prog + sport_note + level_note
 
 
-_LOG_KW = [
-    "потренувавс", "потренувалас", "зробив трен", "зробила трен",
-    "закінчив трен", "закінчила трен", "workout done", "did workout",
-    "completed workout", "тренування готово",
-]
+# A finished workout: the past tense, or "gym 40 min" and nothing else
+_WORKOUT = r"workout(?!\s+(?:plan|program))"
+_KIND = r"(?:morning|evening|short|quick|long|home|leg|full)"
+_LOG = re.compile(
+    r"\b(?:(?:по)?тренува(?:в|ла)с[яь]|(?:по)?займа(?:в|ла)с[яь]\s+(?:спортом|фітнесом|[ву]\s+(?:спорт)?залі)|"
+    r"(?:зроби(?:в|ла)|закінчи(?:в|ла)|прове(?:в|ла))\s+(?:(?:своє|сьогодні|вчора|нарешті|\w+[єе])\s+){0,2}тренування|"
+    r"тренування\s+(?:готово|зроблено|закінчено)|"
+    rf"(?:did|done|completed|finished|had)\s+(?:(?:an?|the|my|our|another)\s+(?:[\w-]+\s+){{0,2}}|{_KIND}\s+)?{_WORKOUT}|"
+    rf"{_WORKOUT}\s+(?:done|completed|finished)|(?:went to|been to|hit) the gym|с?ходи(?:в|ла)\s+[ву]\s+(?:спорт)?зал|exercised|trained(?!\s+(?:an?|the|my|our)\b)|"
+    r"(?<!it )(?<!that )(?<!all )(?<!everything )(?<!things )worked\s+out(?!\s+(?:the|an?|how|why|what|that|well|fine|great|ok)\b))\b|"
+    rf"(?:^|(?<=[,.;!\n]))\s*(?:тренування|(?:спорт)?зал|gym|workout|training)(?:\s+for)?\s*:?\s*{DURATION}\s*(?=$|[,.;!\n])",
+    re.I,
+)
 _PROGRAM_KW = [
     "програм", "план трен", "скласти програм", "нова програм",
-    "хочу трен", "розпис", "program", "create plan",
+    "хочу трен", "розпис", "program", "create plan", "workout plan",
 ]
 _PROGRESS_KW = [
     "прогрес", "статистик", "скільки трен", "results", "stats", "progress",
@@ -261,23 +275,32 @@ _RECOMMEND_KW = [
     "скільки важити", "яка вага", "порад вагу",
 ]
 
-_EXERCISE_MAP = [
-    ("жим",      r"жим.*?(\d+(?:\.\d+)?)\s*кг"),
-    ("присід",   r"присід.*?(\d+(?:\.\d+)?)\s*кг"),
-    ("станова",  r"станова.*?(\d+(?:\.\d+)?)\s*кг"),
-    ("підтяг",   r"підтяг.*?(\d+(?:\.\d+)?)\s*кг"),
-    ("тяга",     r"тяга.*?(\d+(?:\.\d+)?)\s*кг"),
-]
+_EXERCISES = ["жим", "присід", "станова", "підтяг", "тяга"]
+_SETS = re.compile(r"(?<!\d)(\d+)\s*[xхX×]\s*(\d+)")
+_WEIGHT = re.compile(r"(?<!\d)(\d+(?:[.,]\d+)?)\s*(?:кг|kg)\b", re.I)
+_EXERCISE = re.compile(rf"\b(?:{'|'.join(_EXERCISES)}|віджим|відтиск|планк|bench|squat|deadlift|pull-?up|push-?up|plank)", re.I)
 
-_WORKOUT_KW = _LOG_KW + _PROGRAM_KW + _PROGRESS_KW + [
+_WORKOUT_KW = _PROGRAM_KW + _PROGRESS_KW + [
     "тренув", "вправ", "підхід", "жим", "присід", "підтяг", "станова",
     "gym", "workout", "exercise", "bench", "squat", "deadlift",
     "гантел", "штанг", "тренажер", "спорт", "фітнес", "м'яз",
 ]
 
 
-def is_workout_message(text: str) -> bool:
-    return any(kw in text.lower() for kw in _WORKOUT_KW)
+def is_finished(text: str) -> bool:
+    """The message says that a workout took place."""
+    return bool(_LOG.search(told(text, _LOG)))
+
+
+def is_missed(text: str) -> bool:
+    """The message has the words of a finished workout, but denies it or asks about it."""
+    return bool(_LOG.search(text)) and not is_finished(text)
+
+
+def lists_exercises(text: str) -> bool:
+    """The message names sets of an exercise: "жим 80кг 4×5", "планка 3×60". "30x40 см, 5 кг" is a size."""
+    sets = _SETS.search(text)
+    return bool(sets and int(sets[1][:3]) < 20 and (_WEIGHT.search(text) or _EXERCISE.search(text)))
 
 
 def _get_day_plan(program: dict, day_num: int) -> str:
@@ -327,37 +350,27 @@ def _get_day_plan(program: dict, day_num: int) -> str:
 def _parse_exercises(text: str) -> list[dict]:
     """Parse 'жим 80кг 4x5, присід 100 3x8' from natural text."""
     exercises = []
-    set_rep_re = re.compile(r"(\d+)\s*[xхX×]\s*(\d+)")
-    weight_re  = re.compile(r"(\d+(?:\.\d+)?)\s*кг")
-
-    parts = re.split(r"[,;]|\bі\b|\bта\b", text)
+    # "потренувався 60 хв: жим 80кг" and "completed workout: bench 80kg" are about "жим" and "bench"
+    text = re.sub(rf"(?:{_LOG.pattern})(?:[^:,;]{{0,80}}:)?|{DURATION}", " ", text, flags=re.IGNORECASE)
+    parts = re.split(r",(?!\d)|;|\n|\b(?:і|та|and|then|потім)\b", text, flags=re.IGNORECASE)
     for part in parts:
-        sr = set_rep_re.search(part)
+        sr = _SETS.search(part)
         if not sr:
             continue
         sets = int(sr.group(1))
         reps = int(sr.group(2))
-        w_match  = weight_re.search(part[:sr.start()])
-        weight   = float(w_match.group(1)) if w_match else 0.0
-        name_end = w_match.start() if w_match else sr.start()
+        before   = _WEIGHT.search(part[:sr.start()])
+        w_match  = before or _WEIGHT.search(part, sr.end())  # "жим 80кг 4×5" or "жим 4×5 80кг"
+        weight   = float(w_match.group(1).replace(",", ".")) if w_match else 0.0
+        name_end = before.start() if before else sr.start()
         raw_name = part[:name_end].strip()
         name = re.sub(
-            r"\b(зробив|робив|виконав|тренування|зробила|виконала|ще|також|потім)\b",
+            rf"\b(з?роби(?:в|ла)|викона(?:в|ла)|did|вправи|тренування|потренувався|потренувалась|потренувалася|ще|також|потім)\b|{DAY_WORDS}",
             "", raw_name, flags=re.IGNORECASE,
         ).strip(" .,;:-")
         if name:
             exercises.append({"name": name, "sets": sets, "reps": str(reps), "weight": str(weight)})
     return exercises
-
-
-def _parse_session_duration(text: str) -> int:
-    m = re.search(r"(\d+)\s*(хв|хвилин|min)", text.lower())
-    if m:
-        return int(m.group(1))
-    m2 = re.search(r"(\d+(?:\.\d+)?)\s*(год|hours?)", text.lower())
-    if m2:
-        return int(float(m2.group(1)) * 60)
-    return 60
 
 
 def _extract_days_label(text: str) -> str:
@@ -379,38 +392,51 @@ def _extract_days_label(text: str) -> str:
     return " / ".join(seen) if seen else ""
 
 
+def _save(user_id: str, message: str, fact: str) -> str:
+    """Save what `fact`, the part of the message that happened, says about a workout. Returns the answer."""
+    exercises = _parse_exercises(fact)
+    duration, when = parse_minutes(without(fact, SLEEP_RE)), day(fact)
+
+    same_day = None
+    if duration is None and not _LOG.search(fact):  # exercises alone belong to the workout of that day, if it is saved
+        sessions = get_recent_workout_sessions(user_id, limit=30)
+        same_day = next((s for s in sessions if s["date"][:10] == (when or days_ago(0))), None)
+    if same_day:
+        session_id = same_day["id"]
+        set_workout_notes(session_id, f"{same_day['notes']}; {message}".lstrip("; "))
+        saved = "Вправи додано до записаного тренування."
+    else:
+        active = get_active_workout_program(user_id)
+        session_id = add_workout_session(
+            user_id, duration=duration, notes=message, program_id=active["id"] if active else "", date=when
+        )
+        saved = "Тренування записано! " + ("Тривалість: не вказано." if duration is None else f"{duration} хв.")
+    saved += day_note(when)
+
+    for ex in exercises:
+        add_exercise_log(session_id, exercise_name=ex["name"],
+                         sets=ex["sets"], reps=ex["reps"], weight=ex["weight"])
+    if not exercises:
+        return f"{saved}\nХочеш записати вправи? Наприклад: «жим 80кг 4×5, присід 100кг 3×8»"
+    lines = [
+        f"• {e['name']}: {e['sets']}×{e['reps']}"
+        + (f" @ {e['weight']}кг" if e["weight"] != "0.0" else "")
+        for e in exercises
+    ]
+    return f"{saved}\n\n" + "\n".join(lines) + "\n\nВідмінна робота! 💪"
+
+
 async def process(message: str, user_id: str, context: dict = None) -> tuple[str, list]:
     ctx = context or {}
     text = message.lower()
 
     # --- Log a completed session ---
-    if any(kw in text for kw in _LOG_KW):
-        exercises = _parse_exercises(message)
-        duration = _parse_session_duration(message)
+    fact = told(message, _LOG)
+    if _LOG.search(fact):
+        return _save(user_id, message, fact), []
 
-        active = get_active_workout_program(user_id)
-        program_id = active["id"] if active else ""
-
-        session_id = add_workout_session(
-            user_id, duration=duration, notes=message, program_id=program_id
-        )
-        for ex in exercises:
-            add_exercise_log(session_id, exercise_name=ex["name"],
-                             sets=ex["sets"], reps=ex["reps"], weight=ex["weight"])
-
-        if exercises:
-            lines = [
-                f"• {e['name']}: {e['sets']}×{e['reps']}"
-                + (f" @ {e['weight']}кг" if e["weight"] != "0.0" else "")
-                for e in exercises
-            ]
-            response = f"Тренування записано! {duration} хв.\n\n" + "\n".join(lines) + "\n\nВідмінна робота! 💪"
-        else:
-            response = (
-                f"Тренування записано! {duration} хв.\n"
-                "Хочеш записати вправи? Наприклад: «жим 80кг 4×5, присід 100кг 3×8»"
-            )
-        return response, []
+    if is_missed(message) and "?" not in message:
+        return f"{NOT_SAVED} Після тренування напиши: «потренувався 40 хв».", []
 
     # --- User answered the program questionnaire ---
     if _is_program_spec_answer(message):
@@ -418,8 +444,6 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
         days_label = _extract_days_label(message)
 
         # Save WorkoutProgram to Knowledge Graph
-        saved = False
-        save_error = ""
         try:
             create_workout_program(
                 user_id=user_id,
@@ -430,15 +454,12 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
                 level=params["level"],
                 duration_min=int(params["duration"]),
             )
-            saved = True
-        except Exception as e:
-            save_error = str(e)
+            saved_note = "\n\n✅ *Програму збережено в твоєму профілі.*"
+        except Exception:
+            logger.exception("Workout program was not saved")
+            saved_note = "\n\n⚠️ *Програму не вдалось зберегти.*"
 
         program_text = _build_program(message, days_label=days_label)
-        if saved:
-            saved_note = "\n\n✅ *Програму збережено в твоєму профілі.*"
-        else:
-            saved_note = f"\n\n⚠️ *Не вдалось зберегти програму: {save_error}*" if save_error else "\n\n⚠️ *Програму не вдалось зберегти.*"
         return program_text + saved_note, []
 
     # --- Going to gym → show today's plan from active program ---
@@ -474,14 +495,20 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
 
     # --- Progress / stats ---
     if any(kw in text for kw in _PROGRESS_KW):
-        sessions = get_recent_workout_sessions(user_id, limit=7)
-        total = len(sessions)
-        total_min = sum(s["duration"] for s in sessions)
-        if total:
-            response = f"За останні 7 днів: {total} тренувань, {total_min} хвилин загалом. Продовжуй так! 💪"
+        sessions = [s for s in get_recent_workout_sessions(user_id, limit=1000) if s["date"] >= days_ago(6)]
+        if sessions:
+            total_min = total_minutes(sessions)
+            minutes = "" if total_min is None else f", {total_min} хвилин загалом"
+            response = f"За останні 7 днів: {len(sessions)} тренувань{minutes}. Продовжуй так! 💪"
         else:
-            response = "Тренувань ще не записано. Після кожного тренування напиши «потренувався» — і я запишу."
+            response = "За останні 7 днів тренувань не записано. Після кожного тренування напиши «потренувався» — і я запишу."
         return response, []
+
+    # --- Exercises without a word about a workout, as the answer to a saved one asks for them ---
+    if lists_exercises(message) and "?" not in message and not any(kw in text for kw in _RECOMMEND_KW):
+        if is_plain(message) and _parse_exercises(message):
+            return _save(user_id, message, message), []
+        return f"{NOT_SAVED} Коли зробиш, напиши лише вправи: «жим 80кг 4×5, присід 100кг 3×8»", []
 
     # --- General workout question ---
     sessions = get_recent_workout_sessions(user_id, limit=3)
@@ -494,13 +521,12 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
     weight_prefix = ""
     if any(kw in text for kw in _RECOMMEND_KW) and sessions:
         all_notes = " ".join(s.get("notes", "") for s in sessions)
-        for ex_kw, pattern in _EXERCISE_MAP:
+        for ex_kw in _EXERCISES:
             if ex_kw in text:
-                m = re.search(pattern, all_notes, re.IGNORECASE)
+                m = re.search(rf"{ex_kw}.*?(\d+(?:[.,]\d+)?)\s*(?:кг|kg)", all_notes, re.IGNORECASE)
                 if m:
-                    last_kg = float(m.group(1))
-                    next_kg = last_kg + 2.5
-                    weight_prefix = f"Останній {ex_kw}: {last_kg:.0f} кг → рекомендую {next_kg:.1f} кг (+2.5 кг прогрес)."
+                    last_kg = float(m.group(1).replace(",", "."))
+                    weight_prefix = f"Останній {ex_kw}: {last_kg:g} кг → рекомендую {last_kg + 2.5:g} кг (+2.5 кг прогрес)."
                 break
 
     prompt = (

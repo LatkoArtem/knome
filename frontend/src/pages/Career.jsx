@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Briefcase, Trophy, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const SKILL_CATEGORIES = ['technical', 'soft', 'management', 'design', 'data', 'general']
 
@@ -32,7 +31,7 @@ function SkillBar({ level }) {
 }
 
 /* ─── Skills Tab ───────────────────────────────────────────────── */
-function SkillsTab({ userId }) {
+function SkillsTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [skills, setSkills]       = useState([])
   const [showForm, setShowForm]   = useState(false)
@@ -42,7 +41,8 @@ function SkillsTab({ userId }) {
   const [saving, setSaving]       = useState(false)
 
   const load = () => {
-    fetch(`${API}/career/skills/${userId}`)
+    onLoad()
+    api(`/career/skills/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setSkills(d?.skills || [])).catch(() => {})
   }
@@ -51,7 +51,7 @@ function SkillsTab({ userId }) {
   const addSkill = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/career/skill/${userId}`, {
+    await api(`/career/skill/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name.trim(), level, category }),
@@ -62,7 +62,7 @@ function SkillsTab({ userId }) {
   }
 
   const updateLevel = async (skillId, newLevel) => {
-    await fetch(`${API}/career/skill/${skillId}/level`, {
+    await api(`/career/skill/${skillId}/level`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ level: newLevel }),
@@ -127,7 +127,7 @@ function SkillsTab({ userId }) {
               </div>
               <SkillBar level={s.level} />
               <div className="flex items-center justify-between mt-2">
-                <span className="text-2xs text-zinc-600">{s.category}</span>
+                <span className="text-2xs text-zinc-600">{t(`career.cat_${s.category}`, s.category)}</span>
                 <div className="flex gap-1">
                   {[Math.max(1, s.level - 1), Math.min(10, s.level + 1)].map((newLvl, j) => (
                     <button
@@ -155,7 +155,7 @@ function SkillsTab({ userId }) {
 }
 
 /* ─── Achievements Tab ─────────────────────────────────────────── */
-function AchievementsTab({ userId }) {
+function AchievementsTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [achievements, setAchievements] = useState([])
   const [showForm, setShowForm]   = useState(false)
@@ -165,7 +165,8 @@ function AchievementsTab({ userId }) {
   const [saving, setSaving]       = useState(false)
 
   const load = () => {
-    fetch(`${API}/career/achievements/${userId}`)
+    onLoad()
+    api(`/career/achievements/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setAchievements(d?.achievements || [])).catch(() => {})
   }
@@ -174,7 +175,7 @@ function AchievementsTab({ userId }) {
   const addAchievement = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/career/achievement/${userId}`, {
+    await api(`/career/achievement/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim(), description: desc, impact }),
@@ -251,7 +252,7 @@ function AchievementsTab({ userId }) {
                   {impactLabel(a.impact)}
                 </span>
               </div>
-              {a.date && <p className="text-2xs text-zinc-700 mt-2 ml-6">{a.date}</p>}
+              {a.date && <p className="text-2xs text-zinc-700 mt-2 ml-6">{a.date.slice(0, 10)}</p>}
             </div>
           ))}
         </div>
@@ -273,11 +274,12 @@ export default function Career() {
   const [tab, setTab]       = useState('skills')
   const [summary, setSummary] = useState(null)
 
-  useEffect(() => {
+  // The open tab calls it with every load of its list, so the numbers above always match the list
+  const loadSummary = () => {
     if (!userId) return
-    fetch(`${API}/career/summary/${userId}`)
+    api(`/career/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }, [userId])
+  }
 
   const topLevel = summary?.top_skills?.[0]?.level ?? null
 
@@ -323,8 +325,8 @@ export default function Career() {
         ))}
       </div>
 
-      {tab === 'skills'       && <SkillsTab       userId={userId} />}
-      {tab === 'achievements' && <AchievementsTab userId={userId} />}
+      {tab === 'skills'       && <SkillsTab       userId={userId} onLoad={loadSummary} />}
+      {tab === 'achievements' && <AchievementsTab userId={userId} onLoad={loadSummary} />}
     </div>
   )
 }

@@ -49,7 +49,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             return (
                 f"Чудова мрія — {destination}! 🌍\n"
                 f"Додав до bucket list як ціль «Подорож: {destination}».\n"
-                "Коли почнеш планувати — скажи бюджет і дату, запишемо як подорож!"
+                "Коли почнеш планувати, додай бюджет і дати на сторінці «Подорожі»."
             ), updates
         title = message[:100].strip()
         bid = q.add_bucket_item(user_id, title, "travel")

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import graph.queries as q
 
-router = APIRouter(prefix="/api/home", tags=["home"])
+router = APIRouter(prefix="/api/household", tags=["home"])
 
 
 # ── Home Tasks ────────────────────────────────────────────────────

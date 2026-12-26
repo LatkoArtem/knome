@@ -1,19 +1,24 @@
 import asyncio
 import json
 import logging
+import time
 import unicodedata
 from typing import Dict, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-logger = logging.getLogger(__name__)
-
 from agents.onboarding import INITIAL_GREETING, create_onboarding_agent
 from agents.orchestrator import create_orchestrator
+from auth.security import decode_token
 from graph.queries import user_exists, get_user
 from triggers.store import pop_pending
 from triggers.engine import register_connection, unregister_connection
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
+
+UNAUTHORIZED = 4401  # close code: the client takes a new access token and connects again
+_AUTH_TIMEOUT_SEC = 10
+_MAX_MESSAGE = 4000  # the regular expressions of the agents need seconds for 50 000 digits, and everybody else waits
 
 _UNSUPPORTED_LANG_MSG = "Вибачте, я розумію лише українську та англійську мови."
 
@@ -67,6 +72,35 @@ def _init_session() -> Dict[str, Any]:
     }
 
 
+def forget_session(user_id: str) -> None:
+    _sessions.pop(user_id, None)
+
+
+async def _authenticate(websocket: WebSocket, user_id: str) -> float | None:
+    """The first message must be {"auth": "<access token>"}. Returns the time when the token expires.
+
+    A browser cannot add headers to a WebSocket, and a token in the URL would end up in the server log.
+    """
+    payload = None
+    try:
+        message = json.loads(await asyncio.wait_for(websocket.receive_text(), _AUTH_TIMEOUT_SEC))
+        payload = decode_token(message["auth"])
+    except (asyncio.TimeoutError, ValueError, KeyError, TypeError):
+        pass
+    if not payload or payload["sub"] != user_id:
+        await websocket.close(UNAUTHORIZED)
+        return None
+    return payload["exp"]
+
+
+def _message_text(raw: str) -> str:
+    try:
+        text = json.loads(raw)["text"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    return text.strip() if isinstance(text, str) else ""
+
+
 async def _stream_text(websocket: WebSocket, text: str, extra: Dict[str, Any] | None = None) -> None:
     """Stream text word-by-word, then send done signal."""
     words = text.split(" ")
@@ -80,88 +114,84 @@ async def _stream_text(websocket: WebSocket, text: str, extra: Dict[str, Any] | 
     await websocket.send_json(done_payload)
 
 
+async def _onboard(websocket: WebSocket, user_id: str, user_text: str) -> None:
+    session = _sessions[user_id]
+    result = await _get_onboarding_agent().ainvoke({
+        "user_id": user_id,
+        "user_message": user_text,
+        **session,
+        "response": "",
+    })
+    _sessions[user_id] = {
+        "phase": result["phase"],
+        "name": result.get("name") or session["name"],
+        "goals": result.get("goals") or session["goals"],
+        "context_goal_index": result.get("context_goal_index", session["context_goal_index"]),
+        "context_answers": result.get("context_answers") or session["context_answers"],
+        "saved": result.get("saved", session["saved"]),
+    }
+    extra = None
+    if result["phase"] == "done" and result.get("saved"):
+        extra = {"onboarding_complete": True, "user_id": user_id, "name": result["name"]}
+    await _stream_text(websocket, result["response"], extra=extra)
+
+
+async def _answer(websocket: WebSocket, user_id: str, user_text: str) -> None:
+    result = await _get_orchestrator().ainvoke({
+        "user_id": user_id,
+        "user_message": user_text,
+        "domain": "",
+        "graph_context": {},
+        "response": "",
+        "graph_updates": [],
+    })
+    await _stream_text(websocket, result["response"])
+
+
 @router.websocket("/ws/chat/{user_id}")
 async def websocket_chat(websocket: WebSocket, user_id: str):
     await websocket.accept()
-    register_connection(user_id, websocket)
+    try:
+        expires_at = await _authenticate(websocket, user_id)
+        if expires_at is None:
+            return
+        await websocket.send_json({"ready": True})
+        register_connection(user_id, websocket)
 
-    if user_id not in _sessions:
-        if user_exists(user_id):
-            user = get_user(user_id)
-            name = user["name"] if user else ""
-            _sessions[user_id] = {
-                "phase": "done",
-                "name": name,
-                "goals": [],
-                "context_goal_index": 0,
-                "context_answers": {},
-                "saved": True,
-            }
-            # Existing user — connect silently, no auto-greeting
-        else:
+        if user_id not in _sessions:
             _sessions[user_id] = _init_session()
+            if user_exists(user_id):
+                _sessions[user_id].update(phase="done", name=get_user(user_id)["name"], saved=True)
+        if _sessions[user_id]["phase"] == "greeting":
             await _stream_text(websocket, INITIAL_GREETING)
 
-    try:
+        for message in pop_pending(user_id):  # proactive messages that came while the user was away
+            await websocket.send_json(message)
+
         while True:
-            raw = await websocket.receive_text()
-            data = json.loads(raw)
-            user_text = data.get("text", "").strip()
+            try:
+                raw = await asyncio.wait_for(websocket.receive_text(), max(0, expires_at - time.time()))
+            except asyncio.TimeoutError:
+                await websocket.close(UNAUTHORIZED)
+                return
+            user_text = _message_text(raw)
             if not user_text:
                 continue
-
-            session = _sessions[user_id]
-
+            if len(user_text) > _MAX_MESSAGE:
+                await _stream_text(websocket, f"Повідомлення задовге. Найбільше {_MAX_MESSAGE} символів.")
+                continue
             if not _is_supported_language(user_text):
                 await _stream_text(websocket, _UNSUPPORTED_LANG_MSG)
                 continue
-
-            if session["phase"] != "done":
-                # Onboarding flow
-                agent = _get_onboarding_agent()
-                state_in = {
-                    "user_id": user_id,
-                    "user_message": user_text,
-                    "phase": session["phase"],
-                    "name": session["name"],
-                    "goals": session["goals"],
-                    "context_goal_index": session["context_goal_index"],
-                    "context_answers": session["context_answers"],
-                    "response": "",
-                    "saved": session["saved"],
-                }
-                result = await agent.ainvoke(state_in)
-                _sessions[user_id] = {
-                    "phase": result["phase"],
-                    "name": result.get("name") or session["name"],
-                    "goals": result.get("goals") or session["goals"],
-                    "context_goal_index": result.get("context_goal_index", session["context_goal_index"]),
-                    "context_answers": result.get("context_answers") or session["context_answers"],
-                    "saved": result.get("saved", session["saved"]),
-                }
-                extra = None
-                if result["phase"] == "done" and result.get("saved"):
-                    extra = {"onboarding_complete": True, "user_id": user_id}
-                await _stream_text(websocket, result["response"], extra=extra)
-
-            else:
-                # Main chat — orchestrator
-                try:
-                    orchestrator = _get_orchestrator()
-                    result = await orchestrator.ainvoke({
-                        "user_id": user_id,
-                        "user_message": user_text,
-                        "domain": "",
-                        "graph_context": {},
-                        "response": "",
-                        "graph_updates": [],
-                    })
-                    await _stream_text(websocket, result["response"])
-                except Exception as exc:
-                    logger.exception("Orchestrator error for user %s: %s", user_id, exc)
-                    await _stream_text(websocket, "Вибач, сталася внутрішня помилка. Спробуй ще раз.")
-
+            handle = _answer if _sessions[user_id]["phase"] == "done" else _onboard
+            try:
+                await handle(websocket, user_id, user_text)
+            except WebSocketDisconnect:
+                raise
+            except Exception:
+                logger.exception("Chat error for user %s", user_id)
+                await _stream_text(websocket, "Вибач, сталася внутрішня помилка. Спробуй ще раз.")
     except WebSocketDisconnect:
         pass
     finally:
-        unregister_connection(user_id)
+        unregister_connection(user_id, websocket)

@@ -2,8 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { CheckSquare, Square, Plus, X, Play, Pause, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const PRIORITY_COLORS = { 5: 'text-red-400', 4: 'text-orange-400', 3: 'text-yellow-500', 2: 'text-blue-400', 1: 'text-zinc-500' }
 const PRIORITY_BG     = { 5: 'bg-red-500/8 border-red-500/20', 4: 'bg-orange-500/8 border-orange-500/20', 3: 'bg-yellow-500/8 border-yellow-500/20', 2: 'bg-blue-500/8 border-blue-500/20', 1: 'bg-zinc-800 border-zinc-700' }
@@ -103,7 +102,7 @@ function PomodoroTimer({ onComplete, tasks = [], selectedTaskId, onSelectTask })
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-2xl font-mono font-bold text-zinc-100">{mins}:{secs}</span>
-          <span className="text-2xs text-zinc-600 mt-0.5">{mode === 'work' ? 'фокус' : 'перерва'}</span>
+          <span className="text-2xs text-zinc-600 mt-0.5">{t(mode === 'work' ? 'productivity.mode_focus' : 'productivity.mode_break')}</span>
         </div>
       </div>
 
@@ -152,12 +151,12 @@ export default function Productivity() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/productivity/summary/${userId}`)
+    api(`/productivity/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-    fetch(`${API}/productivity/tasks/${userId}`)
+    api(`/productivity/tasks/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setTasks(d?.tasks || [])).catch(() => {})
-    fetch(`${API}/productivity/tasks/${userId}?status=done`)
+    api(`/productivity/tasks/${userId}?status=done`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setDoneTasks(d?.tasks || [])).catch(() => {})
   }
@@ -166,7 +165,7 @@ export default function Productivity() {
   const addTask = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/productivity/task/${userId}`, {
+    await api(`/productivity/task/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim(), priority, due_date: dueDate }),
@@ -181,7 +180,7 @@ export default function Productivity() {
 
   const completeTask = async (taskId) => {
     setCompleting(taskId)
-    await fetch(`${API}/productivity/task/${taskId}/status`, {
+    await api(`/productivity/task/${taskId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),
@@ -193,7 +192,7 @@ export default function Productivity() {
 
   const deleteTask = async (taskId) => {
     setDeleting(taskId)
-    await fetch(`${API}/productivity/task/${taskId}/status`, {
+    await api(`/productivity/task/${taskId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'cancelled' }),
@@ -204,7 +203,7 @@ export default function Productivity() {
   }
 
   const logPomodoro = async (duration, completed) => {
-    await fetch(`${API}/productivity/pomodoro/${userId}`, {
+    await api(`/productivity/pomodoro/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ duration, completed, task_id: selectedTaskId }),
@@ -347,7 +346,7 @@ export default function Productivity() {
                       onClick={() => deleteTask(task.id)}
                       disabled={deleting === task.id}
                       className="opacity-0 group-hover:opacity-100 text-zinc-600 hover:text-red-400 transition-all ml-1"
-                      aria-label="Видалити"
+                      aria-label={t('productivity.delete')}
                     >
                       {deleting === task.id
                         ? <span className="w-3 h-3 border border-red-500/50 border-t-red-400 rounded-full animate-spin block" />

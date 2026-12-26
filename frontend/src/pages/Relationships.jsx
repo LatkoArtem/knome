@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Users, Plus, X, Trash2, Cake, ChevronDown, ChevronUp, Phone, MessageSquare, Coffee, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const REL_TYPES = ['friend', 'family', 'colleague', 'mentor']
 
@@ -46,10 +45,10 @@ export default function Relationships() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/relationships/contacts/${userId}`)
+    api(`/relationships/contacts/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setContacts(d?.contacts || [])).catch(() => {})
-    fetch(`${API}/relationships/summary/${userId}`)
+    api(`/relationships/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
   }
   useEffect(() => { load() }, [userId])
@@ -57,7 +56,7 @@ export default function Relationships() {
   const addContact = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/relationships/contact/${userId}`, {
+    await api(`/relationships/contact/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name.trim(), relationship_type: relType, birthday, notes }),
@@ -69,7 +68,7 @@ export default function Relationships() {
 
   const deleteContact = async (id) => {
     setDeleting(id)
-    await fetch(`${API}/relationships/contact/${id}`, { method: 'DELETE' }).catch(() => {})
+    await api(`/relationships/contact/${id}`, { method: 'DELETE' }).catch(() => {})
     setDeleting(null)
     if (expandedId === id) setExpandedId(null)
     load()
@@ -77,7 +76,7 @@ export default function Relationships() {
 
   const loadInteractions = async (contactId) => {
     setILoading(contactId)
-    const data = await fetch(`${API}/relationships/interactions/${userId}/${contactId}?limit=5`)
+    const data = await api(`/relationships/interactions/${userId}/${contactId}?limit=5`)
       .then(r => r.ok ? r.json() : null).catch(() => null)
     setInteractions(prev => ({ ...prev, [contactId]: data?.interactions || [] }))
     setILoading(null)
@@ -97,7 +96,7 @@ export default function Relationships() {
   const saveInteraction = async (contactId) => {
     if (!iNote.trim() || iSaving) return
     setISaving(true)
-    await fetch(`${API}/relationships/interaction/${userId}`, {
+    await api(`/relationships/interaction/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contact_id: contactId, note: iNote.trim(), interaction_type: iType }),
@@ -305,7 +304,7 @@ export default function Relationships() {
                                   </span>
                                   <div className="flex-1 min-w-0">
                                     <p className="text-zinc-300 text-xs leading-relaxed line-clamp-2">{it.note}</p>
-                                    <p className="text-2xs text-zinc-600 mt-0.5">{it.date} · {itypeLabel(it.interaction_type)}</p>
+                                    <p className="text-2xs text-zinc-600 mt-0.5">{it.date?.slice(0, 10)} · {itypeLabel(it.interaction_type)}</p>
                                   </div>
                                 </li>
                               ))}

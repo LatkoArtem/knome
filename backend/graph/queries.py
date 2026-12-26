@@ -1,17 +1,23 @@
 import uuid
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import date as Date, datetime, timedelta
 from typing import Optional
 
 from graph.schema import get_connection
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    """Local time with its offset, so that the first 10 characters match date.today()."""
+    return datetime.now().astimezone().isoformat()
 
 
-def create_user(name: str, language: str = "ua", age: Optional[int] = None) -> str:
+def days_ago(days: int) -> str:
+    return (Date.today() - timedelta(days=days)).isoformat()
+
+
+def create_user(name: str, language: str = "ua", age: Optional[int] = None, user_id: str = "") -> str:
     conn = get_connection()
-    user_id = str(uuid.uuid4())
+    user_id = user_id or str(uuid.uuid4())
     conn.execute(
         "CREATE (u:User {id: $id, name: $name, age: $age, language: $lang, created_at: $ts})",
         {"id": user_id, "name": name, "age": age or 0, "lang": language, "ts": _now()},
@@ -33,6 +39,43 @@ def get_user(user_id: str) -> Optional[dict]:
 
 def user_exists(user_id: str) -> bool:
     return get_user(user_id) is not None
+
+
+def owns_node(user_id: str, node_id: str) -> bool:
+    """True if the record is linked to this user, whatever its type."""
+    rows = _query_all(
+        get_connection(),
+        "MATCH (u:User {id: $uid})-[]->(n) WHERE n.id = $nid RETURN count(n)",
+        {"uid": user_id, "nid": node_id},
+    )
+    return rows[0][0] > 0
+
+
+def export_user(user_id: str) -> dict[str, list[dict]]:
+    """Every record of the user, grouped by type."""
+    conn = get_connection()
+    rows = _query_all(conn, "MATCH (u:User {id: $uid})-[]->(n) RETURN n", {"uid": user_id})
+    rows += _query_all(
+        conn,
+        "MATCH (u:User {id: $uid})-[:DID_SESSION]->(:WorkoutSession)-[:LOGGED_EXERCISE]->(n:ExerciseLog) RETURN n",
+        {"uid": user_id},
+    )
+    records: dict[str, list[dict]] = {}
+    for (node,) in rows:
+        fields = {k: v for k, v in node.items() if not k.startswith("_") and v is not None}
+        records.setdefault(node["_label"], []).append(fields)
+    return records
+
+
+def delete_user(user_id: str) -> None:
+    """Delete the user with every record linked to them."""
+    conn = get_connection()
+    conn.execute(
+        "MATCH (u:User {id: $uid})-[:DID_SESSION]->(:WorkoutSession)-[:LOGGED_EXERCISE]->(e:ExerciseLog) DETACH DELETE e",
+        {"uid": user_id},
+    )
+    conn.execute("MATCH (u:User {id: $uid})-[]->(n) DETACH DELETE n", {"uid": user_id})
+    conn.execute("MATCH (u:User {id: $uid}) DETACH DELETE u", {"uid": user_id})
 
 
 def get_all_users() -> list[dict]:
@@ -71,18 +114,22 @@ def get_user_context(user_id: str) -> dict:
         row = goals_result.get_next()
         goals.append({"domain": row[0], "description": row[1], "status": row[2]})
 
-    checkins = get_recent_checkins(user_id, limit=7)
-    sessions = get_learning_sessions(user_id, limit=7)
-    transactions = get_recent_transactions(user_id, limit=20)
-    food_entries = get_recent_food_entries(user_id, limit=10)
+    week = days_ago(6)
+    checkins = get_recent_checkins(user_id, since=week)
+    sessions = get_learning_sessions(user_id, limit=100, since=week)
+    spending = get_spending(user_id, since=week)
+    food_entries = get_recent_food_entries(user_id, limit=100, since=days_ago(0))
 
     health_ctx: dict = {}
     if checkins:
-        health_ctx["recent"] = checkins
-        health_ctx["avg_mood"] = round(sum(c["mood"] for c in checkins) / len(checkins), 1)
-        health_ctx["avg_sleep"] = round(sum(c["sleep_hours"] for c in checkins) / len(checkins), 1)
-        health_ctx["last_sleep"] = checkins[0]["sleep_hours"]
-        health_ctx["last_mood"] = checkins[0]["mood"]
+        last_day = [c for c in checkins if c["date"][:10] == checkins[0]["date"][:10]]
+        known = {
+            "avg_mood": average(checkins, "mood"),
+            "avg_sleep": average(checkins, "sleep_hours"),
+            "last_sleep": next((c["sleep_hours"] for c in last_day if c["sleep_hours"] is not None), None),
+            "last_mood": next((c["mood"] for c in last_day if c["mood"] is not None), None),
+        }
+        health_ctx = {"recent": checkins, **{k: v for k, v in known.items() if v is not None}}
 
     learning_ctx: dict = {}
     if sessions:
@@ -91,14 +138,10 @@ def get_user_context(user_id: str) -> dict:
         learning_ctx["session_count"] = len(sessions)
 
     finance_ctx: dict = {}
-    if transactions:
-        by_cat: dict[str, float] = {}
-        for tx in transactions:
-            by_cat[tx["category"]] = by_cat.get(tx["category"], 0) + tx["amount"]
-        finance_ctx["total_spent"] = round(sum(by_cat.values()), 2)
-        finance_ctx["currency"] = transactions[0]["currency"]
-        finance_ctx["top_categories"] = sorted(by_cat, key=lambda k: -by_cat[k])[:3]
-        finance_ctx["transaction_count"] = len(transactions)
+    if spending["count"]:
+        finance_ctx["total_spent"] = spending_line(spending)
+        finance_ctx["top_categories"] = list(spending["by_category"])[:3]
+        finance_ctx["transaction_count"] = spending["count"]
 
     nutrition_ctx: dict = {}
     if food_entries:
@@ -128,33 +171,28 @@ def _detect_patterns(health: dict, learning: dict, finance: dict) -> list[str]:
     patterns = []
 
     if health:
-        last_sleep = health.get("last_sleep", 0)
-        avg_sleep = health.get("avg_sleep", 0)
-        last_mood = health.get("last_mood", 5)
-        avg_mood = health.get("avg_mood", 5)
+        # A value that nobody named is absent, and the average is there whenever the last value is
+        if "last_sleep" in health:
+            last_sleep = health["last_sleep"]
+            if last_sleep < 6:
+                patterns.append(f"low_sleep_last_night:{last_sleep}h")
+            if last_sleep < health["avg_sleep"] - 1:
+                patterns.append("sleep_below_average")
+        if "last_mood" in health:
+            last_mood = health["last_mood"]
+            if last_mood < 5:
+                patterns.append(f"low_mood_today:{last_mood}/10")
+            if last_mood < health["avg_mood"] - 1.5:
+                patterns.append("mood_declining")
 
-        if last_sleep > 0 and last_sleep < 6:
-            patterns.append(f"low_sleep_last_night:{last_sleep}h")
-        if avg_sleep > 0 and last_sleep > 0 and last_sleep < avg_sleep - 1:
-            patterns.append("sleep_below_average")
-        if last_mood < 5:
-            patterns.append(f"low_mood_today:{last_mood}/10")
-        if avg_mood > 0 and last_mood < avg_mood - 1.5:
-            patterns.append("mood_declining")
+    minutes = learning.get("total_minutes", 0)  # a week without sessions has no learning data at all
+    if not learning and (health or finance):
+        patterns.append("no_learning_this_week")
+    elif learning and minutes < 60:
+        patterns.append("low_learning_this_week")
 
-    if learning:
-        total_min = learning.get("total_minutes", 0)
-        count = learning.get("session_count", 0)
-        if count == 0:
-            patterns.append("no_learning_this_week")
-        elif total_min < 60:
-            patterns.append("low_learning_this_week")
-
-    if health and learning:
-        last_sleep = health.get("last_sleep", 8)
-        total_min = learning.get("total_minutes", 0)
-        if last_sleep < 6 and total_min < 60:
-            patterns.append("sleep_learning_risk:poor_sleep_may_reduce_focus")
+    if health.get("last_sleep", 8) < 6 and minutes < 60:
+        patterns.append("sleep_learning_risk:poor_sleep_may_reduce_focus")
 
     if finance and health:
         last_mood = health.get("last_mood", 5)
@@ -192,23 +230,23 @@ def get_learning_goals(user_id: str) -> list[dict]:
     return [{"description": r[0], "status": r[1]} for r in rows]
 
 
-def get_learning_sessions(user_id: str, limit: int = 10) -> list[dict]:
+def get_learning_sessions(user_id: str, limit: int = 10, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:COMPLETED]->(s:LearningSession) "
+        f"MATCH (u:User {{id: $uid}})-[:COMPLETED]->(s:LearningSession) WHERE s.date >= $since "
         f"RETURN s.duration, s.date, s.topic_id ORDER BY s.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [{"duration": r[0], "date": r[1], "topic": r[2] or ""} for r in rows]
 
 
-def add_learning_session(user_id: str, duration_min: int, topic: str = "") -> str:
+def add_learning_session(user_id: str, duration_min: int, topic: str = "", date: str = "") -> str:
     conn = get_connection()
     sid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:LearningSession {id: $id, date: $date, topic_id: $topic, duration: $dur, result: 0.0})",
-        {"id": sid, "date": _now(), "topic": topic, "dur": duration_min},
+        {"id": sid, "date": date or _now(), "topic": topic, "dur": duration_min},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (s:LearningSession {id: $sid}) CREATE (u)-[:COMPLETED]->(s)",
@@ -219,24 +257,61 @@ def add_learning_session(user_id: str, duration_min: int, topic: str = "") -> st
 
 # --- Finance ---
 
-def get_recent_transactions(user_id: str, limit: int = 20) -> list[dict]:
+def get_recent_transactions(user_id: str, limit: int = 20, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:MADE]->(t:Transaction) "
+        f"MATCH (u:User {{id: $uid}})-[:MADE]->(t:Transaction) WHERE t.date >= $since "
         f"RETURN t.amount, t.currency, t.category, t.description, t.date "
         f"ORDER BY t.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [{"amount": r[0], "currency": r[1], "category": r[2], "description": r[3], "date": r[4]} for r in rows]
 
 
-def add_transaction(user_id: str, amount: float, currency: str, category: str, description: str) -> str:
+def in_main_currency(transactions: list[dict]) -> list[dict]:
+    """Only the most used currency, UAH on a tie: 20 USD and 20 UAH must not become 40."""
+    used = Counter(t["currency"] for t in transactions)
+    main = max(used, key=lambda currency: (used[currency], currency == "UAH"), default="")
+    return [t for t in transactions if t["currency"] == main]
+
+
+def get_spending(user_id: str, since: str, currency: str = "") -> dict:
+    """Totals since a date in one currency, the most used by default, largest category first. The rest is named apart."""
+    # ponytail: adds up at most 1000 records, use sum() in Cypher if somebody spends more often
+    transactions = get_recent_transactions(user_id, limit=1000, since=since)
+    main = in_main_currency(transactions)
+    currency = currency or (main[0]["currency"] if main else "UAH")
+    by_category, others, count = Counter(), Counter(), 0
+    for t in transactions:
+        if t["currency"] == currency:
+            by_category[t["category"]] += t["amount"]
+            count += 1
+        else:
+            others[t["currency"]] += t["amount"]
+    return {
+        "currency": currency,
+        "by_category": dict(by_category.most_common()),
+        "total": round(sum(by_category.values()), 2),
+        "count": count,
+        "other_currencies": {code: round(amount, 2) for code, amount in others.most_common()},
+    }
+
+
+def spending_line(spending: dict) -> str:
+    """The total in words, every currency on its own: "440 UAH + 35 USD"."""
+    totals = {spending["currency"]: spending["total"], **spending["other_currencies"]}
+    return " + ".join(f"{amount:.0f} {currency}" for currency, amount in totals.items())
+
+
+def add_transaction(
+    user_id: str, amount: float, currency: str, category: str, description: str, date: str = "", tid: str = ""
+) -> str:
     conn = get_connection()
-    tid = str(uuid.uuid4())
+    tid = tid or str(uuid.uuid4())
     conn.execute(
         "CREATE (:Transaction {id: $id, date: $date, amount: $amount, currency: $cur, category: $cat, description: $tx_desc})",
-        {"id": tid, "date": _now(), "amount": amount, "cur": currency, "cat": category, "tx_desc": description},
+        {"id": tid, "date": date or _now(), "amount": amount, "cur": currency, "cat": category, "tx_desc": description},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (t:Transaction {id: $tid}) CREATE (u)-[:MADE]->(t)",
@@ -247,23 +322,32 @@ def add_transaction(user_id: str, amount: float, currency: str, category: str, d
 
 # --- Health ---
 
-def get_recent_checkins(user_id: str, limit: int = 7) -> list[dict]:
+def get_recent_checkins(user_id: str, limit: int = 1000, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:LOGGED_CHECKIN]->(c:CheckIn) "
+        f"MATCH (u:User {{id: $uid}})-[:LOGGED_CHECKIN]->(c:CheckIn) WHERE c.date >= $since "
         f"RETURN c.mood, c.sleep_hours, c.energy, c.date ORDER BY c.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [{"mood": r[0], "sleep_hours": r[1], "energy": r[2], "date": r[3]} for r in rows]
 
 
-def add_checkin(user_id: str, sleep_hours: float, mood: int, energy: int, notes: str = "") -> str:
+def average(checkins: list[dict], field: str) -> float | None:
+    """Mean of the values that the user named. None if there are none."""
+    values = [c[field] for c in checkins if c[field] is not None]
+    return round(sum(values) / len(values), 1) if values else None
+
+
+def add_checkin(
+    user_id: str, sleep_hours: float | None, mood: int | None, energy: int | None, notes: str = "", date: str = ""
+) -> str:
+    """None stands for a value that the user did not name. It is stored as NULL and does not count anywhere."""
     conn = get_connection()
     cid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:CheckIn {id: $id, date: $date, sleep_hours: $sleep, mood: $mood, energy: $energy, notes: $notes})",
-        {"id": cid, "date": _now(), "sleep": sleep_hours, "mood": mood, "energy": energy, "notes": notes},
+        {"id": cid, "date": date or _now(), "sleep": sleep_hours, "mood": mood, "energy": energy, "notes": notes},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (c:CheckIn {id: $cid}) CREATE (u)-[:LOGGED_CHECKIN]->(c)",
@@ -280,6 +364,7 @@ def add_food_entry(
     fat: float = 0.0,
     carbs: float = 0.0,
     method: str = "manual",
+    date: str = "",
 ) -> str:
     conn = get_connection()
     fid = str(uuid.uuid4())
@@ -287,7 +372,7 @@ def add_food_entry(
         "CREATE (:FoodEntry {id: $id, date: $date, name: $name, calories: $cal, "
         "protein: $prot, fat: $fat, carbs: $carbs, method: $method})",
         {
-            "id": fid, "date": _now(), "name": name,
+            "id": fid, "date": date or _now(), "name": name,
             "cal": calories, "prot": protein, "fat": fat, "carbs": carbs,
             "method": method,
         },
@@ -305,7 +390,7 @@ def get_topic_review(user_id: str, topic_name: str) -> dict | None:
     conn = get_connection()
     rows = _query_all(
         conn,
-        "MATCH (u:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview {topic_name: $topic}) "
+        "MATCH (u:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview) WHERE lower(r.topic_name) = $topic "
         "RETURN r.id, r.topic_name, r.ease_factor, r.interval_days, r.repetitions, "
         "r.next_review_date, r.last_review_date",
         {"uid": user_id, "topic": topic_name.lower()},
@@ -325,8 +410,8 @@ def upsert_topic_review(user_id: str, topic_name: str, quality: int) -> dict:
     from ml.sm2 import sm2_next, next_review_date as _next_date
     from datetime import date
 
-    topic_key = topic_name.lower().strip()
-    existing = get_topic_review(user_id, topic_key)
+    topic_name = topic_name.strip()
+    existing = get_topic_review(user_id, topic_name)  # "sql" and "SQL" are one topic
     today = date.today().isoformat()
     conn = get_connection()
 
@@ -352,14 +437,14 @@ def upsert_topic_review(user_id: str, topic_name: str, quality: int) -> dict:
         conn.execute(
             "CREATE (:TopicReview {id: $id, topic_name: $topic, ease_factor: $ef, "
             "interval_days: $iv, repetitions: $reps, next_review_date: $nrd, last_review_date: $today})",
-            {"id": rid, "topic": topic_key, "ef": ef, "iv": interval, "reps": reps,
+            {"id": rid, "topic": topic_name, "ef": ef, "iv": interval, "reps": reps,
              "nrd": nrd, "today": today},
         )
         conn.execute(
             "MATCH (u:User {id: $uid}), (r:TopicReview {id: $rid}) CREATE (u)-[:HAS_REVIEW]->(r)",
             {"uid": user_id, "rid": rid},
         )
-        return {"id": rid, "topic_name": topic_key, "ease_factor": ef,
+        return {"id": rid, "topic_name": topic_name, "ease_factor": ef,
                 "interval_days": interval, "repetitions": reps,
                 "next_review_date": nrd, "last_review_date": today}
 
@@ -459,7 +544,7 @@ def get_workout_context(user_id: str) -> dict:
     if sessions:
         ctx["session_count"] = len(sessions)
         ctx["last_session_date"] = sessions[0]["date"]
-        ctx["total_duration"] = sum(s["duration"] for s in sessions)
+        ctx["total_duration"] = total_minutes(sessions)
     if active:
         ctx["active_program"] = active["name"]
         ctx["program_goal"] = active["goal"]
@@ -480,14 +565,14 @@ def get_productivity_context(user_id: str) -> dict:
     return ctx
 
 
-def get_recent_food_entries(user_id: str, limit: int = 10) -> list[dict]:
+def get_recent_food_entries(user_id: str, limit: int = 10, since: str = "") -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:LOGGED_FOOD]->(f:FoodEntry) "
+        f"MATCH (u:User {{id: $uid}})-[:LOGGED_FOOD]->(f:FoodEntry) WHERE f.date >= $since "
         f"RETURN f.name, f.calories, f.protein, f.fat, f.carbs, f.date "
         f"ORDER BY f.date DESC LIMIT {limit}",
-        {"uid": user_id},
+        {"uid": user_id, "since": since},
     )
     return [
         {"name": r[0], "calories": r[1], "protein": r[2], "fat": r[3], "carbs": r[4], "date": r[5]}
@@ -549,22 +634,28 @@ def get_active_workout_program(user_id: str) -> Optional[dict]:
 
 def add_workout_session(
     user_id: str,
-    duration: int = 60,
+    duration: int | None = None,
     notes: str = "",
     rating: int = 0,
     program_id: str = "",
+    date: str = "",
 ) -> str:
+    """Without a duration it is stored as NULL and does not count in the minutes of the week."""
     conn = get_connection()
     sid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:WorkoutSession {id: $id, date: $date, program_id: $pid, duration: $dur, notes: $notes, rating: $rating})",
-        {"id": sid, "date": _now(), "pid": program_id, "dur": duration, "notes": notes, "rating": rating},
+        {"id": sid, "date": date or _now(), "pid": program_id, "dur": duration, "notes": notes, "rating": rating},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (s:WorkoutSession {id: $sid}) CREATE (u)-[:DID_SESSION]->(s)",
         {"uid": user_id, "sid": sid},
     )
     return sid
+
+
+def set_workout_notes(session_id: str, notes: str) -> None:
+    get_connection().execute("MATCH (s:WorkoutSession {id: $sid}) SET s.notes = $notes", {"sid": session_id, "notes": notes})
 
 
 def add_exercise_log(
@@ -598,6 +689,12 @@ def get_recent_workout_sessions(user_id: str, limit: int = 10) -> list[dict]:
         f"ORDER BY s.date DESC LIMIT {limit}",
         {"uid": user_id})
     return [{"id": r[0], "date": r[1], "duration": r[2], "notes": r[3], "rating": r[4]} for r in rows]
+
+
+def total_minutes(sessions: list[dict]) -> int | None:
+    """Minutes of the sessions with a known duration. None if there are sessions but nobody named how long."""
+    known = [s["duration"] for s in sessions if s["duration"] is not None]
+    return sum(known) if known or not sessions else None
 
 
 def get_session_exercises(session_id: str) -> list[dict]:
@@ -707,7 +804,9 @@ def get_pomodoros_today(user_id: str) -> list[dict]:
 
 # --- Reflection ---
 
-def add_journal_entry(user_id: str, text: str, mood: int = 5, energy: int = 5, tags: str = "") -> str:
+def add_journal_entry(
+    user_id: str, text: str, mood: int | None = None, energy: int | None = None, tags: str = ""
+) -> str:
     conn = get_connection()
     eid = str(uuid.uuid4())
     conn.execute(

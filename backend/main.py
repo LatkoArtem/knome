@@ -1,7 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from slowapi import _rate_limit_exceeded_handler
@@ -11,6 +10,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from api.limiter import limiter
+from auth.deps import authorize
 from graph.schema import init_schema
 from api.auth import router as auth_router
 from api.chat import router as chat_router
@@ -37,8 +37,9 @@ from triggers import engine as trigger_engine
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)  # INFO writes every address, food searches included
 logger = logging.getLogger(__name__)
 
 
@@ -56,14 +57,6 @@ app = FastAPI(title="Knome API", version="0.1.0", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -75,23 +68,28 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(auth_router, prefix="/api")
-app.include_router(monobank_router, prefix="/api")
-app.include_router(chat_router)
 app.include_router(health_router, prefix="/api")
-app.include_router(learning_router, prefix="/api")
-app.include_router(finance_router, prefix="/api")
-app.include_router(health_domain_router, prefix="/api")
-app.include_router(insights_router, prefix="/api")
-app.include_router(ml_router, prefix="/api")
-app.include_router(user_router, prefix="/api")
-app.include_router(report_router, prefix="/api")
-app.include_router(workout_router, prefix="/api")
-app.include_router(productivity_router, prefix="/api")
-app.include_router(reflection_router)
-app.include_router(relationships_router)
-app.include_router(career_router)
-app.include_router(subscriptions_router)
-app.include_router(goals_router)
-app.include_router(networth_router)
-app.include_router(home_router)
-app.include_router(trips_router)
+app.include_router(chat_router)  # checks the token itself: a browser cannot send headers with a WebSocket
+
+# Everything below holds personal data. `authorize` lets a caller reach only their own.
+for private_router, prefix in (
+    (monobank_router, "/api"),
+    (learning_router, "/api"),
+    (finance_router, "/api"),
+    (health_domain_router, "/api"),
+    (insights_router, "/api"),
+    (ml_router, "/api"),
+    (user_router, "/api"),
+    (report_router, "/api"),
+    (workout_router, "/api"),
+    (productivity_router, "/api"),
+    (reflection_router, ""),
+    (relationships_router, ""),
+    (career_router, ""),
+    (subscriptions_router, ""),
+    (goals_router, ""),
+    (networth_router, ""),
+    (home_router, ""),
+    (trips_router, ""),
+):
+    app.include_router(private_router, prefix=prefix, dependencies=[Depends(authorize)])

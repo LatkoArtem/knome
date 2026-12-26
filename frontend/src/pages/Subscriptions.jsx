@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { CreditCard, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const CYCLES = ['monthly', 'yearly', 'weekly']
 const CATEGORIES = ['entertainment', 'productivity', 'health', 'education', 'cloud', 'other']
@@ -22,7 +21,7 @@ export default function Subscriptions() {
   const userId = useStore(s => s.userId)
 
   const [subs, setSubs]         = useState([])
-  const [monthlyTotal, setTotal] = useState(0)
+  const [monthlyTotals, setTotals] = useState({})
   const [showForm, setShowForm] = useState(false)
   const [name, setName]         = useState('')
   const [amount, setAmount]     = useState('')
@@ -34,11 +33,11 @@ export default function Subscriptions() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/subscriptions/${userId}`)
+    api(`/subscriptions/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         setSubs(d?.subscriptions || [])
-        setTotal(d?.monthly_total || 0)
+        setTotals(d?.monthly_totals || {})
       }).catch(() => {})
   }
   useEffect(() => { load() }, [userId])
@@ -46,7 +45,7 @@ export default function Subscriptions() {
   const addSub = async () => {
     if (!name.trim() || !amount || saving) return
     setSaving(true)
-    await fetch(`${API}/subscriptions/${userId}`, {
+    await api(`/subscriptions/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -61,7 +60,7 @@ export default function Subscriptions() {
 
   const deactivate = async (subId) => {
     setDeactivating(subId)
-    await fetch(`${API}/subscriptions/${subId}/deactivate`, { method: 'PATCH' }).catch(() => {})
+    await api(`/subscriptions/${subId}/deactivate`, { method: 'PATCH' }).catch(() => {})
     setDeactivating(null)
     load()
   }
@@ -87,6 +86,8 @@ export default function Subscriptions() {
     if (sub.billing_cycle === 'weekly') return a * 4.33
     return a
   }
+
+  const totals = Object.entries(monthlyTotals)
 
   return (
     <div className="page-narrow">
@@ -115,10 +116,12 @@ export default function Subscriptions() {
             <p className="text-2xs text-zinc-600 mt-1">{t('subscriptions.stat_count')}</p>
           </div>
           <div className="card p-4 text-center">
-            <p className="text-3xl font-bold text-zinc-100">
-              {monthlyTotal.toFixed(0)}
-              <span className="text-sm text-zinc-500 ml-1">{t('subscriptions.stat_monthly')}</span>
-            </p>
+            {(totals.length ? totals : [['UAH', 0]]).map(([currency, total]) => (
+              <p key={currency} className="text-3xl font-bold text-zinc-100">
+                {total.toFixed(0)}
+                <span className="text-sm text-zinc-500 ml-1">{currency}</span>
+              </p>
+            ))}
             <p className="text-2xs text-zinc-600 mt-1">{t('subscriptions.monthly_total')}</p>
           </div>
         </div>
@@ -205,11 +208,11 @@ export default function Subscriptions() {
           {subs.length > 0 ? (
             <ul className="divide-y divide-white/[0.04]">
               {subs.map((sub, i) => (
-                <li key={sub.id || i} className="flex items-center gap-3 px-5 py-3.5 hover:bg-zinc-800/20 transition-colors group">
+                <li key={sub.id || i} className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-5 py-3.5 hover:bg-zinc-800/20 transition-colors group">
                   <div className="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center shrink-0 text-sm font-bold text-zinc-400">
                     {sub.name?.charAt(0)?.toUpperCase() || '?'}
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-[9rem]">
                     <p className="text-sm font-medium text-zinc-200">{sub.name}</p>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className={`text-2xs px-1.5 py-0.5 rounded border ${CAT_COLORS[sub.category] || CAT_COLORS.other}`}>
@@ -219,11 +222,11 @@ export default function Subscriptions() {
                       {sub.next_billing && <span className="text-2xs text-zinc-700 tabular-nums hidden sm:block">{sub.next_billing?.slice(0, 10)}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-3 shrink-0 ml-auto">
                     <div className="text-right">
                       <p className="text-sm font-semibold text-zinc-200 tabular-nums">{sub.amount} {sub.currency}</p>
                       {sub.billing_cycle !== 'monthly' && (
-                        <p className="text-2xs text-zinc-600 tabular-nums">{monthlyAmount(sub).toFixed(0)}/міс</p>
+                        <p className="text-2xs text-zinc-600 tabular-nums">{monthlyAmount(sub).toFixed(0)}{t('subscriptions.per_month')}</p>
                       )}
                     </div>
                     <button

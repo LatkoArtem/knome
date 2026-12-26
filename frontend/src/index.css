@@ -273,3 +273,8 @@
   /* text-2xs needs to be accessible as utility for Tailwind @apply in JSX */
   .text-2xs { font-size: 0.65rem; line-height: 1rem; }
 }
+
+/* A touch screen has no hover: buttons that appear on hover stay visible */
+@media (hover: none) {
+  .group .group-hover\:opacity-100 { opacity: 1; }
+}

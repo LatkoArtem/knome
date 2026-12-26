@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const QUALITY_COLORS = [
   'border-red-500/40 text-red-400 hover:bg-red-500/10',
@@ -35,7 +34,7 @@ function FlashCards({ dueList, userId, onDone }) {
     if (submitting) return
     setRating(quality)
     setSubmitting(true)
-    await fetch(`${API}/learning/review/${userId}`, {
+    await api(`/learning/review/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic_name: card.topic_name, quality }),
     })
@@ -125,15 +124,15 @@ export default function Learning() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/learning/summary/${userId}`).then(r => r.ok ? r.json() : null).then(setData).catch(() => {})
-    fetch(`${API}/learning/due/${userId}`).then(r => r.ok ? r.json() : null).then(d => setDue(d?.due ?? [])).catch(() => {})
+    api(`/learning/summary/${userId}`).then(r => r.ok ? r.json() : null).then(setData).catch(() => {})
+    api(`/learning/due/${userId}`).then(r => r.ok ? r.json() : null).then(d => setDue(d?.due ?? [])).catch(() => {})
   }
   useEffect(() => { load() }, [userId])
 
   const addGoal = async () => {
     if (!goalText.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/learning/goal/${userId}`, {
+    await api(`/learning/goal/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ description: goalText }),
     })
@@ -143,7 +142,7 @@ export default function Learning() {
   const addSession = async () => {
     if (!sessionTopic.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/learning/session/${userId}`, {
+    await api(`/learning/session/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic: sessionTopic, duration_min: sessionMin }),
     })

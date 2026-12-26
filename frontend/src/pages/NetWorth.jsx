@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash2, TrendingUp, TrendingDown, Scale } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
 
 const ASSET_CATS = ['cash', 'real_estate', 'investment', 'vehicle', 'crypto', 'other_asset']
 const DEBT_CATS  = ['loan', 'credit_card', 'mortgage', 'other_debt']
@@ -48,16 +47,16 @@ export default function NetWorth() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/networth/assets/${userId}`).then(r => r.ok ? r.json() : []).then(setAssets).catch(() => {})
-    fetch(`${API}/networth/debts/${userId}`).then(r => r.ok ? r.json() : []).then(setDebts).catch(() => {})
-    fetch(`${API}/networth/summary/${userId}`).then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
+    api(`/networth/assets/${userId}`).then(r => r.ok ? r.json() : []).then(setAssets).catch(() => {})
+    api(`/networth/debts/${userId}`).then(r => r.ok ? r.json() : []).then(setDebts).catch(() => {})
+    api(`/networth/summary/${userId}`).then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
   }
   useEffect(() => { load() }, [userId])
 
   const addAsset = async () => {
     if (!aName.trim() || !aVal || saving) return
     setSaving(true)
-    await fetch(`${API}/networth/asset/${userId}`, {
+    await api(`/networth/asset/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: aName, category: aCat, value: parseFloat(aVal), currency: aCur, notes: aNotes }),
     })
@@ -69,7 +68,7 @@ export default function NetWorth() {
   const addDebt = async () => {
     if (!dName.trim() || !dAmt || saving) return
     setSaving(true)
-    await fetch(`${API}/networth/debt/${userId}`, {
+    await api(`/networth/debt/${userId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: dName, category: dCat, amount: parseFloat(dAmt),
@@ -82,21 +81,22 @@ export default function NetWorth() {
   }
 
   const deleteAsset = async (id) => {
-    await fetch(`${API}/networth/asset/${id}`, { method: 'DELETE' })
+    await api(`/networth/asset/${id}`, { method: 'DELETE' })
     load()
   }
   const deleteDebt = async (id) => {
-    await fetch(`${API}/networth/debt/${id}`, { method: 'DELETE' })
+    await api(`/networth/debt/${id}`, { method: 'DELETE' })
     load()
   }
   const markPaid = async (id) => {
-    await fetch(`${API}/networth/debt/${id}/paid`, { method: 'PATCH' })
+    await api(`/networth/debt/${id}/paid`, { method: 'PATCH' })
     load()
   }
 
-  const nw = summary?.net_worth ?? 0
-  const nwColor = nw >= 0 ? 'text-emerald-400' : 'text-red-400'
-  const cur = summary?.currency || 'UAH'
+  // One row of totals for each currency: they are not added up
+  const totals = summary?.by_currency?.length
+    ? summary.by_currency
+    : [{ currency: 'UAH', total_assets: 0, total_debts: 0, net_worth: 0 }]
 
   const activeDebts = debts.filter(d => !d.is_paid)
   const paidDebts   = debts.filter(d => d.is_paid)
@@ -116,42 +116,44 @@ export default function NetWorth() {
           </div>
           <p className="section-label">{t('networth.net_worth_label')}</p>
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-emerald-500/8 rounded-xl p-3.5 border border-white/[0.04]">
-            <p className="text-2xs text-zinc-500 mb-1.5">↑ {t('networth.total_assets')}</p>
-            <p className="text-lg font-bold text-emerald-400 leading-none tabular-nums">
-              {fmt(summary?.total_assets, cur)}
-            </p>
-          </div>
-          <div className="bg-red-500/8 rounded-xl p-3.5 border border-white/[0.04]">
-            <p className="text-2xs text-zinc-500 mb-1.5">↓ {t('networth.total_debts')}</p>
-            <p className="text-lg font-bold text-red-400 leading-none tabular-nums">
-              {fmt(summary?.total_debts, cur)}
-            </p>
-          </div>
-          <div className="bg-blue-500/8 rounded-xl p-3.5 border border-white/[0.04]">
-            <p className="text-2xs text-zinc-500 mb-1.5">= {t('networth.net_worth_label')}</p>
-            <p className={`text-lg font-bold leading-none tabular-nums ${nwColor}`}>
-              {fmt(nw, cur)}
-            </p>
-          </div>
-        </div>
+        <div className="space-y-5">
+          {totals.map(({ currency, total_assets, total_debts, net_worth }) => (
+            <div key={currency}>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-emerald-500/8 rounded-xl p-3.5 border border-white/[0.04]">
+                  <p className="text-2xs text-zinc-500 mb-1.5">↑ {t('networth.total_assets')}</p>
+                  <p className="text-lg font-bold text-emerald-400 leading-none tabular-nums">{fmt(total_assets, currency)}</p>
+                </div>
+                <div className="bg-red-500/8 rounded-xl p-3.5 border border-white/[0.04]">
+                  <p className="text-2xs text-zinc-500 mb-1.5">↓ {t('networth.total_debts')}</p>
+                  <p className="text-lg font-bold text-red-400 leading-none tabular-nums">{fmt(total_debts, currency)}</p>
+                </div>
+                <div className="bg-blue-500/8 rounded-xl p-3.5 border border-white/[0.04]">
+                  <p className="text-2xs text-zinc-500 mb-1.5">= {t('networth.net_worth_label')}</p>
+                  <p className={`text-lg font-bold leading-none tabular-nums ${net_worth >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {fmt(net_worth, currency)}
+                  </p>
+                </div>
+              </div>
 
-        {/* Progress bar: assets vs debts */}
-        {summary && (summary.total_assets + summary.total_debts) > 0 && (
-          <div className="mt-4">
-            <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all duration-700"
-                style={{ width: `${Math.min((summary.total_assets / (summary.total_assets + summary.total_debts)) * 100, 100)}%` }}
-              />
+              {/* Progress bar: assets vs debts */}
+              {total_assets + total_debts > 0 && (
+                <div className="mt-4">
+                  <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 rounded-full transition-all duration-700"
+                      style={{ width: `${total_assets / (total_assets + total_debts) * 100}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-2xs text-zinc-600 mt-1">
+                    <span>{t('networth.total_assets')}</span>
+                    <span>{t('networth.total_debts')}</span>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="flex justify-between text-2xs text-zinc-600 mt-1">
-              <span>{t('networth.total_assets')}</span>
-              <span>{t('networth.total_debts')}</span>
-            </div>
-          </div>
-        )}
+          ))}
+        </div>
       </div>
 
       {/* Tabs */}

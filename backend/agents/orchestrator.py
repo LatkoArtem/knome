@@ -1,3 +1,4 @@
+import re
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
@@ -11,6 +12,7 @@ import agents.relationships as relationships_agent
 import agents.career as career_agent
 import agents.goals as goals_agent
 import agents.home as home_agent
+from agents.facts import told
 from graph.queries import commit_updates, get_user_context
 from llm.client import llm_respond
 from llm.prompts import GENERAL_SYSTEM
@@ -27,18 +29,18 @@ class KnomeState(TypedDict):
 
 
 _LEARNING_KW = [
-    "навч", "вивч", "урок", "курс", "learn", "study", "topic", "skill",
-    "книг", "позаймав", "читав", "прогрес навч", "вчив", "що я вчив",
+    "навч", "вивч", "урок", "курс", "learn", "study", "studied", "topic", "skill",
+    "книг", "позаймав", "позаймал", "читав", "читала", "прогрес навч", "вчив", "вчила", "що я вчив",
     "хочу вчитися", "хочу повчитися", "що вчити", "що повторити",
     "хочу навчатися", "хочу позайматися",
 ]
 _FINANCE_KW = [
     "витрат", "куп", "заплат", "гроші", "бюджет", "транзакц",
-    "spent", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
+    "spent", "spend", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
 ]
 _HEALTH_KW = [
-    "спав", "спала", "сон", "настрій", "їжа", "з'їв", "здоров",
-    "самопочуття", "check-in", "чекін", "sleep", "mood", "food", "health", "ate",
+    "спав", "спала", "сон", "настрій", "їжа", "здоров",
+    "самопочуття", "check-in", "чекін", "sleep", "slept", "mood", "food", "health",
     "стомл", "втомл", "виснаж", "немає сил", "нема сил",
     "не по собі", "погано себе", "погано мені", "голова болить",
     "нікудишній", "поганий настрій", "жахливий настрій",
@@ -60,7 +62,7 @@ _WORKOUT_KW = [
 _PRODUCTIVITY_KW = [
     "задач", "завдан", "проект", "дедлайн", "pomodoro", "помодоро",
     "таймер фокус", "task", "todo", "список задач", "план на день",
-    "треба зробити", "починаю фокус", "є вільний час", "вільний час",
+    "треба зробити", "починаю", "є вільний час", "вільний час",
     "що робити", "чим зайнятися", "скучно", "з чого почати",
 ]
 _REFLECTION_KW = [
@@ -76,9 +78,9 @@ _RELATIONSHIPS_KW = [
     "birthday", "crm", "люди", "relationships", "познайомився", "познайомилась",
 ]
 _CAREER_KW = [
-    "навичка", "скіл", "skill", "досягнення", "achievement", "кар'єра",
+    "навичка", "skill", "досягнення", "achievement", "кар'єра",
     "career", "резюме", "resume", "портфоліо", "portfolio", "cv",
-    "вакансі", "заявку", "job application", "подав заявку",
+    "вакансі", "заявку", "job application", "applied for", "подав заявку",
     "змінити роботу", "нова робота", "шукаю роботу", "знайти роботу",
     "пошук роботи", "нова посада", "змінити місце роботи",
 ]
@@ -95,22 +97,40 @@ _HOME_KW = [
 ]
 
 
+# "купити молоко", "завтра треба купити подарунок за 500 грн", "need to buy milk": the shopping list
+_TO_BUY = re.compile(
+    r"\s*(?:(?:сьогодні|завтра|ще|мені|нам|треба|потрібно|не забути|today|tomorrow|i|we|need to|have to|must|don['’]t forget to)\s+){0,4}"
+    r"(?:купити|buy)\s[^?]*$"
+)
+
+
 def _classify_domain(text: str) -> str:
     text_lower = text.lower()
+    if productivity_agent.is_task(text):
+        return "productivity"  # "задача: купити квиток" is a task, whatever it is about
+    if financial_agent.is_expense(text):
+        return "finance"  # "spent 300 on a course" is about money, whatever it was spent on
+    if productivity_agent.is_task_report(text):
+        return "productivity"
+    if workout_agent.is_finished(text):
+        return "workout"
+    if _TO_BUY.match(text_lower):
+        return "home"
+    text_lower = told(text_lower, workout_agent._LOG)  # "не потренувався, спав 7 годин" is about sleep
     scores = {
-        "learning": sum(1 for w in _LEARNING_KW if w in text_lower),
+        "learning": sum(1 for w in _LEARNING_KW if w in text_lower) + learning_agent.is_session(text),
         "finance": sum(1 for w in _FINANCE_KW if w in text_lower),
-        "health": sum(1 for w in _HEALTH_KW if w in text_lower),
-        "workout": sum(1 for w in _WORKOUT_KW if w in text_lower),
+        "health": sum(1 for w in _HEALTH_KW if w in text_lower) + health_agent.mentions_food(text_lower),
+        "workout": sum(1 for w in _WORKOUT_KW if w in text_lower) + workout_agent.lists_exercises(text_lower),
         "productivity": sum(1 for w in _PRODUCTIVITY_KW if w in text_lower),
         "reflection": sum(1 for w in _REFLECTION_KW if w in text_lower),
         "relationships": sum(1 for w in _RELATIONSHIPS_KW if w in text_lower),
-        "career": sum(1 for w in _CAREER_KW if w in text_lower),
+        "career": sum(1 for w in _CAREER_KW if w in text_lower) + bool(re.search(r"\bскіл\b", text_lower)),  # not "скільки"
         "goals": sum(1 for w in _GOALS_KW if w in text_lower),
         "home": sum(1 for w in _HOME_KW if w in text_lower),
     }
     best = max(scores, key=scores.get)
-    return best if scores[best] > 0 else "general"
+    return best if scores[best] > 0 else "workout" if workout_agent.is_missed(text) else "general"
 
 
 async def classify_intent(state: KnomeState) -> dict:
@@ -241,31 +261,32 @@ async def run_general(state: KnomeState) -> dict:
     # Multi-domain weekly summary
     if any(w in text_lower for w in _WEEKLY_KW):
         from graph.queries import (
-            get_recent_transactions, get_recent_checkins,
-            get_learning_sessions, get_recent_workout_sessions, get_life_goals,
+            days_ago, get_spending, get_recent_checkins,
+            get_learning_sessions, get_recent_workout_sessions, get_life_goals, average, spending_line,
         )
-        uid = state["user_id"]
+        uid, week = state["user_id"], days_ago(6)
         domain_parts: list[str] = []
 
         try:
-            checkins = get_recent_checkins(uid, limit=7)
-            if checkins:
-                avg_sleep = sum(c["sleep_hours"] for c in checkins) / len(checkins)
-                avg_mood = sum(c["mood"] for c in checkins) / len(checkins)
-                domain_parts.append(f"Здоров'я: сон {avg_sleep:.1f}г, настрій {avg_mood:.1f}/10")
+            checkins = get_recent_checkins(uid, since=week)
+            avg_sleep, avg_mood = average(checkins, "sleep_hours"), average(checkins, "mood")
+            health = [f"сон {avg_sleep}г"] if avg_sleep is not None else []
+            if avg_mood is not None:
+                health.append(f"настрій {avg_mood}/10")
+            if health:
+                domain_parts.append(f"Здоров'я: {', '.join(health)}")
         except Exception:
             pass
 
         try:
-            txs = get_recent_transactions(uid, limit=20)
-            if txs:
-                total = sum(t["amount"] for t in txs)
-                domain_parts.append(f"Фінанси: витрачено {total:.0f} {txs[0]['currency']}")
+            spending = get_spending(uid, since=week)
+            if spending["count"]:
+                domain_parts.append(f"Фінанси: витрачено {spending_line(spending)}")
         except Exception:
             pass
 
         try:
-            sessions = get_learning_sessions(uid, limit=7)
+            sessions = get_learning_sessions(uid, limit=100, since=week)
             if sessions:
                 total_min = sum(s["duration"] for s in sessions)
                 domain_parts.append(f"Навчання: {total_min} хвилин ({len(sessions)} сесій)")
@@ -273,7 +294,7 @@ async def run_general(state: KnomeState) -> dict:
             pass
 
         try:
-            ws = get_recent_workout_sessions(uid, limit=7)
+            ws = [w for w in get_recent_workout_sessions(uid, limit=30) if w["date"] >= week]
             if ws:
                 domain_parts.append(f"Тренування: {len(ws)} сесій цього тижня")
         except Exception:

@@ -2,6 +2,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, timedelta
+from agents.facts import told
 from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import RELATIONSHIPS_SYSTEM
@@ -15,6 +16,8 @@ _INTERACTION_KW = [
     "побачився з", "побачилася з", "спілкувався з", "спілкувалася з",
     "talked to", "met with", "called",
 ]
+_MET = re.compile("|".join([*_INTERACTION_KW, "познайомився", "познайомилась"]), re.I)
+
 
 def _nominative(name: str) -> str:
     """Best-effort Ukrainian genitive → nominative conversion for names."""
@@ -95,17 +98,14 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             # Check if already in contacts
             existing = next((c for c in contacts if person.lower() in c["name"].lower()), None)
             if existing:
-                bd_note = f" День народження: {existing.get('birthday')}." if existing.get("birthday") else ""
-                return (
-                    f"Знаю {existing['name']}!{bd_note}\n"
-                    f"Хочеш встановити нагадування про день народження або записати нотатку?"
-                ), updates
+                bd_note = f"День народження: {existing['birthday']}." if existing.get("birthday") else "Дати народження ще немає."
+                return f"Знаю {existing['name']}! {bd_note}", updates
             else:
                 cid = q.add_contact(user_id, person, "friend")
                 updates.append({"type": "contact_added", "name": person})
                 return (
-                    f"Додав {person} до контактів і запишу нагадування про день народження! 🎂\n"
-                    f"Вкажи дату ДН щоб не пропустити: «{person}: ДН 15 квітня»"
+                    f"Додав {person} до контактів 🎂 Нагадувань про дні народження поки немає.\n"
+                    "Дату можна вказати, коли додаєш контакт на сторінці «Контакти»: там видно, скільки днів лишилося."
                 ), updates
 
         # Show upcoming birthdays
@@ -115,7 +115,8 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             return f"Найближчі дні народження: {names}.", updates
         return "Найближчих днів народження немає. Але в тебе є день народження друга? Назви ім'я — додам контакт!", updates
 
-    if any(k in low for k in _INTERACTION_KW):
+    fact = told(low, _MET)  # "не зателефонував" is not a call
+    if any(k in fact for k in _INTERACTION_KW):
         person = _extract_interaction_person(message, contacts)
         if person:
             existing = next((c for c in contacts if person.lower() in c["name"].lower()), None)
@@ -134,12 +135,12 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             return f"Твої контакти ({len(contacts)}): {names}.", updates
         return "Контактів ще немає — додай першого!", updates
 
-    if any(k in low for k in _ADD_KW):
+    if any(k in fact for k in _ADD_KW):
         # Minimal add — name extracted from message after keyword
         name_part = message
         for kw in _ADD_KW:
             name_part = name_part.lower().replace(kw, "").strip()
-        name = name_part.strip().title() or "Невідомий"
+        name = re.sub(r"^\W*(?:(?:з|із|зі)\s+)?", "", name_part).title() or "Невідомий"
         contact_id = q.add_contact(user_id, name, "friend")
         updates.append({"type": "contact_added", "name": name})
         return f"Контакт {name} додано!", updates
