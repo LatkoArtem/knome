@@ -676,7 +676,6 @@
     "list_empty_title": "No subscriptions",
     "list_empty_sub": "Add your first subscription to track spending",
     "btn_deactivate": "Deactivate",
-    "stat_count": "Subscriptions",
-    "stat_monthly": "/month"
+    "stat_count": "Subscriptions"
   }
 }

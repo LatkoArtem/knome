@@ -119,7 +119,7 @@ export default function Subscriptions() {
             {(totals.length ? totals : [['UAH', 0]]).map(([currency, total]) => (
               <p key={currency} className="text-3xl font-bold text-zinc-100">
                 {total.toFixed(0)}
-                <span className="text-sm text-zinc-500 ml-1">{currency}{t('subscriptions.stat_monthly')}</span>
+                <span className="text-sm text-zinc-500 ml-1">{currency}</span>
               </p>
             ))}
             <p className="text-2xs text-zinc-600 mt-1">{t('subscriptions.monthly_total')}</p>
