@@ -37,7 +37,7 @@ The screenshots show the demo account. Its data is invented.
 
 ```mermaid
 flowchart LR
-  A["Message<br/>React chat"]:::warm --> B["Access check<br/>FastAPI"]:::soft --> C["Agent of the area<br/>LangGraph"]:::soft --> D["Record<br/>Kuzu"]:::soft --> E["Answer<br/>rules or Ollama"]:::cool
+  A["Message<br/>React chat"]:::warm --> B["Access check<br/>FastAPI"]:::soft --> C["Agent<br/>LangGraph"]:::soft --> D["Record<br/>Kuzu"]:::soft --> E["Answer<br/>rules or Ollama"]:::cool
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
   classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF

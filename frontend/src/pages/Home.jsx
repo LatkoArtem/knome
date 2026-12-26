@@ -41,7 +41,7 @@ function TasksTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
-    api(`/home/tasks/${userId}`)
+    api(`/household/tasks/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) { setTasks(d.tasks); setOverdue(d.overdue) } })
       .catch(() => {})
@@ -51,7 +51,7 @@ function TasksTab({ userId }) {
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await api(`/home/task/${userId}`, {
+    await api(`/household/task/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name.trim(), category, frequency }),
@@ -62,12 +62,12 @@ function TasksTab({ userId }) {
   }
 
   const markDone = async (task) => {
-    await api(`/home/task/${task.id}/done?frequency=${task.frequency}`, { method: 'PATCH' })
+    await api(`/household/task/${task.id}/done?frequency=${task.frequency}`, { method: 'PATCH' })
     load()
   }
 
   const del = async (id) => {
-    await api(`/home/task/${id}`, { method: 'DELETE' })
+    await api(`/household/task/${id}`, { method: 'DELETE' })
     load()
   }
 
@@ -194,7 +194,7 @@ function ShoppingTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
-    api(`/home/shopping/${userId}`)
+    api(`/household/shopping/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) { setToBuy(d.to_buy); setBought(d.bought) } })
       .catch(() => {})
@@ -204,7 +204,7 @@ function ShoppingTab({ userId }) {
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await api(`/home/shopping/${userId}`, {
+    await api(`/household/shopping/${userId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name.trim(), category, quantity, regular }),
@@ -215,22 +215,22 @@ function ShoppingTab({ userId }) {
   }
 
   const markBought = async (id) => {
-    await api(`/home/shopping/${id}/bought`, { method: 'PATCH' })
+    await api(`/household/shopping/${id}/bought`, { method: 'PATCH' })
     load()
   }
 
   const unmark = async (id) => {
-    await api(`/home/shopping/${id}/unmark`, { method: 'PATCH' })
+    await api(`/household/shopping/${id}/unmark`, { method: 'PATCH' })
     load()
   }
 
   const del = async (id) => {
-    await api(`/home/shopping/${id}`, { method: 'DELETE' })
+    await api(`/household/shopping/${id}`, { method: 'DELETE' })
     load()
   }
 
   const clearBought = async () => {
-    await api(`/home/shopping/${userId}/clear-bought`, { method: 'DELETE' })
+    await api(`/household/shopping/${userId}/clear-bought`, { method: 'DELETE' })
     load()
   }
 
@@ -351,7 +351,7 @@ function MealsTab({ userId }) {
   const [saved, setSaved]   = useState(false)
 
   useEffect(() => {
-    api(`/home/meal-plan/${userId}?week_start=${weekStart}`)
+    api(`/household/meal-plan/${userId}?week_start=${weekStart}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) setPlan(prev => ({ ...prev, ...d })) })
       .catch(() => {})
@@ -359,7 +359,7 @@ function MealsTab({ userId }) {
 
   const savePlan = async () => {
     setSaving(true)
-    await api(`/home/meal-plan/${userId}`, {
+    await api(`/household/meal-plan/${userId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ week_start: weekStart, ...plan }),
