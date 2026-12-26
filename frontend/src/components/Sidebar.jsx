@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   MessageCircle, LayoutDashboard, BookOpen, Wallet, Heart,
@@ -6,13 +6,13 @@ import {
   Target, CreditCard, Scale, Home, Plane, Settings, LogOut, Zap
 } from 'lucide-react'
 import { useStore } from '../store'
-import { logout } from '../api'
+import { useSignOut } from '../hooks/useSignOut'
 
 export default function Sidebar() {
   const { t } = useTranslation()
   const userName  = useStore((s) => s.userName)
   const userEmail = useStore((s) => s.userEmail)
-  const navigate  = useNavigate()
+  const signOut   = useSignOut()
 
   const NAV = [
     { to: '/chat',         label: t('nav.chat'),         Icon: MessageCircle   },
@@ -61,7 +61,7 @@ export default function Sidebar() {
             {t('nav.settings')}
           </NavLink>
 
-          <button onClick={() => { logout(); navigate('/login') }} className="nav-item w-full mt-1" title={t('sidebar.logout_hint')}>
+          <button onClick={signOut} className="nav-item w-full mt-1" title={t('sidebar.logout_hint')}>
             <div className="w-6 h-6 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 text-xs font-semibold shrink-0">
               {initials}
             </div>

@@ -162,8 +162,8 @@ function SpendingChart({ transactions, currency }) {
       <p className="section-label mb-4">{t('finance.chart_title')}</p>
       <ResponsiveContainer width="100%" height={120}>
         <BarChart data={chartData} barSize={14} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
-          <XAxis dataKey="date" tick={{ fill: '#52525b', fontSize: 10 }} tickLine={false} axisLine={false} />
-          <YAxis tickCount={4} tick={{ fill: '#52525b', fontSize: 10 }} tickLine={false} axisLine={false} />
+          <XAxis dataKey="date" tick={{ fill: '#8b8b95', fontSize: 10 }} tickLine={false} axisLine={false} />
+          <YAxis tickCount={4} tick={{ fill: '#8b8b95', fontSize: 10 }} tickLine={false} axisLine={false} />
           <Tooltip
             contentStyle={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 8, fontSize: 12 }}
             labelStyle={{ color: '#a1a1aa' }}

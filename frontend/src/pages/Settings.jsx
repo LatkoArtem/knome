@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, logout } from '../api'
+import { useSignOut } from '../hooks/useSignOut'
 
 function Section({ title, children }) {
   return (
@@ -30,6 +31,7 @@ function Row({ label, description, action }) {
 export default function Settings() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const signOut = useSignOut()
   const userId = useStore((s) => s.userId)
   const userName = useStore((s) => s.userName)
   const userEmail = useStore((s) => s.userEmail)
@@ -119,9 +121,9 @@ export default function Settings() {
         <Section title={t('settings.account_title')}>
           <Row
             label={t('settings.logout_label')}
-            description={t('settings.logout_sub')}
+            description={t(userEmail ? 'settings.logout_sub' : 'settings.logout_sub_guest')}
             action={
-              <button onClick={() => { logout(); navigate('/login') }} className="btn-ghost text-xs px-3 py-1.5">
+              <button onClick={signOut} className="btn-ghost text-xs px-3 py-1.5">
                 {t('settings.logout_btn')}
               </button>
             }

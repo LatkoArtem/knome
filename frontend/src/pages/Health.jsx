@@ -153,7 +153,7 @@ export default function Health() {
                   <p className="text-2xs text-zinc-500 mb-2">{label}</p>
                   <p className={`text-2xl font-bold ${color} leading-none`}>
                     {value ?? '—'}
-                    <span className="text-xs font-normal text-zinc-600 ml-0.5">{unit}</span>
+                    {value != null && value !== '—' && <span className="text-xs font-normal text-zinc-600 ml-0.5">{unit}</span>}
                   </p>
                 </div>
               ))}
@@ -180,16 +180,16 @@ export default function Health() {
                 }))}
                 margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
               >
-                <XAxis dataKey="date" tick={{ fill: '#52525b', fontSize: 10 }} tickLine={false} axisLine={false} />
-                <YAxis domain={[0, 10]} tick={{ fill: '#52525b', fontSize: 10 }} tickLine={false} axisLine={false} />
+                <XAxis dataKey="date" tick={{ fill: '#8b8b95', fontSize: 10 }} tickLine={false} axisLine={false} />
+                <YAxis domain={[0, 10]} tick={{ fill: '#8b8b95', fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 8, fontSize: 12 }}
                   labelStyle={{ color: '#a1a1aa' }}
                   cursor={{ stroke: 'rgba(255,255,255,0.06)' }}
                 />
-                <Legend wrapperStyle={{ fontSize: 11, color: '#71717a', paddingTop: 8 }} />
-                <Line type="monotone" dataKey="mood"  stroke="#f43f5e" strokeWidth={2} dot={{ r: 3, fill: '#f43f5e', strokeWidth: 0 }} name={t('health.stat_mood')} />
-                <Line type="monotone" dataKey="sleep" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3, fill: '#3b82f6', strokeWidth: 0 }} name={t('health.chart_sleep')} />
+                <Legend wrapperStyle={{ fontSize: 11, color: '#8b8b95', paddingTop: 8 }} />
+                <Line connectNulls type="monotone" dataKey="mood"  stroke="#f43f5e" strokeWidth={2} dot={{ r: 3, fill: '#f43f5e', strokeWidth: 0 }} name={t('health.stat_mood')} />
+                <Line connectNulls type="monotone" dataKey="sleep" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3, fill: '#3b82f6', strokeWidth: 0 }} name={t('health.chart_sleep')} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -207,9 +207,9 @@ export default function Health() {
                 <li key={i} className="flex items-center justify-between px-5 py-3 hover:bg-zinc-800/20 transition-colors">
                   <span className="text-xs text-zinc-500 tabular-nums shrink-0">{c.date?.slice(0, 10)}</span>
                   <div className="flex items-center gap-3 text-xs font-medium">
-                    <span className="text-blue-400">🌙 {c.sleep_hours}{t('health.stat_unit_h')}</span>
-                    <span className="text-rose-400">❤️ {c.mood}</span>
-                    <span className="text-amber-400">⚡ {c.energy}</span>
+                    {c.sleep_hours != null && <span className="text-blue-400">🌙 {c.sleep_hours}{t('health.stat_unit_h')}</span>}
+                    {c.mood != null && <span className="text-rose-400">❤️ {c.mood}</span>}
+                    {c.energy != null && <span className="text-amber-400">⚡ {c.energy}</span>}
                   </div>
                 </li>
               ))}

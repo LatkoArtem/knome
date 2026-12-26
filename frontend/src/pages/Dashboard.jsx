@@ -175,17 +175,17 @@ export default function Dashboard() {
           Icon={Heart} iconBg="bg-rose-500/15" iconColor="text-rose-400"
           label={t('dashboard.card_health')}>
           {loading ? <><Skel h="h-7 mb-1.5" w="w-28" /><Skel h="h-3" w="w-20" /></>
-          : health && (health.avg_mood_7d || health.avg_sleep_7d) ? (
+          : health?.checkin_count ? (
             <>
               <div className="flex items-baseline gap-4">
                 <div>
                   <span className="stat-value-sm">{health.avg_mood_7d ?? '—'}</span>
-                  <span className="text-xs text-zinc-500">/10</span>
+                  {health.avg_mood_7d != null && <span className="text-xs text-zinc-500">/10</span>}
                   <p className="text-2xs text-zinc-600 mt-0.5">{t('dashboard.label_mood')}</p>
                 </div>
                 <div>
                   <span className="stat-value-sm">{health.avg_sleep_7d ?? '—'}</span>
-                  <span className="text-xs text-zinc-500">{t('health.stat_unit_h')}</span>
+                  {health.avg_sleep_7d != null && <span className="text-xs text-zinc-500">{t('health.stat_unit_h')}</span>}
                   <p className="text-2xs text-zinc-600 mt-0.5">{t('dashboard.label_sleep')}</p>
                 </div>
               </div>
