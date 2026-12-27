@@ -416,6 +416,9 @@ def upsert_topic_review(user_id: str, topic_name: str, quality: int) -> dict:
     conn = get_connection()
 
     if existing:
+        # More sessions on the same day are one repetition. A topic that was forgotten still starts again.
+        if existing["last_review_date"] == today and quality >= 3:
+            return existing
         ef, interval, reps = sm2_next(
             existing["ease_factor"], existing["interval_days"],
             existing["repetitions"], quality,

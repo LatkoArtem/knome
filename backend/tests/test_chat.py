@@ -20,6 +20,7 @@ from agents.productivity import _parse_priority
 from agents.workout import _parse_duration
 from integrations.food import _lookup_builtin
 from graph.queries import add_checkin, add_learning_session, add_transaction, add_workout_session
+from graph.schema import get_connection
 from llm import client as llm
 from ml.classifier import classify_sync
 from triggers import engine, rules, store
@@ -81,8 +82,9 @@ def test_every_expense_that_the_app_suggests_has_a_category():
 @pytest.mark.parametrize("message, answer, page, records", [
     ("Прочитала 60 сторінок за 2 години", "120 хв", "LearningSession", [("duration", 120)]),
     ("Яке моє навчання?", "За останній тиждень: 0 хв", None, []),
-    ("починаю 25 хв", "Таймер 25 хв", "PomodoroSession", [("duration", 25)]),
-    ("починаю 1.5 години", "Таймер 90 хв", "PomodoroSession", [("duration", 90)]),
+    ("починаю 25 хв", "таймер не запускається. Він на сторінці «Задачі»", None, []),
+    ("новий контакт Марія", "Контакт Марія додано", "Contact", [("name", "Марія")]),
+    ("хочу поїхати в Карпати", "Карпати", "BucketItem", [("title", "Подорож: Карпати")]),
     ("купити молоко", "Додав до списку покупок", "ShoppingItem", [("name", "молоко")]),
     ("зробив прибирання", "Прибирання виконано", "HomeTask", [("last_done", date.today().isoformat())]),
     ("вдячний за 1. сонце 2. каву 3. друзів", "Подяку записано", "GratitudeEntry", [("item1", "сонце"), ("item3", "друзів")]),
@@ -96,6 +98,53 @@ def test_phrase_that_the_app_suggests_works(person, message, answer, page, recor
     saved = person.get("/api/user/export/{id}").json()["records"]
     assert list(saved) == ([page] if page else [])
     assert [(field, saved[page][0][field]) for field, _ in records] == records
+
+
+@pytest.mark.parametrize("answers, name, days, minutes", [
+    ("1. сила\n2. ні\n3. 3 дні\n4. без обладнання\n5. середній\n6. 45 хв", "Програма сила", 3, 45),
+    ("1. маса 2. футбол 3. 4 — пн/вт/чт/пт 4. гантелі 5. просунутий 6. 90 хв", "Програма маса (футбол)", 4, 90),
+    ("1) strength\n2) no\n3) 2\n4) no equipment\n5) beginner\n6) 30", "Програма сила", 2, 30),
+])
+def test_answers_to_the_questionnaire_replace_the_program(person, answers, name, days, minutes):
+    old = {"name": "Стара", "goal": "тонус", "days_per_week": 5, "equipment": "власна вага", "level": "середній"}
+    person.post("/api/workout/program/{id}", old)
+    question, program = person.ask("create a workout plan", answers)
+    assert "вже є активна програма «Стара»" in question and "6. Скільки часу на тренування?" in question
+    assert "Програму збережено" in program and "Ср" not in program
+    new = person.get("/api/workout/programs/{id}").json()["active"]
+    assert (new["name"], new["days_per_week"], new["duration_min"]) == (name, days, minutes)
+
+
+@pytest.mark.parametrize("message", [
+    "вдячний за\n1. сонце\n2. каву\n3. друзів", "вправи: 1) жим штанги 80кг 4×5 2) тяга гантелі 3×8 3) присід 100кг 3×10",
+])
+def test_another_numbered_list_is_not_a_program(person, message):
+    person.ask(message)
+    assert "WorkoutProgram" not in person.get("/api/user/export/{id}").json()["records"]
+
+
+def test_form_reads_exercises_like_the_chat(person):
+    hint = json.loads((Path(__file__).parents[2] / "frontend/src/locales/en.json").read_text("utf-8"))["workout"]["exercises_placeholder"]
+    lines = [*hint.split("\n"), "Clean and jerk 60kg 3×5", "Running 5 km"]
+    person.post("/api/workout/session/{id}", {"duration": 60, "notes": "Good", "exercises": [{"name": line} for line in lines]})
+    [workout] = person.get("/api/workout/sessions/{id}").json()["sessions"]
+    saved = person.get(f"/api/workout/session/{workout['id']}/exercises").json()["exercises"]
+    assert sorted((e["name"], e["sets"], e["reps"], e["weight"]) for e in saved) == [
+        ("Bench press", 4, "5", "80.0"), ("Clean and jerk", 3, "5", "60.0"), ("Pull-ups", 3, "10", "0.0"),
+        ("Running 5 km", 0, "", "0"), ("Squat", 3, "8", "100.0")]
+    assert workout["notes"] == "; ".join(["Good", *lines])
+
+
+@pytest.mark.parametrize("path, field, body", [
+    ("/api/finance/transaction/{id}", "amount", {"category": "їжа"}),
+    ("/api/finance/budget/{id}", "limit_amount", {"category": "їжа"}),
+    ("/api/subscriptions/{id}", "amount", {"name": "Музика"}),
+    ("/api/networth/asset/{id}", "value", {"name": "Готівка"}),
+    ("/api/networth/debt/{id}", "amount", {"name": "Позика"}),
+])
+def test_money_is_more_than_zero(person, path, field, body):
+    assert [person.post(path, {**body, field: money}).status_code for money in (-5, 0, 0.5)] == [422, 422, 200]
+    assert len(sum(person.get("/api/user/export/{id}").json()["records"].values(), [])) == 1
 
 
 def test_finished_task_is_not_added_again(person):
@@ -124,13 +173,26 @@ def test_study_session_plans_a_review(person):
     assert person.get("/api/learning/due/{id}").json()["all"][0]["topic_name"] == "Python"
 
 
-def test_second_study_session_moves_the_same_review(person):
-    person.ask("Studied SQL for 1.5 hours", "Позаймався sql 2 години")
-    sessions = person.get("/api/user/export/{id}").json()["records"]["LearningSession"]
-    assert sorted(s["duration"] for s in sessions) == [90, 120]
+def _review(person):
     [review] = person.get("/api/learning/due/{id}").json()["all"]
-    in_six_days = (date.today() + timedelta(days=6)).isoformat()
-    assert (review["topic_name"], review["interval_days"], review["next_review_date"]) == ("SQL", 6, in_six_days)
+    return review["topic_name"], review["interval_days"], review["next_review_date"]
+
+
+def test_study_sessions_of_one_day_are_one_repetition(person):
+    person.ask("Studied SQL for 1.5 hours", "Позаймався sql 2 години")
+    person.post("/api/learning/session/{id}", {"topic": "SQL", "duration_min": 30})
+    sessions = person.get("/api/user/export/{id}").json()["records"]["LearningSession"]
+    assert sorted(s["duration"] for s in sessions) == [30, 90, 120]
+    assert _review(person) == ("SQL", 1, _days_ago(-1))
+
+    get_connection().execute(
+        "MATCH (:User {id: $uid})-[:HAS_REVIEW]->(r:TopicReview) SET r.last_review_date = $day",
+        {"uid": person.id, "day": _days_ago(1)},
+    )
+    person.ask("Позаймався sql 2 години")  # the first session of another day
+    assert _review(person) == ("SQL", 6, _days_ago(-6))
+    person.ask("Позаймався sql 2 години, але все забув")  # forgotten: from the start, even on the same day
+    assert _review(person) == ("SQL", 1, _days_ago(-1))
 
 
 def test_time_guessed_from_pages_is_called_a_guess(person):

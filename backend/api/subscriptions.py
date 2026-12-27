@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date
 from graph import queries as q
@@ -22,7 +22,7 @@ def _monthly_totals(subs: list[dict]) -> dict[str, float]:
 
 class SubscriptionRequest(BaseModel):
     name: str
-    amount: float
+    amount: float = Field(gt=0)
     currency: str = "UAH"
     billing_cycle: Optional[str] = "monthly"
     category: Optional[str] = "other"

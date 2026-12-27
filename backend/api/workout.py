@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 
+from agents.workout import parse_exercise
 from graph.queries import (
     user_exists,
     create_workout_program,
@@ -72,14 +73,18 @@ async def create_program(user_id: str, body: WorkoutProgramRequest):
 async def log_session(user_id: str, body: WorkoutSessionRequest):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
+    # A line of the form comes as {"name": "Bench press 80kg 4×5"}. The notes keep it as it was typed, like in the chat
+    typed = [ex["name"] for ex in body.exercises if ex.keys() == {"name"}]
     session_id = add_workout_session(
         user_id,
         duration=body.duration,
-        notes=body.notes,
+        notes="; ".join(filter(None, [body.notes, *typed])),
         rating=body.rating,
         program_id=body.program_id,
     )
     for ex in body.exercises:
+        if ex.keys() == {"name"}:
+            ex = parse_exercise(ex["name"]) or ex
         add_exercise_log(
             session_id,
             exercise_name=ex.get("exercise_name", ex.get("name", "")),

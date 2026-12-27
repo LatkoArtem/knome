@@ -1,7 +1,6 @@
 import re
 from os.path import commonprefix
 
-from agents.duration import parse_minutes
 from agents.facts import told
 from llm.client import llm_respond
 from llm.prompts import PRODUCTIVITY_SYSTEM
@@ -11,8 +10,6 @@ from graph.queries import (
     update_task_status,
     add_project,
     get_projects,
-    add_pomodoro,
-    get_pomodoros_today,
 )
 
 _ADD_TASK_KW = [
@@ -162,19 +159,11 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
         return _task_list(tasks), []
 
     # --- Pomodoro ---
-    if _POMODORO.search(told(message, _POMODORO)):
-        duration = parse_minutes(text) or 25
-
-        pomodoro_id = add_pomodoro(user_id, duration=duration, completed=False)
-        today_sessions = get_pomodoros_today(user_id)
-        count = len(today_sessions)
-
-        response = (
-            f"Таймер {duration} хв запущено! 🍅 "
-            f"Сьогодні вже {count} {'помодоро' if count == 1 else 'помодоро'}. "
-            "Позбудься відволікань і фокусуйся!"
-        )
-        return response, []
+    if _POMODORO.search(message):
+        return (
+            "Із чату таймер не запускається. Він на сторінці «Задачі»: 25 хв фокусу або 5 хв перерви. 🍅\n"
+            "Не закривай ту сторінку, доки час не вийде: тоді хвилини фокусу додадуться самі."
+        ), []
 
     # --- Free time → show priority tasks + suggest pomodoro ---
     if any(kw in text for kw in _FREE_TIME_KW):
@@ -190,12 +179,12 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
             return (
                 f"Є {len(tasks)} задач! Ось найважливіші:\n"
                 + "\n".join(lines)
-                + f"\n\nПочни з першої — напиши «починаю 25 хв» і я запущу таймер!"
+                + "\n\nПочни з першої. Таймер на 25 хв є на сторінці «Задачі»."
             ), []
         return (
             "Активних задач немає — ідеальний момент щось запланувати!\n"
             "• Додай задачу: «задача: назва»\n"
-            "• Або просто напиши «починаю 25 хв» для вільного помодоро"
+            "• Або запусти таймер на 25 хв на сторінці «Задачі»"
         ), []
 
     # --- General productivity question ---
@@ -212,7 +201,7 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
             "Можу допомогти з:\n"
             "• Додати задачу: «задача: назва задачі»\n"
             "• Переглянути задачі: «список задач»\n"
-            "• Запустити таймер: «помодоро 25 хв» або «починаю»\n"
+            "• Таймер фокусу: сторінка «Задачі»\n"
             "• Позначити виконаною: «виконав задачу назва»"
         )
     return response, []

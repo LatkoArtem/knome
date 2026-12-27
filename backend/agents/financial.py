@@ -22,7 +22,7 @@ _CURRENCY = f"(?:{'|'.join(_CURRENCIES.values())})"
 # Groups of three digits are thousands: 1 200, 1,200.50, 1 500,50. Money has no third decimal place
 _SEP = "[ \u00a0\u202f,.]"
 _GROUPED = rf"[1-9]\d{{0,2}}(?:{_SEP}\d{{3}})+(?:[.,]\d{{1,2}})?(?!\d)"
-_NUMBER = rf"(?<![\d.,])(?:{_GROUPED}|\d+(?:[.,]\d+)?)"
+_NUMBER = rf"(?<![\d.,])(?!0+(?:[.,]0+)?(?![\d.,]))(?:{_GROUPED}|\d+(?:[.,]\d+)?)"  # zero is not a sum
 # Only the past: "купити" and "buy" are a plan. "Мені заплатили" and "paid me" are an income
 _SPENT = (
     r"(?:(?<!мені )(?<!нам )\b(?:витратив|витратила|витратили|купив|купила|купили|(?:за|с|о)платив|(?:за|с|о)платила|"

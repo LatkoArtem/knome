@@ -61,7 +61,7 @@ _WORKOUT_KW = [
 ]
 _PRODUCTIVITY_KW = [
     "задач", "завдан", "проект", "дедлайн", "pomodoro", "помодоро",
-    "таймер фокус", "task", "todo", "список задач", "план на день",
+    "таймер", "timer", "task", "todo", "список задач", "план на день",
     "треба зробити", "починаю", "є вільний час", "вільний час",
     "що робити", "чим зайнятися", "скучно", "з чого почати",
 ]
@@ -112,7 +112,7 @@ def _classify_domain(text: str) -> str:
         return "finance"  # "spent 300 on a course" is about money, whatever it was spent on
     if productivity_agent.is_task_report(text):
         return "productivity"
-    if workout_agent.is_finished(text):
+    if workout_agent.is_finished(text) or workout_agent.is_program_answer(text):
         return "workout"
     if _TO_BUY.match(text_lower):
         return "home"

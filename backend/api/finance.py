@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Optional
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from graph.queries import (
     add_transaction, days_ago, delete_budget, get_budgets, get_recent_transactions, get_spending, set_budget, user_exists,
@@ -12,7 +12,7 @@ router = APIRouter()
 
 
 class AddTransactionRequest(BaseModel):
-    amount: float
+    amount: float = Field(gt=0)
     currency: str = "UAH"
     category: Optional[str] = None   # None / "авто" → auto-classify from description
     description: str = ""
@@ -66,7 +66,7 @@ async def log_transaction(user_id: str, body: AddTransactionRequest):
 
 class BudgetRequest(BaseModel):
     category: str
-    limit_amount: float
+    limit_amount: float = Field(gt=0)
     period: str = "monthly"
 
 

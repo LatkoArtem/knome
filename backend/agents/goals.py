@@ -56,7 +56,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
         updates.append({"type": "bucket_item_added", "id": bid})
         return (
             f"Відпочинок — це важлива ціль і гарний план для літа! 🌴\n"
-            "Додав до bucket list. Куди хочеш поїхати? Назви місце і я допоможу спланувати відпочинок."
+            "Додав до bucket list. Коли обереш місце, напиши, наприклад: «хочу поїхати в Карпати»."
         ), updates
 
     if any(k in low for k in _BUCKET_KW):

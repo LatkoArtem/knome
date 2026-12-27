@@ -21,11 +21,17 @@ from graph.queries import (
 
 logger = logging.getLogger(__name__)
 
-# Match numbered answers 1–6
-_NUMBERED_RE = re.compile(r'(?:^|\n)\s*[1-6][\.\)]', re.MULTILINE)
+# The number of an answer, 1–6: on a line of its own or in one line, "1. маса 2. ні". Not "2.5"
+_NUMBERED_RE = re.compile(r"(?:^|\n)[ \t]*[1-6][.)]|\s[1-6][.)](?!\d)")
+# What a goal, equipment and a level are called
+_PROGRAM_WORDS = re.compile(
+    r"\b(?:сил[аиу]\b|мас[аиу]\b|тонус|витривал|схуд|набрат|strength|mass|endurance|"
+    r"обладнан|штанг|гантел|тренажер|зал\b|equipment|barbell|dumbbell|gym|"
+    r"початк|новач|середн|просунут|досвідчен|beginner|intermediate|advanced)", re.I,
+)
 
 _QUESTIONNAIRE = (
-    "Давай складемо твою персональну програму! Відповідай по пунктах:\n"
+    "Давай складемо твою персональну програму! Відповідай по пунктах, з номерами:\n"
     "1. Яка ціль? (сила / маса / тонус / витривалість / схуднення)\n"
     "2. Є вид спорту чи активності? (футбол, бокс тощо — або «ні»)\n"
     "3. Скільки днів на тиждень і які саме? (напр: 3 — пн/ср/пт)\n"
@@ -35,12 +41,21 @@ _QUESTIONNAIRE = (
 )
 
 
-def _is_program_spec_answer(text: str) -> bool:
-    """Detect when user is answering the program questionnaire (≥3 numbered points)."""
-    return len(_NUMBERED_RE.findall(text)) >= 3
+def is_program_answer(text: str) -> bool:
+    """Answers to the questionnaire: at least three numbered points about a program, not a list of done exercises."""
+    return len(_NUMBERED_RE.findall(text)) >= 3 and len(_PROGRAM_WORDS.findall(text)) >= 2 and not _SETS.search(text)
+
+
+def _about_days(text: str) -> str:
+    """The answer to the third question, or the whole text if the points have no numbers."""
+    third = re.search(r"(?:^|\s)3[.)]\s?(.*?)(?=\s[4-6][.)](?!\d)|$)", text, re.S)
+    return third[1] if third else text
 
 
 def _parse_days(text: str) -> int:
+    text = _about_days(text).strip()
+    if number := re.match(r"[1-7]\b", text):  # "3. 4 — пн/вт/чт/пт"
+        return int(number[0])
     for word, n in [("щодня", 7), ("сім", 7), ("шість", 6), ("п'ять", 5),
                     ("чотири", 4), ("тричі", 3), ("тріч", 3), ("двічі", 2), ("раз", 1)]:
         if word in text.lower():
@@ -347,35 +362,34 @@ def _get_day_plan(program: dict, day_num: int) -> str:
     return plans[(day_num - 1) % len(plans)]
 
 
+def parse_exercise(text: str) -> dict | None:
+    """One exercise: "жим 80кг 4×5". None if it has no sets or no name."""
+    sr = _SETS.search(text)
+    if not sr:
+        return None
+    before   = _WEIGHT.search(text[:sr.start()])
+    w_match  = before or _WEIGHT.search(text, sr.end())  # "жим 80кг 4×5" or "жим 4×5 80кг"
+    weight   = float(w_match.group(1).replace(",", ".")) if w_match else 0.0
+    name = re.sub(
+        rf"\b(з?роби(?:в|ла)|викона(?:в|ла)|did|вправи|тренування|потренувався|потренувалась|потренувалася|ще|також|потім)\b|{DAY_WORDS}",
+        "", text[:before.start() if before else sr.start()], flags=re.IGNORECASE,
+    ).strip(" .,;:-")
+    if not name:
+        return None
+    return {"name": name, "sets": int(sr.group(1)), "reps": str(int(sr.group(2))), "weight": str(weight)}
+
+
 def _parse_exercises(text: str) -> list[dict]:
     """Parse 'жим 80кг 4x5, присід 100 3x8' from natural text."""
-    exercises = []
     # "потренувався 60 хв: жим 80кг" and "completed workout: bench 80kg" are about "жим" and "bench"
     text = re.sub(rf"(?:{_LOG.pattern})(?:[^:,;]{{0,80}}:)?|{DURATION}", " ", text, flags=re.IGNORECASE)
     parts = re.split(r",(?!\d)|;|\n|\b(?:і|та|and|then|потім)\b", text, flags=re.IGNORECASE)
-    for part in parts:
-        sr = _SETS.search(part)
-        if not sr:
-            continue
-        sets = int(sr.group(1))
-        reps = int(sr.group(2))
-        before   = _WEIGHT.search(part[:sr.start()])
-        w_match  = before or _WEIGHT.search(part, sr.end())  # "жим 80кг 4×5" or "жим 4×5 80кг"
-        weight   = float(w_match.group(1).replace(",", ".")) if w_match else 0.0
-        name_end = before.start() if before else sr.start()
-        raw_name = part[:name_end].strip()
-        name = re.sub(
-            rf"\b(з?роби(?:в|ла)|викона(?:в|ла)|did|вправи|тренування|потренувався|потренувалась|потренувалася|ще|також|потім)\b|{DAY_WORDS}",
-            "", raw_name, flags=re.IGNORECASE,
-        ).strip(" .,;:-")
-        if name:
-            exercises.append({"name": name, "sets": sets, "reps": str(reps), "weight": str(weight)})
-    return exercises
+    return [exercise for part in parts if (exercise := parse_exercise(part))]
 
 
 def _extract_days_label(text: str) -> str:
     """Extract preferred days string from answer (e.g. 'пн/ср/пт')."""
-    t = text.lower()
+    t = _about_days(text).lower()
     day_map = [
         ("понеділ", "Пн"), ("пн", "Пн"),
         ("вівтор", "Вт"), ("вт", "Вт"),
@@ -439,7 +453,7 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
         return f"{NOT_SAVED} Після тренування напиши: «потренувався 40 хв».", []
 
     # --- User answered the program questionnaire ---
-    if _is_program_spec_answer(message):
+    if is_program_answer(message):
         params = _parse_program_params(message)
         days_label = _extract_days_label(message)
 
@@ -486,8 +500,8 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
         if active:
             response = (
                 f"У тебе вже є активна програма «{active['name']}» "
-                f"(ціль: {active['goal']}, {active['days_per_week']} днів/тиж).\n"
-                "Хочеш залишити її чи скласти нову?"
+                f"(ціль: {active['goal']}, {active['days_per_week']} днів/тиж). "
+                f"Якщо хочеш іншу, нова її замінить.\n\n{_QUESTIONNAIRE}"
             )
         else:
             response = _QUESTIONNAIRE

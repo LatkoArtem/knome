@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from graph import queries as q
 
 router = APIRouter(prefix="/api/networth", tags=["networth"])
@@ -8,21 +8,21 @@ router = APIRouter(prefix="/api/networth", tags=["networth"])
 class AssetIn(BaseModel):
     name: str
     category: str = "other"
-    value: float = 0.0
+    value: float = Field(gt=0)
     currency: str = "UAH"
     notes: str = ""
 
 
 class AssetValueIn(BaseModel):
-    value: float
+    value: float = Field(ge=0)
 
 
 class DebtIn(BaseModel):
     name: str
     category: str = "loan"
-    amount: float = 0.0
+    amount: float = Field(gt=0)
     currency: str = "UAH"
-    interest_rate: float = 0.0
+    interest_rate: float = Field(0.0, ge=0)
     due_date: str = ""
 
 

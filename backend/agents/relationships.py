@@ -113,7 +113,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
         if upcoming:
             names = ", ".join(f"{c['name']} ({c['days_until']} дн.)" for c in upcoming)
             return f"Найближчі дні народження: {names}.", updates
-        return "Найближчих днів народження немає. Але в тебе є день народження друга? Назви ім'я — додам контакт!", updates
+        return "Найближчих днів народження немає. Щоб додати людину, напиши: «новий контакт Марія». Дату можна вказати на сторінці «Контакти».", updates
 
     fact = told(low, _MET)  # "не зателефонував" is not a call
     if any(k in fact for k in _INTERACTION_KW):

@@ -139,6 +139,13 @@ def test_seed_fills_every_page(server, monkeypatch, capsys):
     forecast = server.get(f"/api/ml/forecast/{user_id}", headers=headers).json()
     assert forecast["model"] == "linear" and forecast["window_days"] == 30
 
+    def due():
+        return [topic["topic_name"] for topic in server.get(f"/api/learning/due/{user_id}", headers=headers).json()["due"]]
+
+    assert due() == ["SQL"]
+    server.post(f"/api/learning/review/{user_id}", json={"topic_name": "SQL", "quality": 4}, headers=headers)
+    assert due() == []
+
     pages = [path for path, methods in app.openapi()["paths"].items() if "get" in methods and path.endswith("/{user_id}")]
     answers = {path: server.get(path.format(user_id=user_id), headers=headers).status_code for path in pages}
     assert len(pages) > 25 and set(answers.values()) == {200}, answers

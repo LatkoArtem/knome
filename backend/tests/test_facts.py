@@ -44,7 +44,7 @@ def test_phrase_without_a_record_and_without_a_hint_saves_nothing_either(person)
         "яку вагу на жим 4×5", "жим 80кг 4×5?", "посилка 30x40 см, 5 кг", "режим роботи 5х2",
         "завтра починаю 25 хв", "не подав заявку на вакансію аналітика", "не зателефонував мамі",
         "Didn't buy a laptop for $1000, bought a cable", "Didn't pay $20 for Spotify, bought tea",
-        "didnt spend 100 UAH on coffee, bought tea", "Didn't study SQL for 1 hour. Read a book", "Didn't learn SQL for 1 hour. Read a book",
+        "didnt spend 100 UAH on coffee, bought tea", "витратив 0 грн на каву", "Didn't study SQL for 1 hour. Read a book", "Didn't learn SQL for 1 hour. Read a book",
     )
     assert _records(person) == {}
 
