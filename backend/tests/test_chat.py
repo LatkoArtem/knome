@@ -163,9 +163,11 @@ def test_task_from_the_chat_is_on_the_list(person):
 
 
 @pytest.mark.parametrize("text, priority", [
-    ("buy flowers", 3), ("follow up on the lower price", 3), ("highlight the report", 3), ("неважлива дрібниця", 3),
+    ("buy flowers", 3), ("follow up on the lower price", 3), ("highlight the report", 3), ("нетерміново, неважлива дрібниця", 3),
     ("report, low priority", 2), ("report, high priority", 4), ("Important call", 4), ("важливий дзвінок", 4),
     ("здати звіт, низький пріоритет", 2), ("Терміново здати звіт", 5), ("critical bug", 5),
+    ("urgently call the bank", 5), ("report, highest priority", 4), ("report, lowest priority", 2),
+    ("Найважливіше: здати звіт", 4),
 ])
 def test_priority_is_a_whole_word(text, priority):
     assert _parse_priority(text) == priority

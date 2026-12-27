@@ -84,11 +84,11 @@ def _task_list(tasks: list[dict]) -> str:
     return "Твої задачі:\n" + "\n".join(lines)
 
 
-# English words are whole, Ukrainian ones from their start: "flowers" is not "low", "неважлива" is not "важлива"
+# From the start of a word, the short ones whole: "flowers" is not "low", "неважлива" is not "важлива"
 _PRIORITIES = {
-    5: re.compile(r"\b(?:терміново|критич|дуже важлив|(?:urgent|critical)\b)", re.I),
-    4: re.compile(r"\b(?:важлив|висок|(?:important|high)\b)", re.I),
-    2: re.compile(r"\b(?:низьк|(?:потім|колись|low)\b)", re.I),
+    5: re.compile(r"\b(?:терміново|критич|дуже важлив|urgent|critical)", re.I),
+    4: re.compile(r"\b(?:(?:най)?важлив|висок|important|high(?:est)?\b)", re.I),
+    2: re.compile(r"\b(?:низьк|(?:потім|колись|low(?:est)?)\b)", re.I),
 }
 
 
