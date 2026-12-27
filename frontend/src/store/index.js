@@ -14,6 +14,7 @@ export const useStore = create(
       isConnected: false,
       isLoading: false,
       streamingContent: '',
+      saveFailed: false,
       language: globalThis.navigator?.language?.startsWith('uk') ? 'ua' : 'en', // the first visit, then the saved choice
       theme: 'dark',
 

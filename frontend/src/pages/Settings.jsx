@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api, logout } from '../api'
+import { api, logout, sendChange } from '../api'
 import { useSignOut } from '../hooks/useSignOut'
 
 function Section({ title, children }) {
@@ -58,12 +58,9 @@ export default function Settings() {
 
   const handleDelete = async () => {
     setDeleting(true)
-    try {
-      const res = await api(`/user/delete/${userId}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error(`Delete failed: ${res.status}`)
-      logout(); navigate('/login')
-    } catch (e) { console.error(e) }
-    finally { setDeleting(false) }
+    const ok = await sendChange('DELETE', `/user/delete/${userId}`)
+    setDeleting(false)
+    if (ok) { logout(); navigate('/login') }
   }
 
   const initials = (userName || userEmail || 'U')[0].toUpperCase()

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CreditCard, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const CYCLES = ['monthly', 'yearly', 'weekly']
 const CATEGORIES = ['entertainment', 'productivity', 'health', 'education', 'cloud', 'other']
@@ -43,26 +43,24 @@ export default function Subscriptions() {
   useEffect(() => { load() }, [userId])
 
   const addSub = async () => {
-    if (!name.trim() || !amount || saving) return
+    if (!name.trim() || !(amount > 0) || saving) return
     setSaving(true)
-    await api(`/subscriptions/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: name.trim(), amount: parseFloat(amount),
-        billing_cycle: cycle, category, next_billing: nextBilling
-      }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/subscriptions/${userId}`, {
+      name: name.trim(), amount: parseFloat(amount),
+      billing_cycle: cycle, category, next_billing: nextBilling
+    })
+    setSaving(false)
+    if (!ok) return
     setName(''); setAmount(''); setCycle('monthly'); setCategory('other'); setNextBilling('')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const deactivate = async (subId) => {
     setDeactivating(subId)
-    await api(`/subscriptions/${subId}/deactivate`, { method: 'PATCH' }).catch(() => {})
+    const ok = await sendChange('PATCH', `/subscriptions/${subId}/deactivate`)
     setDeactivating(null)
-    load()
+    if (ok) load()
   }
 
   const cycleLabel = c => ({
@@ -187,7 +185,7 @@ export default function Subscriptions() {
                 ))}
               </div>
               <div className="flex gap-2">
-                <button onClick={addSub} disabled={saving || !name.trim() || !amount} className="btn-primary flex-1 py-2">
+                <button onClick={addSub} disabled={saving || !name.trim() || !(amount > 0)} className="btn-primary flex-1 py-2">
                   {saving ? t('subscriptions.form_btn_saving') : t('subscriptions.form_btn_save')}
                 </button>
                 <button onClick={() => setShowForm(false)} className="btn-ghost px-4">

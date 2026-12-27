@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Briefcase, Trophy, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const SKILL_CATEGORIES = ['technical', 'soft', 'management', 'design', 'data', 'general']
 
@@ -51,23 +51,16 @@ function SkillsTab({ userId, onLoad }) {
   const addSkill = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await api(`/career/skill/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), level, category }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/career/skill/${userId}`, { name: name.trim(), level, category })
+    setSaving(false)
+    if (!ok) return
     setName(''); setLevel(5); setCategory('general')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const updateLevel = async (skillId, newLevel) => {
-    await api(`/career/skill/${skillId}/level`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ level: newLevel }),
-    }).catch(() => {})
-    load()
+    if (await sendChange('PATCH', `/career/skill/${skillId}/level`, { level: newLevel })) load()
   }
 
   return (
@@ -175,13 +168,11 @@ function AchievementsTab({ userId, onLoad }) {
   const addAchievement = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await api(`/career/achievement/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), description: desc, impact }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/career/achievement/${userId}`, { title: title.trim(), description: desc, impact })
+    setSaving(false)
+    if (!ok) return
     setTitle(''); setDesc(''); setImpact('medium')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 

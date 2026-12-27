@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plane, Plus, X, MapPin, Calendar, Wallet, CheckCircle2, Clock, Luggage } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const CURRENCIES = ['UAH', 'USD', 'EUR', 'GBP', 'PLN']
 
@@ -69,19 +69,16 @@ export default function Trips() {
   const save = async () => {
     if (!destination.trim() || saving) return
     setSaving(true)
-    await api(`/trips/trip/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        destination: destination.trim(),
-        date_start: dateStart,
-        date_end: dateEnd,
-        budget: parseFloat(budget) || 0,
-        currency,
-        notes,
-      }),
+    const ok = await sendChange('POST', `/trips/trip/${userId}`, {
+      destination: destination.trim(),
+      date_start: dateStart,
+      date_end: dateEnd,
+      budget: parseFloat(budget) || 0,
+      currency,
+      notes,
     })
     setSaving(false)
+    if (!ok) return
     setDest(''); setDateStart(''); setDateEnd('')
     setBudget(''); setNotes(''); setShowForm(false)
     load()
@@ -90,17 +87,11 @@ export default function Trips() {
   const advanceStatus = async (trip) => {
     const next = NEXT_STATUS[trip.status]
     if (!next) return
-    await api(`/trips/trip/${trip.id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: next }),
-    })
-    load()
+    if (await sendChange('PATCH', `/trips/trip/${trip.id}/status`, { status: next })) load()
   }
 
   const del = async (id) => {
-    await api(`/trips/trip/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/trips/trip/${id}`)) load()
   }
 
   const visible = filter === 'all' ? trips : trips.filter(t => t.status === filter)

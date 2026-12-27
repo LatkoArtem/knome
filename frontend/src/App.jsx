@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { X } from 'lucide-react'
 import { useStore } from './store'
 import ErrorBoundary from './components/ErrorBoundary'
 import Sidebar from './components/Sidebar'
@@ -40,6 +41,22 @@ function ScrollReset({ mainRef }) {
   return null
 }
 
+/* The last change was not saved. Hidden by the next try, by the button or on another page */
+function SaveError() {
+  const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const failed = useStore((s) => s.saveFailed)
+  const hide = () => useStore.setState({ saveFailed: false })
+  useEffect(hide, [pathname])
+  if (!failed) return null
+  return (
+    <div role="alert" className="fixed top-4 inset-x-4 lg:left-[236px] z-50 max-w-md mx-auto flex items-start gap-3 px-4 py-3 rounded-xl bg-red-950 border border-red-500/40 text-sm text-red-200 shadow-xl">
+      <p className="flex-1">{t('error.not_saved')}</p>
+      <button onClick={hide} aria-label={t('error.close')}><X className="w-4 h-4 mt-0.5" /></button>
+    </div>
+  )
+}
+
 function Shell({ children }) {
   const location = useLocation()
   const hasShell = !NO_SHELL.includes(location.pathname)
@@ -58,6 +75,7 @@ function Shell({ children }) {
         {children}
       </main>
       <QuickAdd />
+      <SaveError />
     </div>
   )
 }

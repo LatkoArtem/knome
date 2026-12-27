@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Home as HomeIcon, ShoppingCart, UtensilsCrossed, Plus, X, Check, Trash2, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 import { isoDay } from '../dates'
 
 const TASK_CATEGORIES = ['cleaning', 'maintenance', 'garden', 'appliances', 'other']
@@ -51,24 +51,19 @@ function TasksTab({ userId }) {
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await api(`/household/task/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), category, frequency }),
-    })
+    const ok = await sendChange('POST', `/household/task/${userId}`, { name: name.trim(), category, frequency })
     setSaving(false)
+    if (!ok) return
     setName(''); setShowForm(false)
     load()
   }
 
   const markDone = async (task) => {
-    await api(`/household/task/${task.id}/done?frequency=${task.frequency}`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/household/task/${task.id}/done?frequency=${task.frequency}`)) load()
   }
 
   const del = async (id) => {
-    await api(`/household/task/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/household/task/${id}`)) load()
   }
 
   return (
@@ -204,34 +199,27 @@ function ShoppingTab({ userId }) {
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await api(`/household/shopping/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), category, quantity, regular }),
-    })
+    const ok = await sendChange('POST', `/household/shopping/${userId}`, { name: name.trim(), category, quantity, regular })
     setSaving(false)
+    if (!ok) return
     setName(''); setQty('1'); setRegular(false); setShowForm(false)
     load()
   }
 
   const markBought = async (id) => {
-    await api(`/household/shopping/${id}/bought`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/household/shopping/${id}/bought`)) load()
   }
 
   const unmark = async (id) => {
-    await api(`/household/shopping/${id}/unmark`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/household/shopping/${id}/unmark`)) load()
   }
 
   const del = async (id) => {
-    await api(`/household/shopping/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/household/shopping/${id}`)) load()
   }
 
   const clearBought = async () => {
-    await api(`/household/shopping/${userId}/clear-bought`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/household/shopping/${userId}/clear-bought`)) load()
   }
 
   const ShopItem = ({ item, isBought }) => (
@@ -359,12 +347,9 @@ function MealsTab({ userId }) {
 
   const savePlan = async () => {
     setSaving(true)
-    await api(`/household/meal-plan/${userId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ week_start: weekStart, ...plan }),
-    })
+    const ok = await sendChange('PUT', `/household/meal-plan/${userId}`, { week_start: weekStart, ...plan })
     setSaving(false)
+    if (!ok) return
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Users, Plus, X, Trash2, Cake, ChevronDown, ChevronUp, Phone, MessageSquare, Coffee, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const REL_TYPES = ['friend', 'family', 'colleague', 'mentor']
 
@@ -56,20 +56,19 @@ export default function Relationships() {
   const addContact = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await api(`/relationships/contact/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), relationship_type: relType, birthday, notes }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/relationships/contact/${userId}`, { name: name.trim(), relationship_type: relType, birthday, notes })
+    setSaving(false)
+    if (!ok) return
     setName(''); setBirthday(''); setNotes(''); setRelType('friend')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const deleteContact = async (id) => {
     setDeleting(id)
-    await api(`/relationships/contact/${id}`, { method: 'DELETE' }).catch(() => {})
+    const ok = await sendChange('DELETE', `/relationships/contact/${id}`)
     setDeleting(null)
+    if (!ok) return
     if (expandedId === id) setExpandedId(null)
     load()
   }
@@ -96,14 +95,11 @@ export default function Relationships() {
   const saveInteraction = async (contactId) => {
     if (!iNote.trim() || iSaving) return
     setISaving(true)
-    await api(`/relationships/interaction/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contact_id: contactId, note: iNote.trim(), interaction_type: iType }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/relationships/interaction/${userId}`, { contact_id: contactId, note: iNote.trim(), interaction_type: iType })
+    setISaving(false)
+    if (!ok) return
     setINote('')
     setIType('general')
-    setISaving(false)
     loadInteractions(contactId)
   }
 

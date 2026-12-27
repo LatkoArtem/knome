@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 import { IllustrationHealth } from '../components/Illustrations'
 
 /* Styled range slider — accent color via inline style on track fill */
@@ -54,11 +54,10 @@ export default function Health() {
   const saveCheckin = async () => {
     if (saving) return
     setSaving(true)
-    await api(`/health-domain/checkin/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sleep_hours: sleep, mood, energy, notes }),
-    })
-    setSaving(false); setSaved(true); setNotes('')
+    const ok = await sendChange('POST', `/health-domain/checkin/${userId}`, { sleep_hours: sleep, mood, energy, notes })
+    setSaving(false)
+    if (!ok) return
+    setSaved(true); setNotes('')
     setTimeout(() => setSaved(false), 3000)
     load()
   }

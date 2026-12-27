@@ -1,6 +1,6 @@
 /* node --test: the session logic of api.js against a stub of the server */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 
 const saved = {}
@@ -12,7 +12,7 @@ globalThis.window = {
   },
 }
 const { useStore } = await import('./store/index.js')
-const { api, logout } = await import('./api.js')
+const { api, logout, sendChange } = await import('./api.js')
 
 let calls, valid, cookie
 const reply = (status, body) => new Response(JSON.stringify(body), { status })
@@ -84,6 +84,33 @@ test('a failing server does not sign out', async () => {
   globalThis.fetch = async (url) => reply(url === '/api/auth/refresh' ? 502 : 401, {})
   await assert.rejects(api('/a'))
   assert.equal(useStore.getState().userId, 'me')
+})
+
+test('a change that was not saved is an error for the page and for the person', async () => {
+  const change = () => sendChange('POST', '/a', { mood: 8 }).then((saved) => [saved, useStore.getState().saveFailed])
+  assert.deepEqual(await change(), [true, false])
+  const { fetch } = globalThis
+  for (const broken of [async () => reply(500, {}), async () => reply(422, {}), () => Promise.reject(new TypeError('Failed to fetch'))]) {
+    globalThis.fetch = broken
+    assert.deepEqual(await change(), [false, true])
+  }
+  globalThis.fetch = fetch
+  assert.deepEqual(await change(), [true, false])
+})
+
+test('no page clears a form without looking whether it was saved', () => {
+  const pages = new URL('./pages/', import.meta.url)
+  const own = ['/monobank/setup/', '/monobank/sync/', '/finance/classify', '/report/weekly/'] // these show their own errors or save nothing
+  let changes = 0
+  for (const page of readdirSync(pages)) {
+    const code = readFileSync(new URL(page, pages), 'utf8')
+    const calls = [...code.matchAll(/(.*)\bsendChange\('/g)]
+    changes += calls.length
+    for (const [, before] of calls) assert.match(before, /const ok = await $|if \(!?await $/, page)
+    assert.equal(code.match(/const ok = /g)?.length, code.match(/if \(!?ok\)/g)?.length, page)
+    for (const [, path] of code.matchAll(/\bapi\([`'](.+?)[`'], \{\s*method:/g)) assert.ok(own.some((p) => path.startsWith(p)), path)
+  }
+  assert.ok(changes > 40)
 })
 
 test('the token never reaches localStorage', async () => {

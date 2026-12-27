@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const QUALITY_COLORS = [
   'border-red-500/40 text-red-400 hover:bg-red-500/10',
@@ -34,12 +34,10 @@ function FlashCards({ dueList, userId, onDone }) {
     if (submitting) return
     setRating(quality)
     setSubmitting(true)
-    await api(`/learning/review/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic_name: card.topic_name, quality }),
-    })
-    setResults(prev => [...prev, { topic: card.topic_name, quality }])
+    const ok = await sendChange('POST', `/learning/review/${userId}`, { topic_name: card.topic_name, quality })
     setSubmitting(false)
+    if (!ok) { setRating(null); return }
+    setResults(prev => [...prev, { topic: card.topic_name, quality }])
 
     if (isLast) {
       onDone(results.length + 1)
@@ -132,21 +130,19 @@ export default function Learning() {
   const addGoal = async () => {
     if (!goalText.trim() || saving) return
     setSaving(true)
-    await api(`/learning/goal/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ description: goalText }),
-    })
-    setSaving(false); setShowGoal(false); setGoalText(''); load()
+    const ok = await sendChange('POST', `/learning/goal/${userId}`, { description: goalText })
+    setSaving(false)
+    if (!ok) return
+    setShowGoal(false); setGoalText(''); load()
   }
 
   const addSession = async () => {
     if (!sessionTopic.trim() || saving) return
     setSaving(true)
-    await api(`/learning/session/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: sessionTopic, duration_min: sessionMin }),
-    })
-    setSaving(false); setShowSession(false); setSessionTopic(''); setSessionMin(30); load()
+    const ok = await sendChange('POST', `/learning/session/${userId}`, { topic: sessionTopic, duration_min: sessionMin })
+    setSaving(false)
+    if (!ok) return
+    setShowSession(false); setSessionTopic(''); setSessionMin(30); load()
   }
 
   const handleCardsDone = (count) => {

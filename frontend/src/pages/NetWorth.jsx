@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash2, TrendingUp, TrendingDown, Scale } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const ASSET_CATS = ['cash', 'real_estate', 'investment', 'vehicle', 'crypto', 'other_asset']
 const DEBT_CATS  = ['loan', 'credit_card', 'mortgage', 'other_debt']
@@ -54,43 +54,38 @@ export default function NetWorth() {
   useEffect(() => { load() }, [userId])
 
   const addAsset = async () => {
-    if (!aName.trim() || !aVal || saving) return
+    if (!aName.trim() || !(aVal > 0) || saving) return
     setSaving(true)
-    await api(`/networth/asset/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: aName, category: aCat, value: parseFloat(aVal), currency: aCur, notes: aNotes }),
-    })
-    setSaving(false); setShowAsset(false)
+    const ok = await sendChange('POST', `/networth/asset/${userId}`, { name: aName, category: aCat, value: parseFloat(aVal), currency: aCur, notes: aNotes })
+    setSaving(false)
+    if (!ok) return
+    setShowAsset(false)
     setAName(''); setAVal(''); setANotes(''); setACat('cash'); setACur('UAH')
     load()
   }
 
   const addDebt = async () => {
-    if (!dName.trim() || !dAmt || saving) return
+    if (!dName.trim() || !(dAmt > 0) || saving) return
     setSaving(true)
-    await api(`/networth/debt/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: dName, category: dCat, amount: parseFloat(dAmt),
-        currency: dCur, interest_rate: parseFloat(dRate || 0), due_date: dDue,
-      }),
+    const ok = await sendChange('POST', `/networth/debt/${userId}`, {
+      name: dName, category: dCat, amount: parseFloat(dAmt),
+      currency: dCur, interest_rate: parseFloat(dRate || 0), due_date: dDue,
     })
-    setSaving(false); setShowDebt(false)
+    setSaving(false)
+    if (!ok) return
+    setShowDebt(false)
     setDName(''); setDAmt(''); setDRate(''); setDDue(''); setDCat('loan'); setDCur('UAH')
     load()
   }
 
   const deleteAsset = async (id) => {
-    await api(`/networth/asset/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/networth/asset/${id}`)) load()
   }
   const deleteDebt = async (id) => {
-    await api(`/networth/debt/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/networth/debt/${id}`)) load()
   }
   const markPaid = async (id) => {
-    await api(`/networth/debt/${id}/paid`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/networth/debt/${id}/paid`)) load()
   }
 
   // One row of totals for each currency: they are not added up
@@ -198,7 +193,7 @@ export default function NetWorth() {
                 <input value={aNotes} onChange={e => setANotes(e.target.value)}
                   placeholder={t('networth.asset_notes')} className="input" />
                 <div className="flex gap-2">
-                  <button onClick={addAsset} disabled={saving || !aName.trim() || !aVal} className="btn-primary flex-1">
+                  <button onClick={addAsset} disabled={saving || !aName.trim() || !(aVal > 0)} className="btn-primary flex-1">
                     {saving ? t('networth.btn_saving') : t('networth.asset_btn_save')}
                   </button>
                   <button onClick={() => setShowAsset(false)} className="btn-outline flex-1">{t('networth.btn_cancel')}</button>
@@ -269,7 +264,7 @@ export default function NetWorth() {
                 </div>
                 <input type="date" value={dDue} onChange={e => setDDue(e.target.value)} className="input" />
                 <div className="flex gap-2">
-                  <button onClick={addDebt} disabled={saving || !dName.trim() || !dAmt} className="btn-primary flex-1">
+                  <button onClick={addDebt} disabled={saving || !dName.trim() || !(dAmt > 0)} className="btn-primary flex-1">
                     {saving ? t('networth.btn_saving') : t('networth.debt_btn_save')}
                   </button>
                   <button onClick={() => setShowDebt(false)} className="btn-outline flex-1">{t('networth.btn_cancel')}</button>

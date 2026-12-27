@@ -2,7 +2,9 @@
   "error": {
     "title": "Something went wrong",
     "unknown": "Unknown error",
-    "back": "Back to the chat"
+    "back": "Back to the chat",
+    "not_saved": "Not saved. The server did not answer or refused the change. Try again.",
+    "close": "Close"
   },
 
   "nav": {
@@ -259,7 +261,7 @@
     "profile_title": "Profile",
     "appearance_title": "Appearance & language",
     "lang_label": "Interface language",
-    "lang_sub": "Language of messages and labels",
+    "lang_sub": "Language of the interface. The answers are in Ukrainian",
     "lang_ua": "🇺🇦 Ukrainian",
     "lang_en": "🇬🇧 English",
     "data_title": "My data",

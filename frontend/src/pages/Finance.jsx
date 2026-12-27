@@ -3,7 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recha
 import { Plus, Target, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 import { isoDay } from '../dates'
 import { catName } from '../i18n'
 import OtherCurrencies from '../components/OtherCurrencies'
@@ -67,7 +67,7 @@ function MonobankCard({ userId, onSynced }) {
   }
 
   const disconnect = async () => {
-    await api(`/monobank/disconnect/${userId}`, { method: 'DELETE' })
+    if (!await sendChange('DELETE', `/monobank/disconnect/${userId}`)) return
     setStatus({ connected: false }); setMsg({ err: false, text: t('finance.monobank_disconnected') })
   }
 
@@ -180,18 +180,16 @@ function BudgetSection({ userId, spending }) {
   useEffect(() => { load() }, [userId, spending]) // a new expense changes how much of a limit is spent
 
   const save = async () => {
-    if (!limit || saving) return
+    if (!(limit > 0) || saving) return
     setSaving(true)
-    await api(`/finance/budget/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category: cat, limit_amount: parseFloat(limit) }),
-    })
-    setSaving(false); setShowForm(false); setLimit(''); load()
+    const ok = await sendChange('POST', `/finance/budget/${userId}`, { category: cat, limit_amount: parseFloat(limit) })
+    setSaving(false)
+    if (!ok) return
+    setShowForm(false); setLimit(''); load()
   }
 
   const remove = async (category) => {
-    await api(`/finance/budget/${userId}/${encodeURIComponent(category)}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/finance/budget/${userId}/${encodeURIComponent(category)}`)) load()
   }
 
   return (
@@ -217,7 +215,7 @@ function BudgetSection({ userId, spending }) {
             <input type="number" min="0" placeholder={t('finance.budget_limit')} value={limit}
               onChange={e => setLimit(e.target.value)}
               className="input w-28 text-sm" />
-            <button onClick={save} disabled={saving || !limit} className="btn-primary text-xs px-3">
+            <button onClick={save} disabled={saving || !(limit > 0)} className="btn-primary text-xs px-3">
               {saving ? '...' : 'OK'}
             </button>
           </div>
@@ -292,13 +290,12 @@ export default function Finance() {
   }
 
   const save = async () => {
-    if (!amount || saving) return
+    if (!(amount > 0) || saving) return
     setSaving(true)
-    await api(`/finance/transaction/${userId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: parseFloat(amount), currency, category: category === 'авто' ? null : category, description: desc }),
-    })
-    setSaving(false); setShowForm(false); setAmount(''); setDesc(''); setCategory('авто')
+    const ok = await sendChange('POST', `/finance/transaction/${userId}`, { amount: parseFloat(amount), currency, category: category === 'авто' ? null : category, description: desc })
+    setSaving(false)
+    if (!ok) return
+    setShowForm(false); setAmount(''); setDesc(''); setCategory('авто')
     load()
   }
 
@@ -343,7 +340,7 @@ export default function Finance() {
                 )}
               </div>
               <div className="flex gap-2 pt-1">
-                <button onClick={save} disabled={saving || !amount} className="btn-primary flex-1">
+                <button onClick={save} disabled={saving || !(amount > 0)} className="btn-primary flex-1">
                   {saving ? t('finance.btn_saving') : t('finance.btn_save')}
                 </button>
                 <button onClick={() => setShowForm(false)} className="btn-outline flex-1">{t('finance.btn_cancel')}</button>

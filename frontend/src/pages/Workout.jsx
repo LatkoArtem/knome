@@ -3,7 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recha
 import { Dumbbell, Plus, X, Trophy, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 function StatTile({ value, label, color }) {
   return (
@@ -45,18 +45,15 @@ export default function Workout() {
     if (saving) return
     setSaving(true)
     const exList = parseExLines(exercises)
-    await api(`/workout/session/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        duration,
-        rating,
-        notes,
-        program_id: summary?.active_program?.id || '',
-        exercises: exList,
-      }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/workout/session/${userId}`, {
+      duration,
+      rating,
+      notes,
+      program_id: summary?.active_program?.id || '',
+      exercises: exList,
+    })
     setSaving(false)
+    if (!ok) return
     setSaved(true)
     setNotes('')
     setExercises('')

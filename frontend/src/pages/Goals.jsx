@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Target, ListChecks, Plus, X, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 const GOAL_CATEGORIES = ['personal', 'career', 'health', 'finance', 'learning', 'relationships']
 const BUCKET_CATEGORIES = ['adventure', 'travel', 'personal', 'career', 'health', 'learning']
@@ -35,23 +35,16 @@ function LifeGoalsTab({ userId, onLoad }) {
   const addGoal = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await api(`/goals/life/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), description: desc, category, target_date: deadline }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/goals/life/${userId}`, { title: title.trim(), description: desc, category, target_date: deadline })
+    setSaving(false)
+    if (!ok) return
     setTitle(''); setDesc(''); setDeadline(''); setCategory('personal')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const markDone = async (goalId) => {
-    await api(`/goals/life/${goalId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'done' }),
-    }).catch(() => {})
-    load()
+    if (await sendChange('PATCH', `/goals/life/${goalId}/status`, { status: 'done' })) load()
   }
 
   const catLabel = cat => ({
@@ -180,21 +173,19 @@ function BucketTab({ userId, onLoad }) {
   const addItem = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await api(`/goals/bucket/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), category }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/goals/bucket/${userId}`, { title: title.trim(), category })
+    setSaving(false)
+    if (!ok) return
     setTitle(''); setCategory('adventure')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const complete = async (itemId) => {
     setCompleting(itemId)
-    await api(`/goals/bucket/${itemId}/complete`, { method: 'PATCH' }).catch(() => {})
+    const ok = await sendChange('PATCH', `/goals/bucket/${itemId}/complete`)
     setCompleting(null)
-    load()
+    if (ok) load()
   }
 
   const catLabel = cat => ({

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NotebookPen, Heart, CalendarCheck, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { api } from '../api'
+import { api, sendChange } from '../api'
 
 function StatTile({ label, value, color }) {
   return (
@@ -34,13 +34,10 @@ function JournalTab({ userId, onLoad }) {
   const save = async () => {
     if (!text.trim() || saving) return
     setSaving(true)
-    await api(`/reflection/journal/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: text.trim(), mood, energy, tags }),
-    }).catch(() => {})
-    setText(''); setTags(''); setMood(5); setEnergy(5)
+    const ok = await sendChange('POST', `/reflection/journal/${userId}`, { text: text.trim(), mood, energy, tags })
     setSaving(false)
+    if (!ok) return
+    setText(''); setTags(''); setMood(5); setEnergy(5)
     load()
   }
 
@@ -126,13 +123,10 @@ function GratitudeTab({ userId, onLoad }) {
   const save = async () => {
     if (!items[0].trim() || saving) return
     setSaving(true)
-    await api(`/reflection/gratitude/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item1: items[0], item2: items[1], item3: items[2] }),
-    }).catch(() => {})
-    setItems(['', '', ''])
+    const ok = await sendChange('POST', `/reflection/gratitude/${userId}`, { item1: items[0], item2: items[1], item3: items[2] })
     setSaving(false)
+    if (!ok) return
+    setItems(['', '', ''])
     load()
   }
 
@@ -211,13 +205,10 @@ function WeeklyTab({ userId, onLoad }) {
   const save = async () => {
     if (!wins.trim() || saving) return
     setSaving(true)
-    await api(`/reflection/weekly/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ week: getWeek(), wins, challenges, focus }),
-    }).catch(() => {})
-    setWins(''); setChallenges(''); setFocus('')
+    const ok = await sendChange('POST', `/reflection/weekly/${userId}`, { week: getWeek(), wins, challenges, focus })
     setSaving(false)
+    if (!ok) return
+    setWins(''); setChallenges(''); setFocus('')
     load()
   }
 
