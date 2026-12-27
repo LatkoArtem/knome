@@ -217,7 +217,7 @@ export default function Productivity() {
 
         {/* Stats */}
         <div className="card p-5">
-          <p className="section-label mb-4">{t('productivity.stats_today')}</p>
+          <p className="section-label mb-4">{t('productivity.stats_title')}</p>
           <div className="grid grid-cols-3 gap-3">
             {[
               { label: t('productivity.stat_active'), value: summary?.active_tasks,        color: 'text-violet-400' },

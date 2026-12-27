@@ -143,7 +143,7 @@ export default function Trips() {
               value={destination}
               onChange={e => setDest(e.target.value)}
               placeholder={t('trips.dest_placeholder')}
-              className="input-field flex-1 text-sm"
+              className="input flex-1 text-sm"
               onKeyDown={e => e.key === 'Enter' && save()}
             />
           </div>
@@ -152,12 +152,12 @@ export default function Trips() {
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.date_start')}</label>
               <input type="date" value={dateStart} onChange={e => setDateStart(e.target.value)}
-                className="input-field w-full text-sm" />
+                className="input w-full text-sm" />
             </div>
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.date_end')}</label>
               <input type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)}
-                className="input-field w-full text-sm" />
+                className="input w-full text-sm" />
             </div>
           </div>
 
@@ -167,12 +167,12 @@ export default function Trips() {
               <input
                 type="number" min="0" value={budget} onChange={e => setBudget(e.target.value)}
                 placeholder="0"
-                className="input-field w-full text-sm"
+                className="input w-full text-sm"
               />
             </div>
             <div className="w-28">
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.currency')}</label>
-              <select value={currency} onChange={e => setCurrency(e.target.value)} className="input-field w-full text-sm">
+              <select value={currency} onChange={e => setCurrency(e.target.value)} className="input w-full text-sm">
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
@@ -182,7 +182,7 @@ export default function Trips() {
             value={notes} onChange={e => setNotes(e.target.value)}
             placeholder={t('trips.notes_placeholder')}
             rows={2}
-            className="input-field w-full text-sm resize-none"
+            className="input w-full text-sm resize-none"
           />
 
           <div className="flex gap-2 justify-end">

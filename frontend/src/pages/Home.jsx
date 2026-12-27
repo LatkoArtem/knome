@@ -3,7 +3,7 @@ import { Home as HomeIcon, ShoppingCart, UtensilsCrossed, Plus, X, Check, Trash2
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
-import { isoDay } from '../dates'
+import { isoDay, weekDates } from '../dates'
 
 const TASK_CATEGORIES = ['cleaning', 'maintenance', 'garden', 'appliances', 'other']
 const TASK_FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']
@@ -100,19 +100,19 @@ function TasksTab({ userId }) {
           <input
             value={name} onChange={e => setName(e.target.value)}
             placeholder={t('home.task_name_placeholder')}
-            className="input-field w-full text-sm"
+            className="input w-full text-sm"
             onKeyDown={e => e.key === 'Enter' && save()}
           />
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_category')}</label>
-              <select value={category} onChange={e => setCategory(e.target.value)} className="input-field w-full text-sm">
+              <select value={category} onChange={e => setCategory(e.target.value)} className="input w-full text-sm">
                 {TASK_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.cat_${c}`)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_frequency')}</label>
-              <select value={frequency} onChange={e => setFreq(e.target.value)} className="input-field w-full text-sm">
+              <select value={frequency} onChange={e => setFreq(e.target.value)} className="input w-full text-sm">
                 {TASK_FREQUENCIES.map(f => <option key={f} value={f}>{t(`home.freq_${f}`)}</option>)}
               </select>
             </div>
@@ -274,17 +274,17 @@ function ShoppingTab({ userId }) {
             <input
               value={name} onChange={e => setName(e.target.value)}
               placeholder={t('home.item_name_placeholder')}
-              className="input-field flex-1 text-sm"
+              className="input flex-1 text-sm"
               onKeyDown={e => e.key === 'Enter' && save()}
             />
             <input
               value={quantity} onChange={e => setQty(e.target.value)}
               placeholder={t('home.item_qty')}
-              className="input-field w-20 text-sm"
+              className="input w-20 text-sm"
             />
           </div>
           <div className="flex items-center gap-3">
-            <select value={category} onChange={e => setCategory(e.target.value)} className="input-field text-sm flex-1">
+            <select value={category} onChange={e => setCategory(e.target.value)} className="input text-sm flex-1">
               {SHOP_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.shop_cat_${c}`)}</option>)}
             </select>
             <label className="flex items-center gap-2 text-sm text-zinc-400 cursor-pointer shrink-0">
@@ -329,7 +329,7 @@ function ShoppingTab({ userId }) {
 
 /* ─── Meals Tab ──────────────────────────────────────────────────── */
 function MealsTab({ userId }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const weekStart = getWeekStart()
   const [plan, setPlan] = useState({
     monday: '', tuesday: '', wednesday: '', thursday: '',
@@ -356,11 +356,7 @@ function MealsTab({ userId }) {
 
   const update = (day, val) => setPlan(prev => ({ ...prev, [day]: val }))
 
-  const DAY_DATES = DAYS.map((_, i) => {
-    const d = new Date(weekStart)
-    d.setDate(d.getDate() + i)
-    return d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })
-  })
+  const dates = weekDates(weekStart, i18n.language)
 
   return (
     <div className="space-y-4">
@@ -376,14 +372,14 @@ function MealsTab({ userId }) {
           <div key={day} className="card p-4 space-y-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-zinc-200">{t(`home.day_${day}`)}</p>
-              <p className="text-2xs text-zinc-600">{DAY_DATES[i]}</p>
+              <p className="text-2xs text-zinc-600">{dates[i]}</p>
             </div>
             <textarea
               value={plan[day]}
               onChange={e => update(day, e.target.value)}
               placeholder={t('home.meals_placeholder')}
               rows={3}
-              className="input-field w-full text-sm resize-none"
+              className="input w-full text-sm resize-none"
             />
           </div>
         ))}
@@ -397,7 +393,7 @@ function MealsTab({ userId }) {
           onChange={e => update('prep_notes', e.target.value)}
           placeholder={t('home.prep_notes_placeholder')}
           rows={2}
-          className="input-field w-full text-sm resize-none"
+          className="input w-full text-sm resize-none"
         />
       </div>
     </div>

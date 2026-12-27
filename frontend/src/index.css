@@ -119,6 +119,7 @@
            focus:outline-none focus:border-blue-500/70
            hover:border-zinc-700;
     box-shadow: none;
+    color-scheme: dark; /* a light calendar icon in date fields */
   }
   .input:focus {
     box-shadow: 0 0 0 3px rgba(37,99,235,0.15);

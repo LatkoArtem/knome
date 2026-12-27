@@ -13,6 +13,7 @@ globalThis.window = {
 }
 const { useStore } = await import('./store/index.js')
 const { api, logout, sendChange } = await import('./api.js')
+const { weekDates } = await import('./dates.js')
 
 let calls, valid, cookie
 const reply = (status, body) => new Response(JSON.stringify(body), { status })
@@ -51,6 +52,15 @@ test('both languages have every text, with the errors of the sign-in page', () =
   for (const error of ['error', 'error_401', 'error_409', 'error_429', 'error_name', 'error_email', 'error_password']) {
     assert.match(en.login[error], /^[A-Z][a-z]/)
     assert.match(ua.login[error], /^[А-ЯІЇЄҐ]/)
+  }
+})
+
+test('the meal plan starts on Monday in every time zone, with the month in the language of the interface', () => {
+  for (const zone of ['America/New_York', 'Europe/Kyiv', 'Pacific/Auckland']) {
+    process.env.TZ = zone
+    const [en, ua] = ['en', 'ua'].map((language) => weekDates('2026-12-28', language))
+    assert.deepEqual([en[0], en[6]], ['28 Dec', '3 Jan'], zone)
+    assert.deepEqual([ua[0], ua[6]], ['28 груд.', '3 січ.'], zone)
   }
 })
 
