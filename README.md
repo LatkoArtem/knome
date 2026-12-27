@@ -106,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 334 backend tests and 8 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. They use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
+There are 346 backend tests and 10 frontend tests. One backend test takes the list of routes from the running app and calls each of the 70+ private ones without a token and as another user. The others cover sessions, the chat, the parsing of messages, the phrases that the app itself suggests, plans and denials that must not be saved, totals in two currencies, the monthly limit, what is sent to Open Food Facts, when each reminder comes, the formulas and the demo data. The frontend tests cover the session in the browser, both languages and what a form does when the server refuses a record. The tests use a temporary database and do not go to the internet. GitHub Actions runs them together with the build of the interface.
 
 What was checked and how:
 
@@ -127,6 +127,7 @@ What was checked and how:
 - One server process only: Kuzu lets a single process open the database. Kuzu itself is no longer developed, so its version is fixed in `requirements.txt`.
 - The records and the Monobank token are stored without encryption.
 - Reminders for a user who is offline wait in the memory of the server and disappear when it restarts.
+- The focus timer runs only while the Tasks page is open. The chat cannot start it and says where it is.
 - A guest cannot come back to the records after the session ends.
 
 ## License

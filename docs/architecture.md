@@ -40,7 +40,7 @@ A finished task closes only the task that the message names: the same words, or 
 
 ## Calculations
 
-A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart. A journal entry from the chat has no mood and no energy at all. The duration of a workout works the same way: without it the workout counts, its minutes do not. Exercises sent on their own, like "bench 80kg 4x5", are added to the workout saved for that day. If there is none, they make a new one.
+A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart. A journal entry from the chat has no mood and no energy at all. The duration of a workout works the same way: without it the workout counts, its minutes do not. Exercises sent on their own, like "bench 80kg 4x5", are added to the workout saved for that day. If there is none, they make a new one. `parse_exercise` in `backend/agents/workout.py` reads each of them, and also each line of the form on the workout page. A line without sets is saved as a name only.
 
 `backend/agents/duration.py` reads every duration: "1.5 hours", "1 год 30 хв", "45 min". Only pages turn into minutes by a guess, and the answer says so.
 
@@ -53,7 +53,7 @@ None of these is a trained model.
 | Burnout score | points for low mood, short sleep, low energy and a drop in learning, thresholds chosen by hand | `backend/ml/burnout.py` |
 | Spending forecast | average per day in each category, times 30 | `backend/ml/forecasting.py` |
 | Spending category | stems of keywords at the start of a word; the language model, if there is one, only when no keyword is found | `backend/ml/classifier.py` |
-| Review dates | the SM-2 algorithm | `backend/ml/sm2.py` |
+| Review dates | the SM-2 algorithm; all sessions on a topic in one day are one repetition | `backend/ml/sm2.py` |
 | Links between areas | rules, for example a short night and less than an hour of learning in the same week | `backend/graph/queries.py`, `backend/llm/insights.py` |
 
 ## Messages that Knome sends first
@@ -62,6 +62,7 @@ APScheduler in `backend/triggers/engine.py` runs three jobs in Kyiv time: a remi
 
 ## Good to know
 
+- Every change that a page sends, except the connection to Monobank, goes through `sendChange` in `frontend/src/api.js`. It returns `false` if the server refused the change or did not answer, and shows a message on the page. A form is cleared only after `true`.
 - `$desc` is a reserved word in Kuzu. Name the parameter differently, for example `$tx_desc`.
 - Only one process can open a Kuzu database. Stop the server before you run `seed.py`, and do not start several workers.
 - Dates are stored as local time with an offset, because "today" means the day of the user.
