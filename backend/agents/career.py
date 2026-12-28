@@ -2,33 +2,47 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date
+from agents.facts import DAY_WORDS, told
 from graph import queries as q
 from llm.client import llm_respond
 from llm.prompts import CAREER_SYSTEM
 
-_SKILL_KW       = {"навичка", "скіл", "skill", "вміння", "додати навичку", "вивчив", "освоїв"}
+# Whole words, because "скільки" is not a "скіл". The name follows them: "нова навичка: Docker", "освоїв новий скіл Docker"
+_SKILL = re.compile(
+    r"\b(?:навичка|додати навичку|скіл|skills?|вміння|вивчив|освоїв)\b[\s:—–-]*"
+    r"(?:(?:навичк[ау]|скіл|вміння|нов(?:а|е|у|ий))\b[\s:—–-]*)*(?P<name>.*)",
+    re.I,
+)
 _ACHIEVEMENT_KW = {"досягнення", "achievement", "виконав", "зробив", "реалізував", "запустив", "закінчив"}
 _JOB_KW         = {"вакансі", "вакансію", "заявку", "подав заявку", "job application", "applied for"}
+# What the person did: "не подав заявку" and "хочу подати заявку" are not an application
+_APPLIED = re.compile(r"\b(?:(?:пода|надісла|відправи)(?:в|ла)\s+(?:\w+\s+)?(?:заявку|резюме)|applied for)\b|^\s*job application\b", re.I)
+_DID = re.compile(r"\b(?:вивчи|освої|викона|зроби|реалізува|запусти|закінчи)(?:в|ла)\b", re.I)
 _LIST_KW        = {"мої навички", "my skills", "список навичок", "мої досягнення", "my achievements",
                    "мої заявки", "my applications", "список заявок"}
 
 
+# Where the name of a company ends: "до Приклад Софт на посаду аналітика", "at Example Soft yesterday"
+_NAME_END = (
+    r"(?=\s*(?:[,;!?(\n]|\.(?!\w)|[—–-]\s|$)|\s+(?:"
+    rf"(?:на|в|у|до|як|і|й|та|але|бо|and|but|зарплата|salary|зп)\b|{DAY_WORDS}))"
+)
+
+
 def _parse_job_application(text: str) -> tuple[str, str, str]:
     """Extract company, position, salary from job application message."""
-    # Try to find company name (after "в компанії", "в", "at", "до")
+    # Try to find company name (after "в компанії", "at", "до")
     company = ""
-    for pattern in [r"в компанії\s+([A-Za-zА-Яа-яІіЄєЇїҐґ\w\s]+?)(?:,|$|\.|зарплата|salary)",
-                    r"\bat\s+([A-Za-z\w\s]+?)(?:,|$|\.|salary)",
-                    r"до\s+([A-Za-zА-Яа-яІіЄєЇїҐґ\w]+)"]:
-        m = re.search(pattern, text, re.IGNORECASE)
+    for lead in (r"в компанії", r"\bat", r"\bдо(?:\s+компанії)?"):
+        m = re.search(rf"{lead}\s+[«\"]?(\w.*?)[»\"]?{_NAME_END}", text, re.IGNORECASE)
         if m:
-            company = m.group(1).strip()
+            company = m.group(1)
             break
 
     # Try to find position (after "на вакансію", "на посаду", "position")
     position = ""
-    for pattern in [r"(?:на вакансію|на посаду|position[:\s]+)\s*([A-Za-zА-Яа-яІіЄєЇїҐґ\s]+?)(?:\s+в|\s+до|,|$)",
-                    r"(?:заявку на|applied for)\s+([A-Za-z\s]+?)(?:\s+at|\s+в|,|$)"]:
+    for pattern in [r"(?:на вакансію|на посаду|position[:\s]+)\s*([A-Za-zА-Яа-яІіЄєЇїҐґ\s]+?)(?:\s+(?:в|до)\b|[,.]|$)",
+                    r"(?:заявку на|applied for)\s+([A-Za-z\s]+?)(?:\s+(?:at|в|до)\b|[,.]|$)"]:
         m = re.search(pattern, text, re.IGNORECASE)
         if m:
             position = m.group(1).strip()
@@ -69,24 +83,23 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
                 return f"Останні досягнення: {names}.", updates
             return "Досягнень ще немає — є час це виправити!", updates
 
-    if any(k in low for k in _JOB_KW):
+    if _APPLIED.search(told(message, _APPLIED)):
         company, position, salary = _parse_job_application(message)
         jid = q.add_job_application(user_id, company, position, salary, message)
         updates.append({"type": "job_application_added", "id": jid})
         salary_str = f" (зарплата: {salary})" if salary else ""
         return f"Заявку на вакансію записано! 💪\n{position} @ {company}{salary_str}\nТримаємо кулаки!", updates
 
-    if any(k in low for k in _SKILL_KW):
-        # Extract skill name — everything after the keyword
-        name = message
-        for kw in _SKILL_KW:
-            name = name.lower().replace(kw, "").strip()
-        name = name.strip().title() or "Нова навичка"
+    fact = told(message, _DID)
+    if skill := _SKILL.search(told(fact, _SKILL)):
+        name = skill["name"].lstrip(" «\"").rstrip(" .,;!»\"")
+        if not name:
+            return "Яку саме навичку? Напиши: «навичка: Docker»", updates
         sid = q.add_career_skill(user_id, name, 5, "general")
         updates.append({"type": "career_skill_added", "name": name, "id": sid})
         return f"Навичку «{name}» додано на рівні 5/10!", updates
 
-    if any(k in low for k in _ACHIEVEMENT_KW):
+    if any(k in fact.lower() for k in _ACHIEVEMENT_KW):
         title = message[:80].strip()
         aid = q.add_achievement(user_id, title, "", "medium", "")
         updates.append({"type": "achievement_added", "id": aid})
@@ -95,7 +108,7 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
     # Job search / career change intent
     _JOB_CHANGE_KW = ["змінити роботу", "нова робота", "шукаю роботу", "знайти роботу",
                       "пошук роботи", "нова посада", "змінити місце"]
-    if any(k in low for k in _JOB_CHANGE_KW):
+    if any(k in low for k in _JOB_CHANGE_KW) or any(k in low for k in _JOB_KW):
         skills = q.get_career_skills(user_id)
         jobs = q.get_job_applications(user_id)
         skill_note = ""

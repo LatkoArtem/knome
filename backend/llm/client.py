@@ -1,77 +1,51 @@
 """
-Ollama LLM client with transparent fallback.
-Returns None on any error so callers can fall back to rule-based responses.
+Ollama client. Returns None when there is no answer, so callers fall back to rules.
 """
 import logging
-from typing import Optional, AsyncIterator
+import os
+import time
+from typing import Optional
 
+import httpx
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
-from langchain_core.messages import SystemMessage, HumanMessage
 
 logger = logging.getLogger(__name__)
 
-_BASE_URL = "http://localhost:11434"
-DEFAULT_MODEL = "qwen2.5:7b"
-VISION_MODEL = "llava"
+BASE_URL = os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434"
+MODEL = os.getenv("LLM_MODEL") or "qwen2.5:7b"
 
-_clients: dict[str, ChatOllama] = {}
-
-
-def _get_client(model: str) -> ChatOllama:
-    if model not in _clients:
-        _clients[model] = ChatOllama(
-            model=model,
-            base_url=_BASE_URL,
-            temperature=0.7,
-            num_predict=256,
-            timeout=10,
-        )
-    return _clients[model]
+_CHECK_EVERY_SEC = 60
+_client: ChatOllama | None = None
+_checked: tuple[float, bool] = (float("-inf"), False)
 
 
-async def llm_respond(
-    system: str,
-    user: str,
-    model: str = DEFAULT_MODEL,
-) -> Optional[str]:
-    """Call Ollama and return the full text response, or None if unavailable."""
-    try:
-        client = _get_client(model)
-        result = await client.ainvoke([
-            SystemMessage(content=system),
-            HumanMessage(content=user),
-        ])
-        text = result.content.strip()
-        return text if text else None
-    except Exception as exc:
-        logger.debug("Ollama unavailable (%s), using rule-based fallback", exc)
+async def is_available() -> bool:
+    """True if Ollama answers and has the model. Remembered for a minute: without Ollama replies do not wait for it."""
+    global _checked
+    if time.monotonic() - _checked[0] > _CHECK_EVERY_SEC:
+        try:
+            async with httpx.AsyncClient(timeout=1) as client:
+                models = (await client.get(f"{BASE_URL}/api/tags")).json()["models"]
+            available = any(m["name"] in (MODEL, f"{MODEL}:latest") for m in models)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            available = False
+        _checked = (time.monotonic(), available)
+    return _checked[1]
+
+
+async def llm_respond(system: str, user: str) -> Optional[str]:
+    """Full text of the answer, or None if the model is not available."""
+    global _client
+    if not await is_available():
         return None
-
-
-async def llm_stream(
-    system: str,
-    user: str,
-    model: str = DEFAULT_MODEL,
-) -> AsyncIterator[str]:
-    """
-    Stream tokens from Ollama one by one.
-    Yields empty string on error so caller can fall back gracefully.
-    """
     try:
-        client = _get_client(model)
-        async for chunk in client.astream([
-            SystemMessage(content=system),
-            HumanMessage(content=user),
-        ]):
-            token = chunk.content
-            if token:
-                yield token
+        if _client is None:
+            _client = ChatOllama(
+                model=MODEL, base_url=BASE_URL, temperature=0.7, num_predict=256, client_kwargs={"timeout": 60}
+            )
+        result = await _client.ainvoke([SystemMessage(content=system), HumanMessage(content=user)])
+        return result.content.strip() or None
     except Exception as exc:
-        logger.debug("Ollama stream unavailable (%s)", exc)
-        return
-
-
-async def is_available(model: str = DEFAULT_MODEL) -> bool:
-    """Quick health-check — returns True only if Ollama responds."""
-    result = await llm_respond("Reply with the single word: ok", "ping", model=model)
-    return result is not None
+        logger.warning("Ollama did not answer (%s), using rules", exc)
+        return None

@@ -119,6 +119,7 @@
            focus:outline-none focus:border-blue-500/70
            hover:border-zinc-700;
     box-shadow: none;
+    color-scheme: dark; /* a light calendar icon in date fields */
   }
   .input:focus {
     box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
@@ -272,4 +273,9 @@
 
   /* text-2xs needs to be accessible as utility for Tailwind @apply in JSX */
   .text-2xs { font-size: 0.65rem; line-height: 1rem; }
+}
+
+/* A touch screen has no hover: buttons that appear on hover stay visible */
+@media (hover: none) {
+  .group .group-hover\:opacity-100 { opacity: 1; }
 }

@@ -1,35 +1,51 @@
-"""JWT creation/verification and password hashing."""
+"""Access tokens (JWT), the signing key and password hashing."""
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
+import jwt
 
-_SECRET = os.getenv("JWT_SECRET", "knome-dev-secret-change-in-production")
+from auth.db import DB_PATH
+
+IS_PRODUCTION = os.getenv("ENV") == "production"
+ACCESS_TTL = timedelta(minutes=15)
 _ALGORITHM = "HS256"
-_ACCESS_TOKEN_EXPIRE_DAYS = 30
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def _load_secret() -> str:
+    """JWT_SECRET, or in development a random key kept next to the database, outside git."""
+    if secret := os.getenv("JWT_SECRET"):
+        return secret
+    if IS_PRODUCTION:
+        raise RuntimeError("JWT_SECRET is required when ENV=production")
+    path = Path(DB_PATH).with_name("jwt_secret")
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_hex(32))
+    return path.read_text().strip()
+
+
+_SECRET = _load_secret()
 
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt()).decode()  # bcrypt reads 72 bytes at most
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    return bcrypt.checkpw(plain.encode()[:72], hashed.encode())
 
 
-def create_access_token(user_id: str, email: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=_ACCESS_TOKEN_EXPIRE_DAYS)
-    payload = {"sub": user_id, "email": email, "exp": expire}
+def create_access_token(user_id: str) -> str:
+    payload = {"sub": user_id, "exp": datetime.now(timezone.utc) + ACCESS_TTL}
     return jwt.encode(payload, _SECRET, algorithm=_ALGORITHM)
 
 
 def decode_token(token: str) -> Optional[dict]:
     try:
-        payload = jwt.decode(token, _SECRET, algorithms=[_ALGORITHM])
-        return payload
-    except JWTError:
+        return jwt.decode(token, _SECRET, algorithms=[_ALGORITHM], options={"require": ["sub", "exp"]})
+    except jwt.InvalidTokenError:
         return None

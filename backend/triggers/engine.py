@@ -9,7 +9,6 @@ import logging
 from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 
 from graph.queries import get_all_users
 from triggers.store import enqueue
@@ -28,15 +27,17 @@ def register_connection(user_id: str, ws) -> None:
     _active_connections[user_id] = ws
 
 
-def unregister_connection(user_id: str) -> None:
-    _active_connections.pop(user_id, None)
+def unregister_connection(user_id: str, ws) -> None:
+    """Forget this socket only: the user may have opened another one since."""
+    if _active_connections.get(user_id) is ws:
+        del _active_connections[user_id]
 
 
 async def _push_or_queue(user_id: str, text: str, trigger_type: str) -> None:
     """Send immediately if user is connected, otherwise queue for next connect."""
     queued = enqueue(user_id, text, trigger_type)
     if not queued:
-        return  # daily cap reached
+        return  # already sent today, or the daily cap is reached
 
     ws = _active_connections.get(user_id)
     if ws:
@@ -81,12 +82,13 @@ async def _job_pattern_scan() -> None:
 
 def start() -> None:
     global _scheduler
+    # Jobs take the zone from here because they name "cron". A CronTrigger object would take it from the computer
     _scheduler = AsyncIOScheduler(timezone="Europe/Kyiv")
 
     # Morning check-in nudge — daily 09:00 Kyiv time
     _scheduler.add_job(
         _job_morning_checkin,
-        CronTrigger(hour=9, minute=0),
+        "cron", hour=9, minute=0,
         id="morning_checkin",
         replace_existing=True,
     )
@@ -94,7 +96,7 @@ def start() -> None:
     # Weekly summary — Sundays 10:00
     _scheduler.add_job(
         _job_weekly_report,
-        CronTrigger(day_of_week="sun", hour=10, minute=0),
+        "cron", day_of_week="sun", hour=10, minute=0,
         id="weekly_report",
         replace_existing=True,
     )
@@ -102,7 +104,7 @@ def start() -> None:
     # Pattern scan — every 15 minutes
     _scheduler.add_job(
         _job_pattern_scan,
-        CronTrigger(minute="*/15"),
+        "cron", minute="*/15",
         id="pattern_scan",
         replace_existing=True,
     )

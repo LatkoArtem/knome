@@ -39,7 +39,7 @@ function DateSeparator({ ts, lang }) {
 }
 
 const MD_COMPONENTS = {
-  p:      ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+  p:      ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed whitespace-pre-line">{children}</p>,
   strong: ({ children }) => <strong className="font-semibold text-zinc-100">{children}</strong>,
   em:     ({ children }) => <em className="italic text-zinc-300">{children}</em>,
   ul:     ({ children }) => <ul className="mb-2 pl-4 space-y-0.5 list-disc marker:text-zinc-600">{children}</ul>,
@@ -166,6 +166,8 @@ export default function Chat() {
   const isLoading = useStore((s) => s.isLoading)
   const language = useStore((s) => s.language)
   const setLanguage = useStore((s) => s.setLanguage)
+  const isConnected = useStore((s) => s.isConnected)
+  const [model, setModel] = useState() // undefined: not known yet, null: no language model
   const { send } = useChat()
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
@@ -174,20 +176,29 @@ export default function Chat() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, streamingContent])
 
+  useEffect(() => {
+    fetch('/api/health').then(r => r.json()).then(d => setModel(d.model)).catch(() => {})
+  }, [])
+
   const handleSend = (text) => {
     const msg = (typeof text === 'string' ? text : input).trim()
-    if (!msg) return
+    if (!msg || !isConnected || isLoading) return
     send(msg)
     setInput('')
     inputRef.current?.focus()
   }
 
   return (
-    <div className="flex flex-col h-screen lg:h-screen">
+    <div className="flex flex-col h-[calc(100dvh-3.5rem)] lg:h-screen">
       <header className="shrink-0 flex items-center justify-between px-4 h-14 border-b border-white/[0.06] bg-[#09090B]/80 backdrop-blur sticky top-0 z-10">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium text-zinc-100">{t('chat.title')}</span>
           <span className="hidden sm:block text-xs text-zinc-600">· {t('chat.subtitle')}</span>
+          {model !== undefined && (
+            <span className="badge bg-zinc-500/10 text-zinc-400 border border-zinc-500/20" title={t('chat.mode_hint')}>
+              {model ?? t('chat.mode_rules')}
+            </span>
+          )}
         </div>
         <button onClick={() => setLanguage(language === 'ua' ? 'en' : 'ua')}
           className="btn-ghost text-xs px-2.5 py-1.5 gap-1">
@@ -242,7 +253,8 @@ export default function Chat() {
             />
             <button
               onClick={() => handleSend()}
-              disabled={!input.trim() || isLoading}
+              aria-label={t('chat.send')}
+              disabled={!input.trim() || isLoading || !isConnected}
               className="shrink-0 w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-500
                          disabled:opacity-25 disabled:cursor-not-allowed
                          flex items-center justify-center
@@ -252,7 +264,7 @@ export default function Chat() {
               <Send className="w-3.5 h-3.5 text-white" />
             </button>
           </div>
-          <p className="text-center text-2xs text-zinc-700 mt-1.5">{t('chat.hint')}</p>
+          <p className="text-center text-2xs text-zinc-700 mt-1.5">{isConnected ? t('chat.hint') : t('chat.connecting')}</p>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ from graph.queries import (
     get_learning_sessions,
     add_goal,
     add_learning_session,
+    days_ago,
     get_due_reviews,
     get_all_topic_reviews,
     upsert_topic_review,
@@ -34,7 +35,7 @@ async def learning_summary(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
     goals = get_learning_goals(user_id)
-    sessions = get_learning_sessions(user_id, limit=7)
+    sessions = get_learning_sessions(user_id, limit=100, since=days_ago(6))
     total_min = sum(s["duration"] for s in sessions)
     due = get_due_reviews(user_id)
     return {

@@ -2,15 +2,18 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 
+from agents.workout import parse_exercise
 from graph.queries import (
     user_exists,
     create_workout_program,
+    days_ago,
     get_workout_programs,
     get_active_workout_program,
     add_workout_session,
     add_exercise_log,
     get_recent_workout_sessions,
     get_session_exercises,
+    total_minutes,
 )
 
 router = APIRouter()
@@ -26,7 +29,7 @@ class WorkoutProgramRequest(BaseModel):
 
 
 class WorkoutSessionRequest(BaseModel):
-    duration: int = 60
+    duration: Optional[int] = None
     notes: str = ""
     rating: int = 0
     program_id: str = ""
@@ -70,14 +73,18 @@ async def create_program(user_id: str, body: WorkoutProgramRequest):
 async def log_session(user_id: str, body: WorkoutSessionRequest):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
+    # A line of the form comes as {"name": "Bench press 80kg 4×5"}. The notes keep it as it was typed, like in the chat
+    typed = [ex["name"] for ex in body.exercises if ex.keys() == {"name"}]
     session_id = add_workout_session(
         user_id,
         duration=body.duration,
-        notes=body.notes,
+        notes="; ".join(filter(None, [body.notes, *typed])),
         rating=body.rating,
         program_id=body.program_id,
     )
     for ex in body.exercises:
+        if ex.keys() == {"name"}:
+            ex = parse_exercise(ex["name"]) or ex
         add_exercise_log(
             session_id,
             exercise_name=ex.get("exercise_name", ex.get("name", "")),
@@ -107,24 +114,18 @@ async def get_exercises(session_id: str):
 async def workout_summary(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
-    sessions = get_recent_workout_sessions(user_id, limit=30)
+    sessions = get_recent_workout_sessions(user_id, limit=1000)
     active = get_active_workout_program(user_id)
 
     total = len(sessions)
-    total_min = sum(s["duration"] for s in sessions)
     last_date = sessions[0]["date"] if sessions else None
 
-    weekly = [s for s in sessions if s["date"] >= _days_ago(7)]
+    weekly = [s for s in sessions if s["date"] >= days_ago(6)]
 
     return {
         "total_sessions": total,
-        "total_minutes": total_min,
         "sessions_this_week": len(weekly),
+        "minutes_this_week": total_minutes(weekly),
         "last_session_date": last_date,
         "active_program": active,
     }
-
-
-def _days_ago(n: int) -> str:
-    from datetime import datetime, timedelta, timezone
-    return (datetime.now(timezone.utc) - timedelta(days=n)).isoformat()

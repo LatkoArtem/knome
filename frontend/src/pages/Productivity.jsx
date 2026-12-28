@@ -1,9 +1,8 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckSquare, Square, Plus, X, Play, Pause, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api, sendChange } from '../api'
 
 const PRIORITY_COLORS = { 5: 'text-red-400', 4: 'text-orange-400', 3: 'text-yellow-500', 2: 'text-blue-400', 1: 'text-zinc-500' }
 const PRIORITY_BG     = { 5: 'bg-red-500/8 border-red-500/20', 4: 'bg-orange-500/8 border-orange-500/20', 3: 'bg-yellow-500/8 border-yellow-500/20', 2: 'bg-blue-500/8 border-blue-500/20', 1: 'bg-zinc-800 border-zinc-700' }
@@ -14,28 +13,22 @@ function PomodoroTimer({ onComplete, tasks = [], selectedTaskId, onSelectTask })
   const [mode, setMode]       = useState('work')
   const [seconds, setSeconds] = useState(25 * 60)
   const [running, setRunning] = useState(false)
-  const intervalRef           = useRef(null)
 
   const DURATIONS = { work: 25 * 60, break: 5 * 60 }
 
   useEffect(() => {
-    if (running) {
-      intervalRef.current = setInterval(() => {
-        setSeconds(s => {
-          if (s <= 1) {
-            clearInterval(intervalRef.current)
-            setRunning(false)
-            const isFocus = mode === 'work'
-            onComplete(isFocus ? 25 : 5, isFocus)
-            return 0
-          }
-          return s - 1
-        })
-      }, 1000)
-    } else {
-      clearInterval(intervalRef.current)
-    }
-    return () => clearInterval(intervalRef.current)
+    if (!running) return
+    const end = Date.now() + seconds * 1000 // by the clock: a browser slows down the ticks of a hidden tab
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000))
+      setSeconds(left)
+      if (left > 0) return
+      clearInterval(timer)
+      setRunning(false)
+      const isFocus = mode === 'work'
+      onComplete(isFocus ? 25 : 5, isFocus)
+    }, 1000)
+    return () => clearInterval(timer)
   }, [running, mode])
 
   const reset = () => { setRunning(false); setSeconds(DURATIONS[mode]) }
@@ -46,7 +39,10 @@ function PomodoroTimer({ onComplete, tasks = [], selectedTaskId, onSelectTask })
     setSeconds(DURATIONS[m])
   }
 
-  const handlePlay = () => setRunning(v => !v)
+  const handlePlay = () => {
+    if (!seconds) setSeconds(DURATIONS[mode]) // the last one is over: a new one from the start
+    setRunning(v => !v)
+  }
 
   const total  = DURATIONS[mode]
   const pct    = ((total - seconds) / total) * 100
@@ -103,7 +99,7 @@ function PomodoroTimer({ onComplete, tasks = [], selectedTaskId, onSelectTask })
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-2xl font-mono font-bold text-zinc-100">{mins}:{secs}</span>
-          <span className="text-2xs text-zinc-600 mt-0.5">{mode === 'work' ? 'фокус' : 'перерва'}</span>
+          <span className="text-2xs text-zinc-600 mt-0.5">{t(mode === 'work' ? 'productivity.mode_focus' : 'productivity.mode_break')}</span>
         </div>
       </div>
 
@@ -152,12 +148,12 @@ export default function Productivity() {
 
   const load = () => {
     if (!userId) return
-    fetch(`${API}/productivity/summary/${userId}`)
+    api(`/productivity/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-    fetch(`${API}/productivity/tasks/${userId}`)
+    api(`/productivity/tasks/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setTasks(d?.tasks || [])).catch(() => {})
-    fetch(`${API}/productivity/tasks/${userId}?status=done`)
+    api(`/productivity/tasks/${userId}?status=done`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setDoneTasks(d?.tasks || [])).catch(() => {})
   }
@@ -166,12 +162,9 @@ export default function Productivity() {
   const addTask = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/productivity/task/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), priority, due_date: dueDate }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/productivity/task/${userId}`, { title: title.trim(), priority, due_date: dueDate })
     setSaving(false)
+    if (!ok) return
     setTitle('')
     setPriority(3)
     setDueDate('')
@@ -181,35 +174,24 @@ export default function Productivity() {
 
   const completeTask = async (taskId) => {
     setCompleting(taskId)
-    await fetch(`${API}/productivity/task/${taskId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'done' }),
-    }).catch(() => {})
+    const ok = await sendChange('PATCH', `/productivity/task/${taskId}/status`, { status: 'done' })
     setCompleting(null)
+    if (!ok) return
     if (selectedTaskId === taskId) setSelectedTaskId('')
     load()
   }
 
   const deleteTask = async (taskId) => {
     setDeleting(taskId)
-    await fetch(`${API}/productivity/task/${taskId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'cancelled' }),
-    }).catch(() => {})
+    const ok = await sendChange('PATCH', `/productivity/task/${taskId}/status`, { status: 'cancelled' })
     setDeleting(null)
+    if (!ok) return
     if (selectedTaskId === taskId) setSelectedTaskId('')
     load()
   }
 
   const logPomodoro = async (duration, completed) => {
-    await fetch(`${API}/productivity/pomodoro/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ duration, completed, task_id: selectedTaskId }),
-    }).catch(() => {})
-    load()
+    if (await sendChange('POST', `/productivity/pomodoro/${userId}`, { duration, completed, task_id: selectedTaskId })) load()
   }
 
   return (
@@ -235,7 +217,7 @@ export default function Productivity() {
 
         {/* Stats */}
         <div className="card p-5">
-          <p className="section-label mb-4">{t('productivity.stats_today')}</p>
+          <p className="section-label mb-4">{t('productivity.stats_title')}</p>
           <div className="grid grid-cols-3 gap-3">
             {[
               { label: t('productivity.stat_active'), value: summary?.active_tasks,        color: 'text-violet-400' },
@@ -347,7 +329,7 @@ export default function Productivity() {
                       onClick={() => deleteTask(task.id)}
                       disabled={deleting === task.id}
                       className="opacity-0 group-hover:opacity-100 text-zinc-600 hover:text-red-400 transition-all ml-1"
-                      aria-label="Видалити"
+                      aria-label={t('productivity.delete')}
                     >
                       {deleting === task.id
                         ? <span className="w-3 h-3 border border-red-500/50 border-t-red-400 rounded-full animate-spin block" />

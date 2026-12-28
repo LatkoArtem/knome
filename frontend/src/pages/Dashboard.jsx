@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom'
 import { BookOpen, Wallet, Heart, Battery, TrendingUp, Brain, FileText, RefreshCw, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api } from '../api'
+import { catName } from '../i18n'
+import OtherCurrencies from '../components/OtherCurrencies'
 
 /* ── Skeleton ──────────────────────────────────────────────── */
 function Skel({ w = 'w-full', h = 'h-4' }) {
@@ -40,6 +41,7 @@ const DOMAIN_PILL = {
 }
 
 function InsightItem({ insight }) {
+  const { t } = useTranslation()
   const domains = insight.domains ?? []
   return (
     <div className="flex items-start gap-3 py-3 border-b border-white/[0.04] last:border-0 animate-fade-in">
@@ -52,7 +54,7 @@ function InsightItem({ insight }) {
           <div className="flex gap-1 mt-1.5 flex-wrap">
             {domains.map(d => (
               <span key={d} className={`badge ${DOMAIN_PILL[d] ?? 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20'}`}>
-                {d}
+                {t(`nav.${d}`)}
               </span>
             ))}
           </div>
@@ -89,7 +91,7 @@ export default function Dashboard() {
   const generateReport = async () => {
     setRepLoading(true)
     try {
-      const res  = await fetch(`${API}/report/weekly/${userId}`, { method: 'POST' })
+      const res  = await api(`/report/weekly/${userId}`, { method: 'POST' })
       const data = await res.json()
       setReport(data?.report || null)
     } catch { setReport(null) }
@@ -99,7 +101,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (!userId) return
     const get = (path, cb) =>
-      fetch(`${API}${path}`).then(r => r.ok ? r.json() : null).then(cb).catch(() => {})
+      api(`${path}`).then(r => r.ok ? r.json() : null).then(cb).catch(() => {})
 
     Promise.all([
       get(`/learning/summary/${userId}`, setLearning),
@@ -156,12 +158,13 @@ export default function Dashboard() {
             <>
               <div className="stat-value-sm">{finance.total_spent?.toFixed(0)}
                 <span className="text-xs font-normal text-zinc-500 ml-1.5">{finance.currency}</span>
+                <OtherCurrencies spending={finance} />
               </div>
               <p className="text-xs text-zinc-500 mt-0.5">{finance.recent_transactions?.length ?? 0} {t('dashboard.unit_tx')}</p>
               {finance.by_category && (
                 <div className="flex gap-1 flex-wrap mt-1.5">
                   {Object.entries(finance.by_category).slice(0, 3).map(([cat]) => (
-                    <span key={cat} className="badge bg-zinc-800 text-zinc-400 border-zinc-700">{cat}</span>
+                    <span key={cat} className="badge bg-zinc-800 text-zinc-400 border-zinc-700">{catName(t, cat)}</span>
                   ))}
                 </div>
               )}
@@ -174,17 +177,17 @@ export default function Dashboard() {
           Icon={Heart} iconBg="bg-rose-500/15" iconColor="text-rose-400"
           label={t('dashboard.card_health')}>
           {loading ? <><Skel h="h-7 mb-1.5" w="w-28" /><Skel h="h-3" w="w-20" /></>
-          : health && (health.avg_mood_7d || health.avg_sleep_7d) ? (
+          : health?.checkin_count ? (
             <>
               <div className="flex items-baseline gap-4">
                 <div>
                   <span className="stat-value-sm">{health.avg_mood_7d ?? '—'}</span>
-                  <span className="text-xs text-zinc-500">/10</span>
+                  {health.avg_mood_7d != null && <span className="text-xs text-zinc-500">/10</span>}
                   <p className="text-2xs text-zinc-600 mt-0.5">{t('dashboard.label_mood')}</p>
                 </div>
                 <div>
                   <span className="stat-value-sm">{health.avg_sleep_7d ?? '—'}</span>
-                  <span className="text-xs text-zinc-500">г</span>
+                  {health.avg_sleep_7d != null && <span className="text-xs text-zinc-500">{t('health.stat_unit_h')}</span>}
                   <p className="text-2xs text-zinc-600 mt-0.5">{t('dashboard.label_sleep')}</p>
                 </div>
               </div>
@@ -244,14 +247,14 @@ export default function Dashboard() {
               <div className="space-y-1.5 mt-2">
                 {(forecast.categories ?? []).slice(0, 3).map(c => (
                   <div key={c.category} className="flex justify-between text-xs">
-                    <span className="text-zinc-500 capitalize">{c.category}</span>
+                    <span className="text-zinc-500 capitalize">{catName(t, c.category)}</span>
                     <span className="text-zinc-400 font-medium tabular-nums">{c.projected_30d?.toFixed(0)}</span>
                   </div>
                 ))}
               </div>
-              {forecast.warning && <p className="text-2xs text-amber-500/80 mt-2">{forecast.warning}</p>}
+              <p className="text-2xs text-zinc-500 mt-2">{t('dashboard.forecast_note', { days: forecast.window_days })}</p>
             </>
-          ) : <p className="text-sm text-zinc-600">{forecast?.warning || t('dashboard.forecast_no_data')}</p>}
+          ) : <p className="text-sm text-zinc-600">{t('dashboard.forecast_no_data')}</p>}
         </div>
 
         {/* Insights — full width */}

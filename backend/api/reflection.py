@@ -12,8 +12,8 @@ def _user_exists(user_id: str) -> bool:
 
 class JournalRequest(BaseModel):
     text: str
-    mood: Optional[int] = 5
-    energy: Optional[int] = 5
+    mood: Optional[int] = None
+    energy: Optional[int] = None
     tags: Optional[str] = ""
 
 

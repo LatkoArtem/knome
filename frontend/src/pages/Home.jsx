@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Home as HomeIcon, ShoppingCart, UtensilsCrossed, Plus, X, Check, Trash2, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api, sendChange } from '../api'
+import { isoDay, weekDates } from '../dates'
 
 const TASK_CATEGORIES = ['cleaning', 'maintenance', 'garden', 'appliances', 'other']
 const TASK_FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']
@@ -16,16 +16,16 @@ function getWeekStart() {
   const day = today.getDay() || 7
   const mon = new Date(today)
   mon.setDate(today.getDate() - day + 1)
-  return mon.toISOString().split('T')[0]
+  return isoDay(mon)
 }
 
 function dueDateColor(nextDue) {
   if (!nextDue) return 'text-zinc-500'
-  const today = new Date().toISOString().split('T')[0]
+  const today = isoDay()
   if (nextDue < today) return 'text-red-400'
   const soon = new Date()
   soon.setDate(soon.getDate() + 3)
-  if (nextDue <= soon.toISOString().split('T')[0]) return 'text-amber-400'
+  if (nextDue <= isoDay(soon)) return 'text-amber-400'
   return 'text-emerald-400'
 }
 
@@ -41,7 +41,7 @@ function TasksTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
-    fetch(`${API}/home/tasks/${userId}`)
+    api(`/household/tasks/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) { setTasks(d.tasks); setOverdue(d.overdue) } })
       .catch(() => {})
@@ -51,24 +51,19 @@ function TasksTab({ userId }) {
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/home/task/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), category, frequency }),
-    })
+    const ok = await sendChange('POST', `/household/task/${userId}`, { name: name.trim(), category, frequency })
     setSaving(false)
+    if (!ok) return
     setName(''); setShowForm(false)
     load()
   }
 
   const markDone = async (task) => {
-    await fetch(`${API}/home/task/${task.id}/done?frequency=${task.frequency}`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/household/task/${task.id}/done?frequency=${task.frequency}`)) load()
   }
 
   const del = async (id) => {
-    await fetch(`${API}/home/task/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/household/task/${id}`)) load()
   }
 
   return (
@@ -85,7 +80,7 @@ function TasksTab({ userId }) {
         </div>
         <div className="card text-center py-4">
           <p className="text-2xl font-bold text-emerald-400">
-            {tasks.filter(t => t.last_done === new Date().toISOString().split('T')[0]).length}
+            {tasks.filter(t => t.last_done === isoDay()).length}
           </p>
           <p className="text-2xs text-zinc-500 mt-1">{t('home.stat_done_today')}</p>
         </div>
@@ -100,24 +95,24 @@ function TasksTab({ userId }) {
 
       {/* Add form */}
       {showForm && (
-        <div className="card space-y-3">
+        <div className="card p-4 space-y-3">
           <p className="font-medium text-sm text-zinc-200">{t('home.task_form_title')}</p>
           <input
             value={name} onChange={e => setName(e.target.value)}
             placeholder={t('home.task_name_placeholder')}
-            className="input-field w-full text-sm"
+            className="input w-full text-sm"
             onKeyDown={e => e.key === 'Enter' && save()}
           />
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_category')}</label>
-              <select value={category} onChange={e => setCategory(e.target.value)} className="input-field w-full text-sm">
+              <select value={category} onChange={e => setCategory(e.target.value)} className="input w-full text-sm">
                 {TASK_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.cat_${c}`)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_frequency')}</label>
-              <select value={frequency} onChange={e => setFreq(e.target.value)} className="input-field w-full text-sm">
+              <select value={frequency} onChange={e => setFreq(e.target.value)} className="input w-full text-sm">
                 {TASK_FREQUENCIES.map(f => <option key={f} value={f}>{t(`home.freq_${f}`)}</option>)}
               </select>
             </div>
@@ -142,10 +137,10 @@ function TasksTab({ userId }) {
         <div className="space-y-2">
           {tasks.map(task => {
             const color = dueDateColor(task.next_due)
-            const today = new Date().toISOString().split('T')[0]
+            const today = isoDay()
             const isOverdue = task.next_due && task.next_due < today
             return (
-              <div key={task.id} className="card flex items-center gap-3 group">
+              <div key={task.id} className="card px-4 py-3 flex items-center gap-3 group">
                 <button
                   onClick={() => markDone(task)}
                   className="w-7 h-7 rounded-full border border-zinc-700 flex items-center justify-center shrink-0 hover:bg-emerald-500/10 hover:border-emerald-500/40 transition-colors"
@@ -194,7 +189,7 @@ function ShoppingTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
-    fetch(`${API}/home/shopping/${userId}`)
+    api(`/household/shopping/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) { setToBuy(d.to_buy); setBought(d.bought) } })
       .catch(() => {})
@@ -204,38 +199,31 @@ function ShoppingTab({ userId }) {
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/home/shopping/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), category, quantity, regular }),
-    })
+    const ok = await sendChange('POST', `/household/shopping/${userId}`, { name: name.trim(), category, quantity, regular })
     setSaving(false)
+    if (!ok) return
     setName(''); setQty('1'); setRegular(false); setShowForm(false)
     load()
   }
 
   const markBought = async (id) => {
-    await fetch(`${API}/home/shopping/${id}/bought`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/household/shopping/${id}/bought`)) load()
   }
 
   const unmark = async (id) => {
-    await fetch(`${API}/home/shopping/${id}/unmark`, { method: 'PATCH' })
-    load()
+    if (await sendChange('PATCH', `/household/shopping/${id}/unmark`)) load()
   }
 
   const del = async (id) => {
-    await fetch(`${API}/home/shopping/${id}`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/household/shopping/${id}`)) load()
   }
 
   const clearBought = async () => {
-    await fetch(`${API}/home/shopping/${userId}/clear-bought`, { method: 'DELETE' })
-    load()
+    if (await sendChange('DELETE', `/household/shopping/${userId}/clear-bought`)) load()
   }
 
   const ShopItem = ({ item, isBought }) => (
-    <div className={`card flex items-center gap-3 group ${isBought ? 'opacity-50' : ''}`}>
+    <div className={`card px-4 py-3 flex items-center gap-3 group ${isBought ? 'opacity-50' : ''}`}>
       <button
         onClick={() => isBought ? unmark(item.id) : markBought(item.id)}
         className={`w-6 h-6 rounded border flex items-center justify-center shrink-0 transition-colors ${
@@ -280,23 +268,23 @@ function ShoppingTab({ userId }) {
 
       {/* Add form */}
       {showForm && (
-        <div className="card space-y-3">
+        <div className="card p-4 space-y-3">
           <p className="font-medium text-sm text-zinc-200">{t('home.item_form_title')}</p>
           <div className="flex gap-2">
             <input
               value={name} onChange={e => setName(e.target.value)}
               placeholder={t('home.item_name_placeholder')}
-              className="input-field flex-1 text-sm"
+              className="input flex-1 text-sm"
               onKeyDown={e => e.key === 'Enter' && save()}
             />
             <input
               value={quantity} onChange={e => setQty(e.target.value)}
               placeholder={t('home.item_qty')}
-              className="input-field w-20 text-sm"
+              className="input w-20 text-sm"
             />
           </div>
           <div className="flex items-center gap-3">
-            <select value={category} onChange={e => setCategory(e.target.value)} className="input-field text-sm flex-1">
+            <select value={category} onChange={e => setCategory(e.target.value)} className="input text-sm flex-1">
               {SHOP_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.shop_cat_${c}`)}</option>)}
             </select>
             <label className="flex items-center gap-2 text-sm text-zinc-400 cursor-pointer shrink-0">
@@ -341,7 +329,7 @@ function ShoppingTab({ userId }) {
 
 /* ─── Meals Tab ──────────────────────────────────────────────────── */
 function MealsTab({ userId }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const weekStart = getWeekStart()
   const [plan, setPlan] = useState({
     monday: '', tuesday: '', wednesday: '', thursday: '',
@@ -351,7 +339,7 @@ function MealsTab({ userId }) {
   const [saved, setSaved]   = useState(false)
 
   useEffect(() => {
-    fetch(`${API}/home/meal-plan/${userId}?week_start=${weekStart}`)
+    api(`/household/meal-plan/${userId}?week_start=${weekStart}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) setPlan(prev => ({ ...prev, ...d })) })
       .catch(() => {})
@@ -359,23 +347,16 @@ function MealsTab({ userId }) {
 
   const savePlan = async () => {
     setSaving(true)
-    await fetch(`${API}/home/meal-plan/${userId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ week_start: weekStart, ...plan }),
-    })
+    const ok = await sendChange('PUT', `/household/meal-plan/${userId}`, { week_start: weekStart, ...plan })
     setSaving(false)
+    if (!ok) return
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }
 
   const update = (day, val) => setPlan(prev => ({ ...prev, [day]: val }))
 
-  const DAY_DATES = DAYS.map((_, i) => {
-    const d = new Date(weekStart)
-    d.setDate(d.getDate() + i)
-    return d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })
-  })
+  const dates = weekDates(weekStart, i18n.language)
 
   return (
     <div className="space-y-4">
@@ -388,31 +369,31 @@ function MealsTab({ userId }) {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {DAYS.map((day, i) => (
-          <div key={day} className="card space-y-2">
+          <div key={day} className="card p-4 space-y-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-zinc-200">{t(`home.day_${day}`)}</p>
-              <p className="text-2xs text-zinc-600">{DAY_DATES[i]}</p>
+              <p className="text-2xs text-zinc-600">{dates[i]}</p>
             </div>
             <textarea
               value={plan[day]}
               onChange={e => update(day, e.target.value)}
               placeholder={t('home.meals_placeholder')}
               rows={3}
-              className="input-field w-full text-sm resize-none"
+              className="input w-full text-sm resize-none"
             />
           </div>
         ))}
       </div>
 
       {/* Prep notes */}
-      <div className="card space-y-2">
+      <div className="card p-4 space-y-2">
         <p className="text-sm font-medium text-zinc-200">{t('home.prep_notes')}</p>
         <textarea
           value={plan.prep_notes}
           onChange={e => update('prep_notes', e.target.value)}
           placeholder={t('home.prep_notes_placeholder')}
           rows={2}
-          className="input-field w-full text-sm resize-none"
+          className="input w-full text-sm resize-none"
         />
       </div>
     </div>

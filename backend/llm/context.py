@@ -46,11 +46,9 @@ def format_context(ctx: dict) -> str:
 
     finance = ctx.get("finance", {})
     if finance:
-        total = finance.get("total_spent", 0)
-        currency = finance.get("currency", "UAH")
         cats = finance.get("top_categories", [])
         cat_str = f" (top: {', '.join(cats)})" if cats else ""
-        lines.append(f"Finance (7d): {total} {currency} spent{cat_str}")
+        lines.append(f"Finance (7d): {finance['total_spent']} spent{cat_str}")
 
     patterns = ctx.get("patterns", [])
     if patterns:

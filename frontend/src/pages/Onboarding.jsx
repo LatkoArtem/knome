@@ -1,58 +1,57 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-
-function generateUserId() {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
-  return Math.random().toString(36).slice(2) + Date.now().toString(36)
-}
+import { openChatSocket } from '../api'
 
 export default function Onboarding() {
   const navigate = useNavigate()
-  const setUserId = useStore((s) => s.setUserId)
+  const setAuth = useStore((s) => s.setAuth)
 
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [connected, setConnected] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [done, setDone] = useState(false)
   const [streaming, setStreaming] = useState('')
 
   const ws = useRef(null)
-  const userIdRef = useRef(generateUserId())
+  const guest = useRef(null)
   const bottomRef = useRef(null)
   const streamingRef = useRef('')
   const inputRef = useRef(null)
 
   useEffect(() => {
-    const uid = userIdRef.current
-    const socket = new WebSocket(`ws://localhost:8000/ws/chat/${uid}`)
-    ws.current = socket
-    socket.onopen = () => setConnected(true)
-    socket.onclose = () => setConnected(false)
-    socket.onmessage = (e) => {
-      const data = JSON.parse(e.data)
-      if (data.token !== undefined) {
-        streamingRef.current += data.token
-        setStreaming(streamingRef.current)
-      } else if (data.done) {
-        if (streamingRef.current) {
-          setMessages(prev => [...prev, { role: 'assistant', content: streamingRef.current }])
+    let stopped = false
+    // The ref keeps StrictMode, which runs effects twice, from opening two guest sessions
+    guest.current ??= fetch('/api/auth/guest', { method: 'POST' }).then(res => {
+      if (!res.ok) throw new Error(`Guest session failed: ${res.status}`)
+      return res.json()
+    })
+    guest.current.then(({ user_id, token }) => {
+      if (stopped) return
+      const socket = ws.current = openChatSocket(user_id)
+      socket.onopen = () => socket.send(JSON.stringify({ auth: token }))
+      socket.onclose = () => { if (!stopped) setConnected(false) }
+      socket.onmessage = (e) => {
+        const data = JSON.parse(e.data)
+        if (data.ready) {
+          setConnected(true)
+        } else if (data.token !== undefined) {
+          streamingRef.current += data.token
+          setStreaming(streamingRef.current)
+        } else if (data.done) {
+          const content = streamingRef.current
           streamingRef.current = ''; setStreaming('')
-        }
-        if (data.onboarding_complete) {
-          setDone(true); setUserId(data.user_id)
-          setTimeout(() => navigate('/chat'), 1800)
-        }
-      } else if (data.text) {
-        setMessages(prev => [...prev, { role: 'assistant', content: data.text }])
-        if (data.onboarding_complete) {
-          setDone(true); setUserId(data.user_id)
-          setTimeout(() => navigate('/chat'), 1800)
+          if (content) setMessages(prev => [...prev, { role: 'assistant', content }])
+          if (data.onboarding_complete) {
+            setDone(true)
+            setTimeout(() => { setAuth({ user_id, token, name: data.name }); navigate('/chat') }, 1800)
+          }
         }
       }
-    }
-    return () => socket.close()
-  }, [])
+    }).catch(() => { if (!stopped) setFailed(true) })
+    return () => { stopped = true; ws.current?.close() }
+  }, [navigate, setAuth])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -83,7 +82,9 @@ export default function Onboarding() {
             </svg>
           </div>
           <span className="font-semibold text-zinc-200 tracking-tight">Knome · Знайомство</span>
-          {!connected && <span className="ml-auto text-xs text-amber-500">З'єднання...</span>}
+          {!connected && !done && (
+            <span className="ml-auto text-xs text-amber-500">{failed ? 'Сервер не відповідає' : "З'єднання..."}</span>
+          )}
         </div>
 
         {/* Messages */}
@@ -148,6 +149,7 @@ export default function Onboarding() {
             />
             <button
               onClick={handleSend}
+              aria-label="Надіслати"
               disabled={!connected || !input.trim() || done}
               className="w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-30 flex items-center justify-center transition-colors"
             >

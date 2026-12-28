@@ -38,7 +38,8 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
     finance = ctx.get("finance", {})
     nutrition = ctx.get("nutrition", {})
 
-    seen_sleep_insight = False
+    # The same short night: the link with learning says more than the hours alone
+    sleep_and_learning = "sleep_learning_risk:poor_sleep_may_reduce_focus" in patterns
 
     # Pattern-based cross-domain insights
     for p in patterns:
@@ -48,11 +49,10 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
                 "text": f"Ніч була {sleep}г сну — концентрація знижена, зроби коротку сесію замість довгої.",
                 "domains": ["health", "learning"], "type": "pattern", "priority": 1,
             })
-            seen_sleep_insight = True
         elif p == "mood_spending_risk:low_mood_with_active_spending":
             mood = health.get("last_mood", 0)
             insights.append({
-                "text": f"Настрій {mood}/10 і кілька витрат сьогодні — стережись імпульсних покупок.",
+                "text": f"Настрій {mood}/10 і кілька витрат за тиждень — стережись імпульсних покупок.",
                 "domains": ["health", "finance"], "type": "pattern", "priority": 1,
             })
         elif p == "no_learning_this_week":
@@ -60,7 +60,7 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
                 "text": "Цього тижня ще немає навчання — навіть 10 хвилин щодня дають ефект.",
                 "domains": ["learning"], "type": "tip", "priority": 2,
             })
-        elif p.startswith("low_sleep_last_night:") and not seen_sleep_insight:
+        elif p.startswith("low_sleep_last_night:") and not sleep_and_learning:
             h = p.split(":")[1]
             insights.append({
                 "text": f"Ніч була {h} сну — відстеж чи вплине це на навчання та настрій сьогодні.",
@@ -80,14 +80,14 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
         if sessions >= 3 and avg_sleep:
             sleep_quality = "добре" if avg_sleep >= 7 else "недостатньо"
             insights.append({
-                "text": f"Середній сон {avg_sleep}г ({sleep_quality}) і {total_min} хв навчання за тиждень — непогана комбінація.",
+                "text": f"За тиждень: сон у середньому {avg_sleep} год ({sleep_quality}), навчання {total_min} хв.",
                 "domains": ["health", "learning"], "type": "correlation", "priority": 3,
             })
 
     if nutrition and nutrition.get("total_calories") and health.get("avg_mood"):
         kcal = nutrition["total_calories"]
         insights.append({
-            "text": f"Сьогодні {kcal} ккал. Харчування впливає на енергію та концентрацію.",
+            "text": f"Сьогодні {kcal:.0f} ккал. Харчування впливає на енергію та концентрацію.",
             "domains": ["health"], "type": "tip", "priority": 3,
         })
 

@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { NotebookPen, Heart, CalendarCheck, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api, sendChange } from '../api'
 
 function StatTile({ label, value, color }) {
   return (
@@ -15,7 +14,7 @@ function StatTile({ label, value, color }) {
 }
 
 /* ─── Journal Tab ──────────────────────────────────────────────── */
-function JournalTab({ userId }) {
+function JournalTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [entries, setEntries] = useState([])
   const [text, setText]       = useState('')
@@ -25,7 +24,8 @@ function JournalTab({ userId }) {
   const [saving, setSaving]   = useState(false)
 
   const load = () => {
-    fetch(`${API}/reflection/journal/${userId}`)
+    onLoad()
+    api(`/reflection/journal/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setEntries(d?.entries || [])).catch(() => {})
   }
@@ -34,13 +34,10 @@ function JournalTab({ userId }) {
   const save = async () => {
     if (!text.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/reflection/journal/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: text.trim(), mood, energy, tags }),
-    }).catch(() => {})
-    setText(''); setTags(''); setMood(5); setEnergy(5)
+    const ok = await sendChange('POST', `/reflection/journal/${userId}`, { text: text.trim(), mood, energy, tags })
     setSaving(false)
+    if (!ok) return
+    setText(''); setTags(''); setMood(5); setEnergy(5)
     load()
   }
 
@@ -86,10 +83,10 @@ function JournalTab({ userId }) {
           {entries.map((e, i) => (
             <div key={e.id || i} className="card p-4">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-2xs text-zinc-500 tabular-nums">{e.date}</span>
+                <span className="text-2xs text-zinc-500 tabular-nums">{e.date?.slice(0, 10)}</span>
                 <div className="flex gap-3 text-2xs text-zinc-600">
-                  <span>{t('reflection.journal_mood')} {e.mood}/10</span>
-                  <span>{t('reflection.journal_energy')} {e.energy}/10</span>
+                  {e.mood != null && <span>{t('reflection.journal_mood')} {e.mood}/10</span>}
+                  {e.energy != null && <span>{t('reflection.journal_energy')} {e.energy}/10</span>}
                 </div>
               </div>
               <p className="text-sm text-zinc-300 leading-relaxed">{e.text}</p>
@@ -109,14 +106,15 @@ function JournalTab({ userId }) {
 }
 
 /* ─── Gratitude Tab ────────────────────────────────────────────── */
-function GratitudeTab({ userId }) {
+function GratitudeTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [entries, setEntries] = useState([])
   const [items, setItems]     = useState(['', '', ''])
   const [saving, setSaving]   = useState(false)
 
   const load = () => {
-    fetch(`${API}/reflection/gratitude/${userId}`)
+    onLoad()
+    api(`/reflection/gratitude/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setEntries(d?.entries || [])).catch(() => {})
   }
@@ -125,13 +123,10 @@ function GratitudeTab({ userId }) {
   const save = async () => {
     if (!items[0].trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/reflection/gratitude/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item1: items[0], item2: items[1], item3: items[2] }),
-    }).catch(() => {})
-    setItems(['', '', ''])
+    const ok = await sendChange('POST', `/reflection/gratitude/${userId}`, { item1: items[0], item2: items[1], item3: items[2] })
     setSaving(false)
+    if (!ok) return
+    setItems(['', '', ''])
     load()
   }
 
@@ -159,7 +154,7 @@ function GratitudeTab({ userId }) {
         <div className="space-y-2">
           {entries.map((e, i) => (
             <div key={e.id || i} className="card p-4">
-              <p className="text-2xs text-zinc-500 mb-2">{e.date}</p>
+              <p className="text-2xs text-zinc-500 mb-2">{e.date?.slice(0, 10)}</p>
               <div className="space-y-1">
                 {[e.item1, e.item2, e.item3].filter(Boolean).map((item, j) => (
                   <p key={j} className="text-sm text-zinc-300 flex items-start gap-2">
@@ -183,7 +178,7 @@ function GratitudeTab({ userId }) {
 }
 
 /* ─── Weekly Tab ───────────────────────────────────────────────── */
-function WeeklyTab({ userId }) {
+function WeeklyTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [reviews, setReviews] = useState([])
   const [wins, setWins]       = useState('')
@@ -200,7 +195,8 @@ function WeeklyTab({ userId }) {
   }
 
   const load = () => {
-    fetch(`${API}/reflection/weekly/${userId}`)
+    onLoad()
+    api(`/reflection/weekly/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setReviews(d?.reviews || [])).catch(() => {})
   }
@@ -209,13 +205,10 @@ function WeeklyTab({ userId }) {
   const save = async () => {
     if (!wins.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/reflection/weekly/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ week: getWeek(), wins, challenges, focus }),
-    }).catch(() => {})
-    setWins(''); setChallenges(''); setFocus('')
+    const ok = await sendChange('POST', `/reflection/weekly/${userId}`, { week: getWeek(), wins, challenges, focus })
     setSaving(false)
+    if (!ok) return
+    setWins(''); setChallenges(''); setFocus('')
     load()
   }
 
@@ -280,11 +273,12 @@ export default function Reflection() {
   const [tab, setTab]       = useState('journal')
   const [summary, setSummary] = useState(null)
 
-  useEffect(() => {
+  // The open tab calls it with every load of its list, so the numbers above always match the list
+  const loadSummary = () => {
     if (!userId) return
-    fetch(`${API}/reflection/summary/${userId}`)
+    api(`/reflection/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }, [userId])
+  }
 
   const TABS = [
     { id: 'journal',   label: t('reflection.tab_journal'),   Icon: NotebookPen },
@@ -324,9 +318,9 @@ export default function Reflection() {
         ))}
       </div>
 
-      {tab === 'journal'   && <JournalTab   userId={userId} />}
-      {tab === 'gratitude' && <GratitudeTab userId={userId} />}
-      {tab === 'weekly'    && <WeeklyTab    userId={userId} />}
+      {tab === 'journal'   && <JournalTab   userId={userId} onLoad={loadSummary} />}
+      {tab === 'gratitude' && <GratitudeTab userId={userId} onLoad={loadSummary} />}
+      {tab === 'weekly'    && <WeeklyTab    userId={userId} onLoad={loadSummary} />}
     </div>
   )
 }

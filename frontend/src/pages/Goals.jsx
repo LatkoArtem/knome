@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Target, ListChecks, Plus, X, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-
-const API = 'http://localhost:8000/api'
+import { api, sendChange } from '../api'
 
 const GOAL_CATEGORIES = ['personal', 'career', 'health', 'finance', 'learning', 'relationships']
 const BUCKET_CATEGORIES = ['adventure', 'travel', 'personal', 'career', 'health', 'learning']
@@ -15,7 +14,7 @@ const STATUS_STYLES = {
 }
 
 /* ─── Life Goals Tab ───────────────────────────────────────────── */
-function LifeGoalsTab({ userId }) {
+function LifeGoalsTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [goals, setGoals]       = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -26,7 +25,8 @@ function LifeGoalsTab({ userId }) {
   const [saving, setSaving]     = useState(false)
 
   const load = () => {
-    fetch(`${API}/goals/life/${userId}`)
+    onLoad()
+    api(`/goals/life/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setGoals(d?.goals || [])).catch(() => {})
   }
@@ -35,23 +35,16 @@ function LifeGoalsTab({ userId }) {
   const addGoal = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/goals/life/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), description: desc, category, target_date: deadline }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/goals/life/${userId}`, { title: title.trim(), description: desc, category, target_date: deadline })
+    setSaving(false)
+    if (!ok) return
     setTitle(''); setDesc(''); setDeadline(''); setCategory('personal')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const markDone = async (goalId) => {
-    await fetch(`${API}/goals/life/${goalId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'done' }),
-    }).catch(() => {})
-    load()
+    if (await sendChange('PATCH', `/goals/life/${goalId}/status`, { status: 'done' })) load()
   }
 
   const catLabel = cat => ({
@@ -160,7 +153,7 @@ function LifeGoalsTab({ userId }) {
 }
 
 /* ─── Bucket List Tab ──────────────────────────────────────────── */
-function BucketTab({ userId }) {
+function BucketTab({ userId, onLoad }) {
   const { t } = useTranslation()
   const [items, setItems]       = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -170,7 +163,8 @@ function BucketTab({ userId }) {
   const [completing, setCompleting] = useState(null)
 
   const load = () => {
-    fetch(`${API}/goals/bucket/${userId}`)
+    onLoad()
+    api(`/goals/bucket/${userId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => setItems(d?.items || [])).catch(() => {})
   }
@@ -179,21 +173,19 @@ function BucketTab({ userId }) {
   const addItem = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
-    await fetch(`${API}/goals/bucket/${userId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), category }),
-    }).catch(() => {})
+    const ok = await sendChange('POST', `/goals/bucket/${userId}`, { title: title.trim(), category })
+    setSaving(false)
+    if (!ok) return
     setTitle(''); setCategory('adventure')
-    setShowForm(false); setSaving(false)
+    setShowForm(false)
     load()
   }
 
   const complete = async (itemId) => {
     setCompleting(itemId)
-    await fetch(`${API}/goals/bucket/${itemId}/complete`, { method: 'PATCH' }).catch(() => {})
+    const ok = await sendChange('PATCH', `/goals/bucket/${itemId}/complete`)
     setCompleting(null)
-    load()
+    if (ok) load()
   }
 
   const catLabel = cat => ({
@@ -292,11 +284,12 @@ export default function Goals() {
   const [tab, setTab]       = useState('life')
   const [summary, setSummary] = useState(null)
 
-  useEffect(() => {
+  // The open tab calls it with every load of its list, so the numbers above always match the list
+  const loadSummary = () => {
     if (!userId) return
-    fetch(`${API}/goals/summary/${userId}`)
+    api(`/goals/summary/${userId}`)
       .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }, [userId])
+  }
 
   return (
     <div className="page-narrow">
@@ -348,8 +341,8 @@ export default function Goals() {
         ))}
       </div>
 
-      {tab === 'life'   && <LifeGoalsTab userId={userId} />}
-      {tab === 'bucket' && <BucketTab   userId={userId} />}
+      {tab === 'life'   && <LifeGoalsTab userId={userId} onLoad={loadSummary} />}
+      {tab === 'bucket' && <BucketTab   userId={userId} onLoad={loadSummary} />}
     </div>
   )
 }

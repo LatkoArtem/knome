@@ -1,8 +1,6 @@
 """
-Burnout Predictor.
-
-Day 1–30: rule-based scoring (0–100) from mood, sleep, energy, learning trends.
-Day 31+:  Random Forest activates when >= 30 labeled samples exist.
+Burnout score: rules that add points (0–100) for mood, sleep, energy and learning trends.
+The thresholds are hand-picked, not learned from data and not a medical test.
 
 Risk levels:  low < 30,  medium 30–59,  high >= 60.
 """
@@ -55,11 +53,10 @@ def predict(
     factors: list[str] = []
     recs: list[str] = []
 
-    recent = checkins[:7]   # last 7 days
-
-    moods   = [c["mood"]        for c in recent if c.get("mood")        is not None]
-    sleeps  = [c["sleep_hours"] for c in recent if c.get("sleep_hours") is not None]
-    energies= [c["energy"]      for c in recent if c.get("energy")      is not None]
+    # The last 7 values of each kind: a check-in may name only one of them
+    moods, sleeps, energies = (
+        [c[key] for c in checkins if c.get(key) is not None][:7] for key in ("mood", "sleep_hours", "energy")
+    )
 
     # ── Mood ──────────────────────────────────────────────────────────────────
     if moods:

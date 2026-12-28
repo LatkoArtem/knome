@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from graph import queries as q
 
 router = APIRouter(prefix="/api/networth", tags=["networth"])
@@ -8,21 +8,21 @@ router = APIRouter(prefix="/api/networth", tags=["networth"])
 class AssetIn(BaseModel):
     name: str
     category: str = "other"
-    value: float = 0.0
+    value: float = Field(gt=0)
     currency: str = "UAH"
     notes: str = ""
 
 
 class AssetValueIn(BaseModel):
-    value: float
+    value: float = Field(ge=0)
 
 
 class DebtIn(BaseModel):
     name: str
     category: str = "loan"
-    amount: float = 0.0
+    amount: float = Field(gt=0)
     currency: str = "UAH"
-    interest_rate: float = 0.0
+    interest_rate: float = Field(0.0, ge=0)
     due_date: str = ""
 
 
@@ -78,20 +78,22 @@ async def summary(user_id: str):
     assets = q.get_assets(user_id)
     debts = q.get_debts(user_id, active_only=True)
 
-    total_assets = sum(a["value"] for a in assets)
-    total_debts = sum(d["amount"] for d in debts)
-    net_worth = total_assets - total_debts
-
-    by_category: dict[str, float] = {}
-    for a in assets:
-        by_category[a["category"]] = by_category.get(a["category"], 0) + a["value"]
-
+    # Each currency on its own: 1000 USD and 1000 UAH are not 2000 of anything
+    totals: dict[str, dict] = {}
+    for kind, records, field in (("total_assets", assets, "value"), ("total_debts", debts, "amount")):
+        for record in records:
+            of_currency = totals.setdefault(record["currency"], {"total_assets": 0, "total_debts": 0})
+            of_currency[kind] += record[field]
     return {
-        "total_assets": round(total_assets, 2),
-        "total_debts": round(total_debts, 2),
-        "net_worth": round(net_worth, 2),
         "asset_count": len(assets),
         "debt_count": len(debts),
-        "assets_by_category": by_category,
-        "currency": assets[0]["currency"] if assets else "UAH",
+        "by_currency": [
+            {
+                "currency": currency,
+                "total_assets": round(t["total_assets"], 2),
+                "total_debts": round(t["total_debts"], 2),
+                "net_worth": round(t["total_assets"] - t["total_debts"], 2),
+            }
+            for currency, t in totals.items()
+        ],
     }

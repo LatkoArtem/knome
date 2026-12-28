@@ -1,6 +1,9 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// The .env file is shared with the backend and lives in the root of the repository
+const { BACKEND_URL = 'http://localhost:8000' } = loadEnv('', '..', 'BACKEND_URL')
 
 export default defineConfig({
   plugins: [
@@ -9,9 +12,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Knome — Personal Life OS',
+        name: 'Knome',
         short_name: 'Knome',
-        description: 'Your personal AI life agent across all domains',
+        description: 'Personal assistant for learning, money and health',
         theme_color: '#09090B',
         background_color: '#09090B',
         display: 'standalone',
@@ -41,20 +44,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/ws/],
+        // Answers of the API are never cached: they hold health and money records
         runtimeCaching: [
-          {
-            urlPattern: /^http:\/\/localhost:8000\/api\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              networkTimeoutSeconds: 5,
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 60 * 60 * 24,
-              },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -80,11 +71,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:8000',
-      '/ws': {
-        target: 'ws://localhost:8000',
-        ws: true,
-      },
+      '/api': BACKEND_URL,
+      '/ws': { target: BACKEND_URL, ws: true },
     },
   },
 })

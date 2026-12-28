@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   MessageCircle, LayoutDashboard, BookOpen, Wallet, Heart,
@@ -6,13 +6,13 @@ import {
   Target, CreditCard, Scale, Home, Plane, Settings, LogOut, Zap
 } from 'lucide-react'
 import { useStore } from '../store'
+import { useSignOut } from '../hooks/useSignOut'
 
 export default function Sidebar() {
   const { t } = useTranslation()
   const userName  = useStore((s) => s.userName)
   const userEmail = useStore((s) => s.userEmail)
-  const logout    = useStore((s) => s.logout)
-  const navigate  = useNavigate()
+  const signOut   = useSignOut()
 
   const NAV = [
     { to: '/chat',         label: t('nav.chat'),         Icon: MessageCircle   },
@@ -61,7 +61,7 @@ export default function Sidebar() {
             {t('nav.settings')}
           </NavLink>
 
-          <button onClick={() => { logout(); navigate('/login') }} className="nav-item w-full mt-1" title={t('sidebar.logout_hint')}>
+          <button onClick={signOut} className="nav-item w-full mt-1" title={t('sidebar.logout_hint')}>
             <div className="w-6 h-6 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 text-xs font-semibold shrink-0">
               {initials}
             </div>
@@ -73,17 +73,17 @@ export default function Sidebar() {
 
       {/* ── Mobile Bottom Nav ────────────────────────────────── */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-zinc-950/95 backdrop-blur border-t border-white/[0.06]">
-        <div className="flex justify-around items-center h-14 px-1 max-w-lg mx-auto">
+        <div className="flex items-center h-14 px-1 overflow-x-auto">
           {[...NAV, { to: '/settings', label: t('nav.settings'), Icon: Settings }].map(({ to, label, Icon }) => (
             <NavLink key={to} to={to}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors duration-150 min-w-0 ${
+                `flex flex-col items-center gap-0.5 w-[72px] shrink-0 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors duration-150 ${
                   isActive ? 'text-blue-400' : 'text-zinc-500 hover:text-zinc-300'
                 }`
               }
             >
-              <Icon className="w-4.5 h-4.5" />
-              <span className="truncate">{label}</span>
+              <Icon className="w-5 h-5" />
+              <span className="truncate max-w-full">{label}</span>
             </NavLink>
           ))}
         </div>

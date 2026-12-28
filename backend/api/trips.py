@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import graph.queries as q
 
@@ -10,7 +10,7 @@ class TripIn(BaseModel):
     destination: str
     date_start: str = ""
     date_end: str = ""
-    budget: float = 0.0
+    budget: float = Field(0.0, ge=0)
     currency: str = "UAH"
     notes: str = ""
 

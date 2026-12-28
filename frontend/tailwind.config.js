@@ -23,6 +23,8 @@ export default {
           700: '#1D4ED8',
         },
       },
+      // Small grey text on black: the stock zinc 500-700 has a contrast of 1.7 to 3.7, these have 5 and more
+      textColor: { zinc: { 500: '#9b9ba5', 600: '#8b8b95', 700: '#8b8b95' } },
       borderColor: {
         subtle: 'rgba(255,255,255,0.06)',
       },
