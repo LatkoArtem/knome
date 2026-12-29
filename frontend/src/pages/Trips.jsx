@@ -3,6 +3,7 @@ import { Plane, Plus, X, MapPin, Calendar, Wallet, CheckCircle2, Clock, Luggage 
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { number, shortDate } from '../format'
 
 const CURRENCIES = ['UAH', 'USD', 'EUR', 'GBP', 'PLN']
 
@@ -16,13 +17,13 @@ const NEXT_STATUS = { planned: 'ongoing', ongoing: 'done' }
 
 function fmt(n, cur) {
   if (!n) return ''
-  return Number(n).toLocaleString('uk-UA', { maximumFractionDigits: 0 }) + ' ' + cur
+  return `${number(n)} ${cur}`
 }
 
 function dateRange(ds, de) {
   if (!ds && !de) return null
-  if (!de) return ds
-  return `${ds} → ${de}`
+  if (!de) return shortDate(ds)
+  return `${shortDate(ds)} – ${shortDate(de)}`
 }
 
 function StatCard({ label, value, color = 'text-zinc-100' }) {
@@ -107,8 +108,8 @@ export default function Trips() {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
         <StatCard label={t('trips.stat_total')}    value={trips.length} />
-        <StatCard label={t('trips.stat_upcoming')} value={upcoming} color="text-blue-400" />
-        <StatCard label={t('trips.stat_done')}     value={done}     color="text-emerald-400" />
+        <StatCard label={t('trips.stat_upcoming')} value={upcoming} color="text-zinc-50" />
+        <StatCard label={t('trips.stat_done')}     value={done}     color="text-zinc-50" />
       </div>
 
       {/* Toolbar */}
@@ -139,7 +140,7 @@ export default function Trips() {
 
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-zinc-500 shrink-0" />
-            <input
+            <input aria-label={t('trips.dest_placeholder')}
               value={destination}
               onChange={e => setDest(e.target.value)}
               placeholder={t('trips.dest_placeholder')}
@@ -151,12 +152,12 @@ export default function Trips() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.date_start')}</label>
-              <input type="date" value={dateStart} onChange={e => setDateStart(e.target.value)}
+              <input aria-label={t('trips.date_start')} type="date" value={dateStart} onChange={e => setDateStart(e.target.value)}
                 className="input w-full text-sm" />
             </div>
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.date_end')}</label>
-              <input type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)}
+              <input aria-label={t('trips.date_end')} type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)}
                 className="input w-full text-sm" />
             </div>
           </div>
@@ -164,7 +165,7 @@ export default function Trips() {
           <div className="flex gap-3">
             <div className="flex-1">
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.budget')}</label>
-              <input
+              <input aria-label={t('trips.budget')}
                 type="number" min="0" value={budget} onChange={e => setBudget(e.target.value)}
                 placeholder="0"
                 className="input w-full text-sm"
@@ -172,13 +173,13 @@ export default function Trips() {
             </div>
             <div className="w-28">
               <label className="text-2xs text-zinc-500 mb-1 block">{t('trips.currency')}</label>
-              <select value={currency} onChange={e => setCurrency(e.target.value)} className="input w-full text-sm">
+              <select aria-label={t('trips.currency')} value={currency} onChange={e => setCurrency(e.target.value)} className="input w-full text-sm">
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
           </div>
 
-          <textarea
+          <textarea aria-label={t('trips.currency')}
             value={notes} onChange={e => setNotes(e.target.value)}
             placeholder={t('trips.notes_placeholder')}
             rows={2}
@@ -214,10 +215,10 @@ export default function Trips() {
                   {/* Icon */}
                   <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0 mt-0.5">
                     {trip.status === 'done'
-                      ? <CheckCircle2 className="w-4.5 h-4.5 text-emerald-400" />
+                      ? <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                       : trip.status === 'ongoing'
-                      ? <Luggage className="w-4.5 h-4.5 text-amber-400" />
-                      : <Plane className="w-4.5 h-4.5 text-blue-400" />
+                      ? <Luggage className="w-5 h-5 text-amber-400" />
+                      : <Plane className="w-5 h-5 text-blue-400" />
                     }
                   </div>
 
@@ -251,20 +252,9 @@ export default function Trips() {
                   {/* Actions */}
                   <div className="flex items-center gap-1 shrink-0">
                     {canAdvance && (
-                      <button
-                        onClick={() => advanceStatus(trip)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-xs text-zinc-500 hover:text-blue-400 px-2 py-1 rounded-lg hover:bg-blue-500/10 border border-transparent hover:border-blue-500/20"
-                        title={t('trips.btn_advance')}
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                      </button>
+                      <button onClick={() => advanceStatus(trip)} className="btn-icon shrink-0" title={t('trips.btn_advance')} aria-label={`${t('trips.btn_advance')}: ${trip.destination}`}><Clock className="w-4 h-4" /></button>
                     )}
-                    <button
-                      onClick={() => del(trip.id)}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400 p-1"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                    <button onClick={() => del(trip.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: trip.destination })}><X className="w-4 h-4" /></button>
                   </div>
                 </div>
               </div>

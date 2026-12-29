@@ -19,7 +19,6 @@ export default class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center min-h-screen px-6 text-center">
-          <div className="text-4xl mb-4">⚠️</div>
           <h2 className="text-lg font-semibold text-zinc-100 mb-2">
             {i18n.t('error.title')}
           </h2>
@@ -27,8 +26,8 @@ export default class ErrorBoundary extends Component {
             {this.state.error?.message || i18n.t('error.unknown')}
           </p>
           <button
-            onClick={() => { this.setState({ hasError: false, error: null }); window.location.href = '/chat' }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium"
+            onClick={() => { this.setState({ hasError: false, error: null }); window.location.href = import.meta.env.BASE_URL }}
+            className="btn-primary"
           >
             {i18n.t('error.back')}
           </button>

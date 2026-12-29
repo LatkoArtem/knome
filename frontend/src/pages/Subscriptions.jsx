@@ -3,6 +3,7 @@ import { CreditCard, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { shortDate } from '../format'
 
 const CYCLES = ['monthly', 'yearly', 'weekly']
 const CATEGORIES = ['entertainment', 'productivity', 'health', 'education', 'cloud', 'other']
@@ -109,8 +110,8 @@ export default function Subscriptions() {
       <div className="space-y-4">
         {/* Stats */}
         <div className="grid grid-cols-2 gap-3">
-          <div className="card p-4 text-center accent-emerald">
-            <p className="text-3xl font-bold text-emerald-400">{subs.length}</p>
+          <div className="card p-4 text-center">
+            <p className="text-3xl font-bold text-zinc-50">{subs.length}</p>
             <p className="text-2xs text-zinc-600 mt-1">{t('subscriptions.stat_count')}</p>
           </div>
           <div className="card p-4 text-center">
@@ -128,7 +129,7 @@ export default function Subscriptions() {
         {showForm && (
           <div className="card p-5 animate-fade-in">
             <div className="space-y-3">
-              <input
+              <input aria-label={t('subscriptions.form_name_placeholder')}
                 value={name}
                 onChange={e => setName(e.target.value)}
                 placeholder={t('subscriptions.form_name_placeholder')}
@@ -136,7 +137,7 @@ export default function Subscriptions() {
                 autoFocus
               />
               <div className="flex gap-2">
-                <input
+                <input aria-label={t('subscriptions.form_amount')}
                   type="number"
                   value={amount}
                   onChange={e => setAmount(e.target.value)}
@@ -146,7 +147,7 @@ export default function Subscriptions() {
                   step={0.01}
                 />
                 <input
-                  type="date"
+                  type="date" aria-label={t('action.next_payment')}
                   value={nextBilling}
                   onChange={e => setNextBilling(e.target.value)}
                   className="input flex-1 text-zinc-400"
@@ -217,7 +218,7 @@ export default function Subscriptions() {
                         {catLabel(sub.category)}
                       </span>
                       <span className="text-2xs text-zinc-600">{cycleLabel(sub.billing_cycle)}</span>
-                      {sub.next_billing && <span className="text-2xs text-zinc-700 tabular-nums hidden sm:block">{sub.next_billing?.slice(0, 10)}</span>}
+                      {sub.next_billing && <span className="text-2xs text-zinc-700 tabular-nums hidden sm:block">{shortDate(sub.next_billing)}</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 ml-auto">
@@ -230,7 +231,7 @@ export default function Subscriptions() {
                     <button
                       onClick={() => deactivate(sub.id)}
                       disabled={deactivating === sub.id}
-                      className="opacity-0 group-hover:opacity-100 text-2xs text-zinc-600 hover:text-red-400 transition-all border border-zinc-800 hover:border-red-500/30 px-2 py-1 rounded-md"
+                      className="btn-outline !px-3"
                     >
                       {deactivating === sub.id ? '...' : t('subscriptions.btn_deactivate')}
                     </button>

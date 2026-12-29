@@ -65,6 +65,7 @@ class AuthResponse(BaseModel):
 class TokenResponse(BaseModel):
     user_id: str
     token: str
+    name: str | None = None
 
 
 def _hash(token: str) -> str:
@@ -127,7 +128,7 @@ async def demo(request: Request, response: Response):
     """A guest session with invented data, a new one each time. Everything in it can be changed or deleted."""
     # ponytail: nobody deletes these guests, clean them up by created_at if a public server fills with them
     user_id = create_demo_user()
-    return TokenResponse(user_id=user_id, token=_start_session(response, user_id))
+    return TokenResponse(user_id=user_id, token=_start_session(response, user_id), name=get_user(user_id)["name"])
 
 
 @router.post("/refresh", response_model=TokenResponse)

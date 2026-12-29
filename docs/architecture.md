@@ -4,8 +4,8 @@ How Knome works inside, what to know before changing it, and what the first plan
 
 ## From a message to a record
 
-1. The browser opens `/ws/chat/{user_id}` and sends `{"auth": "<access token>"}` as the first message. A browser cannot add headers to a WebSocket, and a token in the address would end up in the server log. A wrong or expired token closes the socket with code 4401, and the client takes a new token and connects again.
-2. The server answers `{"ready": true}` and accepts messages like `{"text": "..."}`.
+1. The browser opens `/ws/chat/{user_id}` and sends `{"auth": "<access token>", "lang": "en"}` as the first message. A browser cannot add headers to a WebSocket, and a token in the address would end up in the server log. A wrong or expired token closes the socket with code 4401, and the client takes a new token and connects again.
+2. The server answers `{"ready": true}` and accepts messages like `{"text": "...", "lang": "en"}`. The language of the interface decides the language of the answer.
 3. A new user goes through the onboarding graph in `backend/agents/onboarding.py`: name, areas of interest, one question for each area.
 4. Everyone else goes through `backend/agents/orchestrator.py`. An amount of money next to a word like "spent" goes straight to the finance agent, a finished task or workout to its own agent, and "buy milk" to the shopping list. For any other message it counts keywords for each area, picks the area with the most hits and calls its agent. Without any hits a general agent answers. A message that starts with "задача:" or "add task" is always a task. A message longer than 4000 characters is refused.
 5. The agent leaves out the parts of the message that did not happen (see below), reads the numbers out of the rest with regular expressions, saves the record and builds an answer from a template. If Ollama has the model, the model gets the facts and adds its own text to the answers about learning, money, health and general questions. The answers that confirm a task, a workout, a purchase, gratitude or a contact are always the template. The records never depend on the model, except the category of an expense without a single known keyword.
@@ -40,7 +40,7 @@ A finished task closes only the task that the message names: the same words, or 
 
 ## Calculations
 
-A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the burnout score, in the reminders or on the chart. A journal entry from the chat has no mood and no energy at all. The duration of a workout works the same way: without it the workout counts, its minutes do not. Exercises sent on their own, like "bench 80kg 4x5", are added to the workout saved for that day. If there is none, they make a new one. `parse_exercise` in `backend/agents/workout.py` reads each of them, and also each line of the form on the workout page. A line without sets is saved as a name only.
+A check-in keeps only the values that the message names. The others are NULL and do not count in averages, in the tiredness score, in the reminders or on the chart. A journal entry from the chat has no mood and no energy at all. The duration of a workout works the same way: without it the workout counts, its minutes do not. Exercises sent on their own, like "bench 80kg 4x5", are added to the workout saved for that day. If there is none, they make a new one. `parse_exercise` in `backend/agents/workout.py` reads each of them, and also each line of the form on the workout page. A line without sets is saved as a name only.
 
 `backend/agents/duration.py` reads every duration: "1.5 hours", "1 год 30 хв", "45 min". Only pages turn into minutes by a guess, and the answer says so.
 
@@ -50,23 +50,25 @@ None of these is a trained model.
 
 | What | How | Where |
 |---|---|---|
-| Burnout score | points for low mood, short sleep, low energy and a drop in learning, thresholds chosen by hand | `backend/ml/burnout.py` |
-| Spending forecast | average per day in each category, times 30 | `backend/ml/forecasting.py` |
+| Tiredness score | points for low mood, short sleep, low energy and a drop in learning, thresholds chosen by hand | `backend/ml/burnout.py` |
+| Spending forecast | monthly payments on their dates plus the average of the same weekday over 12 weeks; the same method is tried on 30-day periods that are over | `backend/ml/forecasting.py` |
 | Spending category | stems of keywords at the start of a word; the language model, if there is one, only when no keyword is found | `backend/ml/classifier.py` |
 | Review dates | the SM-2 algorithm; all sessions on a topic in one day are one repetition | `backend/ml/sm2.py` |
 | Links between areas | rules, for example a short night and less than an hour of learning in the same week | `backend/graph/queries.py`, `backend/llm/insights.py` |
 
 ## Messages that Knome sends first
 
-APScheduler in `backend/triggers/engine.py` runs three jobs in Kyiv time: a reminder to check in at 09:00, a weekly summary on Sunday at 10:00, and a scan every 15 minutes for four signs. The signs are three days without learning, four check-ins in a row with a low mood, spending at least twice the daily average of the last week, and a high burnout score. A user gets at most two such messages a day and never the same kind twice.
+APScheduler in `backend/triggers/engine.py` runs three jobs in Kyiv time: a reminder to check in at 09:00, a weekly summary on Sunday at 10:00, and a scan every 15 minutes for four signs. The signs are three days without learning, four check-ins in a row with a low mood, spending at least twice the daily average of the last week, and a high tiredness score. A user gets at most two such messages a day and never the same kind twice.
 
 ## Good to know
 
 - Every change that a page sends, except the connection to Monobank, goes through `sendChange` in `frontend/src/api.js`. It returns `false` if the server refused the change or did not answer, and shows a message on the page. A form is cleared only after `true`.
 - `$desc` is a reserved word in Kuzu. Name the parameter differently, for example `$tx_desc`.
 - Only one process can open a Kuzu database. Stop the server before you run `seed.py`, and do not start several workers.
+- `backend/lang.py` keeps the language of a request in a context variable. Every text for the user is written as `say("українською", "in English")`.
+- `GET /api/today/{user_id}` gives the numbers next to the chat in one request. The page asks for it again after every answer and marks what has changed.
+- `npm run build -- --mode demo` builds the site for GitHub Pages. A new Python package in the server needs a line in `frontend/src/browser`, and `backend/tests/test_browser_demo.py` fails without it.
 - Dates are stored as local time with an offset, because "today" means the day of the user.
-- `text-2xs` lives in `@layer utilities`, so `@apply` cannot use it inside `@layer components`.
 
 ## Planned and not built
 

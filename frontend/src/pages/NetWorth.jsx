@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, TrendingUp, TrendingDown, Scale } from 'lucide-react'
+import { Banknote, Bitcoin, Building2, Car, Check, CreditCard, House, Landmark, Package, Plus, Receipt, Scale, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
+import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
@@ -7,16 +8,19 @@ import { api, sendChange } from '../api'
 const ASSET_CATS = ['cash', 'real_estate', 'investment', 'vehicle', 'crypto', 'other_asset']
 const DEBT_CATS  = ['loan', 'credit_card', 'mortgage', 'other_debt']
 
-const ASSET_ICONS = {
-  cash: '💵', real_estate: '🏠', investment: '📈', vehicle: '🚗', crypto: '₿', other_asset: '📦',
+const ICONS = {
+  cash: Banknote, real_estate: Building2, investment: TrendingUp, vehicle: Car, crypto: Bitcoin, other_asset: Package,
+  loan: Landmark, credit_card: CreditCard, mortgage: House, other_debt: Receipt,
 }
-const DEBT_ICONS = {
-  loan: '🏦', credit_card: '💳', mortgage: '🏡', other_debt: '📋',
+
+function CategoryIcon({ category }) {
+  const Icon = ICONS[category] ?? Package
+  return <Icon className="w-5 h-5 shrink-0 text-zinc-400" />
 }
 
 function fmt(n, currency = 'UAH') {
   if (n == null) return '—'
-  return `${n.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} ${currency}`
+  return `${n.toLocaleString(i18n.language === 'ua' ? 'uk-UA' : 'en-GB', { maximumFractionDigits: 0 })} ${currency}`
 }
 
 export default function NetWorth() {
@@ -104,7 +108,7 @@ export default function NetWorth() {
       </div>
 
       {/* Net Worth summary */}
-      <div className="card p-5 mb-4 accent-blue">
+      <div className="card p-5 mb-4">
         <div className="flex items-center gap-2 mb-4">
           <div className="w-8 h-8 rounded-lg bg-blue-500/15 flex items-center justify-center">
             <Scale className="w-4 h-4 text-blue-400" />
@@ -116,15 +120,15 @@ export default function NetWorth() {
             <div key={currency}>
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-emerald-500/8 rounded-xl p-3.5 border border-white/[0.04]">
-                  <p className="text-2xs text-zinc-500 mb-1.5">↑ {t('networth.total_assets')}</p>
+                  <p className="text-2xs text-zinc-500 mb-1.5">{t('networth.total_assets')}</p>
                   <p className="text-lg font-bold text-emerald-400 leading-none tabular-nums">{fmt(total_assets, currency)}</p>
                 </div>
                 <div className="bg-red-500/8 rounded-xl p-3.5 border border-white/[0.04]">
-                  <p className="text-2xs text-zinc-500 mb-1.5">↓ {t('networth.total_debts')}</p>
+                  <p className="text-2xs text-zinc-500 mb-1.5">{t('networth.total_debts')}</p>
                   <p className="text-lg font-bold text-red-400 leading-none tabular-nums">{fmt(total_debts, currency)}</p>
                 </div>
                 <div className="bg-blue-500/8 rounded-xl p-3.5 border border-white/[0.04]">
-                  <p className="text-2xs text-zinc-500 mb-1.5">= {t('networth.net_worth_label')}</p>
+                  <p className="text-2xs text-zinc-500 mb-1.5">{t('networth.net_worth_label')}</p>
                   <p className={`text-lg font-bold leading-none tabular-nums ${net_worth >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                     {fmt(net_worth, currency)}
                   </p>
@@ -178,19 +182,19 @@ export default function NetWorth() {
             <div className="card p-5 animate-fade-in">
               <h3 className="text-sm font-medium text-zinc-200 mb-4">{t('networth.asset_form_title')}</h3>
               <div className="space-y-3">
-                <input value={aName} onChange={e => setAName(e.target.value)}
+                <input aria-label={t('networth.asset_name_placeholder')} value={aName} onChange={e => setAName(e.target.value)}
                   placeholder={t('networth.asset_name_placeholder')} className="input" />
                 <div className="flex gap-2">
-                  <select value={aCat} onChange={e => setACat(e.target.value)} className="input flex-1 bg-zinc-900 text-sm">
+                  <select aria-label={t('action.category')} value={aCat} onChange={e => setACat(e.target.value)} className="input flex-1 bg-zinc-900 text-sm">
                     {ASSET_CATS.map(c => <option key={c} value={c}>{ASSET_ICONS[c]} {t(`networth.cat_${c}`)}</option>)}
                   </select>
-                  <select value={aCur} onChange={e => setACur(e.target.value)} className="input w-24 bg-zinc-900 text-sm">
+                  <select aria-label={t('action.currency')} value={aCur} onChange={e => setACur(e.target.value)} className="input w-24 bg-zinc-900 text-sm">
                     {['UAH','USD','EUR'].map(c => <option key={c}>{c}</option>)}
                   </select>
                 </div>
-                <input type="number" min="0" value={aVal} onChange={e => setAVal(e.target.value)}
+                <input aria-label={t('networth.asset_value')} type="number" min="0" value={aVal} onChange={e => setAVal(e.target.value)}
                   placeholder={t('networth.asset_value')} className="input" />
-                <input value={aNotes} onChange={e => setANotes(e.target.value)}
+                <input aria-label={t('networth.asset_notes')} value={aNotes} onChange={e => setANotes(e.target.value)}
                   placeholder={t('networth.asset_notes')} className="input" />
                 <div className="flex gap-2">
                   <button onClick={addAsset} disabled={saving || !aName.trim() || !(aVal > 0)} className="btn-primary flex-1">
@@ -207,7 +211,7 @@ export default function NetWorth() {
               <ul className="divide-y divide-white/[0.04]">
                 {assets.map(a => (
                   <li key={a.id} className="flex items-center gap-3 px-5 py-3.5 hover:bg-zinc-800/20 transition-colors group">
-                    <span className="text-xl shrink-0">{ASSET_ICONS[a.category] || '📦'}</span>
+                    <CategoryIcon category={a.category} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-zinc-200 font-medium">{a.name}</p>
                       <p className="text-2xs text-zinc-500">{t(`networth.cat_${a.category}`)}</p>
@@ -215,10 +219,7 @@ export default function NetWorth() {
                     <div className="text-right shrink-0">
                       <p className="text-sm font-bold text-emerald-400 tabular-nums">{fmt(a.value, a.currency)}</p>
                     </div>
-                    <button onClick={() => deleteAsset(a.id)}
-                      className="opacity-0 group-hover:opacity-100 text-zinc-600 hover:text-red-400 transition-all ml-1">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <button onClick={() => deleteAsset(a.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: a.name })}><Trash2 className="w-4 h-4" /></button>
                   </li>
                 ))}
               </ul>
@@ -246,23 +247,23 @@ export default function NetWorth() {
             <div className="card p-5 animate-fade-in">
               <h3 className="text-sm font-medium text-zinc-200 mb-4">{t('networth.debt_form_title')}</h3>
               <div className="space-y-3">
-                <input value={dName} onChange={e => setDName(e.target.value)}
+                <input aria-label={t('networth.debt_name_placeholder')} value={dName} onChange={e => setDName(e.target.value)}
                   placeholder={t('networth.debt_name_placeholder')} className="input" />
                 <div className="flex gap-2">
-                  <select value={dCat} onChange={e => setDCat(e.target.value)} className="input flex-1 bg-zinc-900 text-sm">
+                  <select aria-label={t('action.category')} value={dCat} onChange={e => setDCat(e.target.value)} className="input flex-1 bg-zinc-900 text-sm">
                     {DEBT_CATS.map(c => <option key={c} value={c}>{DEBT_ICONS[c]} {t(`networth.cat_${c}`)}</option>)}
                   </select>
-                  <select value={dCur} onChange={e => setDCur(e.target.value)} className="input w-24 bg-zinc-900 text-sm">
+                  <select aria-label={t('action.currency')} value={dCur} onChange={e => setDCur(e.target.value)} className="input w-24 bg-zinc-900 text-sm">
                     {['UAH','USD','EUR'].map(c => <option key={c}>{c}</option>)}
                   </select>
                 </div>
                 <div className="flex gap-2">
-                  <input type="number" min="0" value={dAmt} onChange={e => setDAmt(e.target.value)}
+                  <input aria-label={t('networth.debt_amount')} type="number" min="0" value={dAmt} onChange={e => setDAmt(e.target.value)}
                     placeholder={t('networth.debt_amount')} className="input flex-1" />
-                  <input type="number" min="0" step="0.1" value={dRate} onChange={e => setDRate(e.target.value)}
+                  <input aria-label={t('networth.debt_interest')} type="number" min="0" step="0.1" value={dRate} onChange={e => setDRate(e.target.value)}
                     placeholder={t('networth.debt_interest')} className="input w-28" />
                 </div>
-                <input type="date" value={dDue} onChange={e => setDDue(e.target.value)} className="input" />
+                <input type="date" aria-label={t('action.due')} value={dDue} onChange={e => setDDue(e.target.value)} className="input" />
                 <div className="flex gap-2">
                   <button onClick={addDebt} disabled={saving || !dName.trim() || !(dAmt > 0)} className="btn-primary flex-1">
                     {saving ? t('networth.btn_saving') : t('networth.debt_btn_save')}
@@ -279,7 +280,7 @@ export default function NetWorth() {
               <ul className="divide-y divide-white/[0.04]">
                 {activeDebts.map(d => (
                   <li key={d.id} className="flex items-center gap-3 px-5 py-3.5 hover:bg-zinc-800/20 transition-colors group">
-                    <span className="text-xl shrink-0">{DEBT_ICONS[d.category] || '📋'}</span>
+                    <CategoryIcon category={d.category} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-zinc-200 font-medium">{d.name}</p>
                       <p className="text-2xs text-zinc-500">
@@ -291,15 +292,9 @@ export default function NetWorth() {
                     <div className="text-right shrink-0">
                       <p className="text-sm font-bold text-red-400 tabular-nums">{fmt(d.amount, d.currency)}</p>
                     </div>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                      <button onClick={() => markPaid(d.id)}
-                        className="text-emerald-600 hover:text-emerald-400 transition-colors text-xs px-2 py-1 rounded-md hover:bg-emerald-500/10">
-                        ✓
-                      </button>
-                      <button onClick={() => deleteDebt(d.id)}
-                        className="text-zinc-600 hover:text-red-400 transition-colors">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="flex items-center">
+                      <button onClick={() => markPaid(d.id)} className="btn-icon shrink-0" aria-label={t('action.paid', { name: d.name })}><Check className="w-4 h-4" /></button>
+                      <button onClick={() => deleteDebt(d.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: d.name })}><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </li>
                 ))}
@@ -315,14 +310,14 @@ export default function NetWorth() {
 
           {/* Paid debts */}
           {paidDebts.length > 0 && (
-            <div className="card overflow-hidden opacity-50">
+            <div className="card overflow-hidden opacity-75">
               <div className="px-5 py-2 border-b border-white/[0.04]">
                 <p className="text-2xs text-zinc-600 uppercase tracking-wide">{t('networth.debt_btn_paid')} ({paidDebts.length})</p>
               </div>
               <ul className="divide-y divide-white/[0.03]">
                 {paidDebts.map(d => (
                   <li key={d.id} className="flex items-center gap-3 px-5 py-3">
-                    <span className="text-base shrink-0 grayscale">{DEBT_ICONS[d.category] || '📋'}</span>
+                    <CategoryIcon category={d.category} />
                     <p className="text-sm text-zinc-600 line-through flex-1">{d.name}</p>
                     <p className="text-xs text-zinc-700 tabular-nums">{fmt(d.amount, d.currency)}</p>
                   </li>

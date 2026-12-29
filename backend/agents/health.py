@@ -129,8 +129,8 @@ def _log_checkin(
     short = sleep is not None and sleep < 6
     parts = [
         say(
-            "Сон: не вказано" if sleep is None else f"Сон: {sleep}г" + (" (замало!)" if short else ""),
-            "Sleep: not given" if sleep is None else f"Sleep: {sleep} h" + (" (too little)" if short else ""),
+            "Сон: не вказано" if sleep is None else f"Сон: {sleep:g} год" + (" (замало!)" if short else ""),
+            "Sleep: not given" if sleep is None else f"Sleep: {sleep:g} h" + (" (too little)" if short else ""),
         ),
         say("Настрій: не вказано" if mood is None else f"Настрій: {mood}/10", "Mood: not given" if mood is None else f"Mood: {mood}/10"),
         say("Енергія: не вказано" if energy is None else f"Енергія: {energy}/10", "Energy: not given" if energy is None else f"Energy: {energy}/10"),
@@ -142,7 +142,7 @@ def _log_checkin(
         facts.append(f"mood {mood}/10")
     if energy is not None:
         facts.append(f"energy {energy}/10")
-    return say("Check-in записано!", "Check-in saved.") + f"{day_note(when)}\n" + " | ".join(parts), f"Logged health check-in: {', '.join(facts)}. Saved."
+    return say("Записано.", "Saved.") + f"{day_note(when)}\n" + " | ".join(parts), f"Logged health check-in: {', '.join(facts)}. Saved."
 
 
 async def process(user_message: str, user_id: str, context: dict | None = None) -> tuple[str, list]:
@@ -185,7 +185,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
                 "Зроби чекін щоб відстежити стан здоров'я:\n"
                 "«Спав N годин, настрій X, енергія Y»",
                 "Being tired often is a sign to look at your sleep and rest.\n"
-                "Write a check-in, so that the trend is visible:\n"
+                "Write it down, so that the trend is visible:\n"
                 "«Slept N hours, mood X, energy Y»",
             )
         elif is_negative:
@@ -194,13 +194,13 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
                 "Зроби швидкий чекін — це допоможе мені відстежити твій настрій і сон:\n"
                 "«Спав 7 годин, настрій 4, енергія 3»",
                 "It sounds like a hard day.\n"
-                "A short check-in helps to follow your mood and sleep:\n"
+                "A short note helps to follow your mood and sleep:\n"
                 "«Slept 7 hours, mood 4, energy 3»",
             )
         else:
             fallback = say(
                 "Розкажи про сон і настрій! Зроби чекін:\n«Спав 7 годин, настрій 8, енергія 7»",
-                "How did you sleep and how do you feel? Write a check-in:\n«Slept 7 hours, mood 8, energy 7»",
+                "How did you sleep and how do you feel? For example:\n«Slept 7 hours, mood 8, energy 7»",
             )
         action = "User mentioned feeling unwell/tired. Ask for check-in: sleep hours, mood 1-10, energy 1-10."
         response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
@@ -211,7 +211,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     if any(w in text for w in _SUMMARY_KW):
         checkins = get_recent_checkins(user_id, since=days_ago(6))
         if not checkins:
-            fallback = say("Цього тижня check-in ще не записувався. Спробуй: «Спав 7 годин, настрій 8»", "There is no check-in this week yet. Try: «Slept 7 hours, mood 8»")
+            fallback = say("Цього тижня записів про сон і настрій ще немає. Спробуй: «Спав 7 годин, настрій 8»", "There are no notes about sleep and mood this week yet. Try: «Slept 7 hours, mood 8»")
             action = "User asked for health summary but no check-ins recorded yet."
             response = await llm_respond(HEALTH_SYSTEM, _llm_prompt(action, user_message, context))
             return response or fallback, []
@@ -219,12 +219,12 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         fallback = say(
             f"Здоров'я за тиждень:\n"
             f"• Середній настрій: {'не вказано' if avg_mood is None else f'{avg_mood}/10'}\n"
-            f"• Середній сон: {'не вказано' if avg_sleep is None else f'{avg_sleep}г'}\n"
-            f"• Check-in записів: {len(checkins)}",
+            f"• Середній сон: {'не вказано' if avg_sleep is None else f'{avg_sleep:g} год'}\n"
+            f"• Записів: {len(checkins)}",
             f"Your health this week:\n"
             f"• Average mood: {'not given' if avg_mood is None else f'{avg_mood}/10'}\n"
-            f"• Average sleep: {'not given' if avg_sleep is None else f'{avg_sleep} h'}\n"
-            f"• Check-ins: {len(checkins)}",
+            f"• Average sleep: {'not given' if avg_sleep is None else f'{avg_sleep:g} h'}\n"
+            f"• Records: {len(checkins)}",
         )
         action = (
             f"User requested health summary. "
@@ -240,7 +240,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             "Зроби чекін щоб відстежити стан:\n"
             "«Спав N годин, настрій X, енергія Y»",
             "Being tired is a sign that you need rest and sleep.\n"
-            "Write a check-in, so that the trend is visible:\n"
+            "Write it down, so that the trend is visible:\n"
             "«Slept N hours, mood X, energy Y»",
         )
     else:

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, logout, sendChange } from '../api'
 import { useSignOut } from '../hooks/useSignOut'
+import Language from '../components/Language'
 
 function Section({ title, children }) {
   return (
@@ -35,8 +36,7 @@ export default function Settings() {
   const userId = useStore((s) => s.userId)
   const userName = useStore((s) => s.userName)
   const userEmail = useStore((s) => s.userEmail)
-  const language = useStore((s) => s.language)
-  const setLanguage = useStore((s) => s.setLanguage)
+  const isDemo = useStore((s) => s.isDemo)
 
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -63,13 +63,13 @@ export default function Settings() {
     if (ok) { logout(); navigate('/login') }
   }
 
-  const initials = (userName || userEmail || 'U')[0].toUpperCase()
-  const displayName = userName || userEmail?.split('@')[0] || 'User'
+  const initials = (userName || userEmail || 'K')[0].toUpperCase()
+  const displayName = userName || userEmail?.split('@')[0] || 'Knome'
 
   return (
-    <div className="px-4 sm:px-6 py-6 max-w-2xl mx-auto">
+    <div className="page-narrow">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-zinc-100 tracking-tight">{t('settings.title')}</h1>
+        <h1 className="page-title">{t('settings.title')}</h1>
         <p className="text-sm text-zinc-500 mt-0.5">{t('settings.subtitle')}</p>
       </div>
 
@@ -82,7 +82,7 @@ export default function Settings() {
             </div>
             <div>
               <p className="text-base font-semibold text-zinc-100">{displayName}</p>
-              <p className="text-sm text-zinc-500">{userEmail || userId?.slice(0, 16)}</p>
+              <p className="text-sm text-zinc-500">{userEmail || t(isDemo ? 'settings.demo' : 'settings.guest')}</p>
             </div>
           </div>
         </div>
@@ -93,10 +93,7 @@ export default function Settings() {
             label={t('settings.lang_label')}
             description={t('settings.lang_sub')}
             action={
-              <button onClick={() => setLanguage(language === 'ua' ? 'en' : 'ua')}
-                className="btn-outline text-xs px-3 py-1.5">
-                {language === 'ua' ? t('settings.lang_ua') : t('settings.lang_en')}
-              </button>
+              <Language className="btn-outline" />
             }
           />
         </Section>
@@ -107,7 +104,7 @@ export default function Settings() {
             label={t('settings.export_label')}
             description={t('settings.export_sub')}
             action={
-              <button onClick={handleExport} disabled={exporting} className="btn-outline text-xs px-3 py-1.5">
+              <button onClick={handleExport} disabled={exporting} className="btn-outline">
                 {exporting ? t('settings.export_loading') : t('settings.export_btn')}
               </button>
             }
@@ -118,9 +115,9 @@ export default function Settings() {
         <Section title={t('settings.account_title')}>
           <Row
             label={t('settings.logout_label')}
-            description={t(userEmail ? 'settings.logout_sub' : 'settings.logout_sub_guest')}
+            description={t(isDemo ? 'settings.logout_sub_demo' : userEmail ? 'settings.logout_sub' : 'settings.logout_sub_guest')}
             action={
-              <button onClick={signOut} className="btn-ghost text-xs px-3 py-1.5">
+              <button onClick={signOut} className="btn-outline">
                 {t('settings.logout_btn')}
               </button>
             }
@@ -130,7 +127,7 @@ export default function Settings() {
         {/* Danger */}
         <div className="card border-red-500/10 overflow-hidden">
           <div className="px-5 py-3 border-b border-red-500/10">
-            <p className="section-label text-red-500/70">{t('settings.danger_title')}</p>
+            <p className="section-label text-red-300">{t('settings.danger_title')}</p>
           </div>
           <div className="px-5 py-4">
             {!confirmDelete ? (
@@ -157,7 +154,6 @@ export default function Settings() {
           </div>
         </div>
 
-        <p className="text-center text-xs text-zinc-700 pb-2">{t('settings.version')}</p>
       </div>
     </div>
   )

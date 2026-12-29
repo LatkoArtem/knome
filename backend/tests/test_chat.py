@@ -73,8 +73,8 @@ def test_only_this_month_counts_in_the_total_and_in_the_limit(person):
 def test_every_expense_that_the_app_suggests_has_a_category():
     root = Path(__file__).parent.parent.parent
     agents = " ".join(path.read_text("utf-8") for path in (root / "backend/agents").glob("*.py"))
-    chat_page = (root / "frontend/src/pages/Chat.jsx").read_text("utf-8")
-    phrases = re.findall(r"«([^»{]+)»", agents) + re.findall(r"text: '([^']+)'", chat_page)
+    texts = [json.loads((root / f"frontend/src/locales/{code}.json").read_text("utf-8"))["chat"] for code in ("ua", "en")]
+    phrases = re.findall(r"«([^»{]+)»", agents) + [t[key] for t in texts for key in t if key.startswith("example_")]
     categories = {phrase: classify_sync(phrase) for phrase in phrases if is_expense(phrase)}
     assert len(categories) >= 5 and "інше" not in categories.values(), categories
 

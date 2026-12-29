@@ -1,113 +1,111 @@
-import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { Zap } from 'lucide-react'
+import { languageHeader } from '../api'
+import Language from '../components/Language'
+import Logo from '../components/Logo'
+import galaxy from '../images/galaxy.webp'
+
+const IN_BROWSER = import.meta.env.VITE_DEMO // the server runs in the tab, so an account would live as long as the tab
 
 export default function Login() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const setAuth = useStore((s) => s.setAuth)
-  const [mode, setMode] = useState('login')
+  const [mode, setMode] = useState(null) // null: only the buttons, 'login' or 'register': the form
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(null)
+
+  useEffect(() => { import('./Today') }, []) // the next page, while this one is being read
 
   const field = (key) => ({
-    value: form[key],
-    onChange: (e) => setForm(f => ({ ...f, [key]: e.target.value }))
+    id: key, value: form[key], required: true, className: 'input',
+    onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })),
   })
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setError(''); setLoading(true)
-    const endpoint = mode === 'login' ? '/auth/login' : '/auth/register'
-    const body = mode === 'login'
-      ? { email: form.email, password: form.password }
-      : { name: form.name, email: form.email, password: form.password }
+  const enter = async (path, body, extra) => {
+    setError(''); setBusy(path)
     try {
-      const res = await fetch(`/api${endpoint}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+      const res = await fetch(`/api/auth/${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...languageHeader() }, body: JSON.stringify(body),
       })
       const data = await res.json()
       if (!res.ok) {
-        // The server writes in Ukrainian, so the page has its own text for each status or, after 422, for the wrong field
+        // The page has its own text for each status or, after 422, for the wrong field
         setError(t([`login.error_${data.detail?.[0]?.loc?.at(-1) ?? res.status}`, 'login.error']))
         return
       }
-      setAuth({ user_id: data.user_id, token: data.token, email: data.email, name: data.name })
-      navigate('/chat')
+      setAuth({ name: data.name, ...data, ...extra })
+      navigate('/')
     } catch { setError(t('login.error_connection')) }
-    finally { setLoading(false) }
+    finally { setBusy(null) }
+  }
+
+  const submit = (e) => {
+    e.preventDefault()
+    enter(mode, mode === 'login' ? { email: form.email, password: form.password } : form)
   }
 
   return (
-    <div className="min-h-screen bg-[#09090B] flex flex-col items-center justify-center px-4">
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center">
-        <div className="w-[600px] h-[600px] rounded-full bg-blue-600/5 blur-3xl" />
-      </div>
+    <div className="min-h-dvh flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <main className="flex flex-col px-5 sm:px-10 lg:px-16 py-5 order-1">
+        <div className="flex items-center justify-between"><Logo /><Language /></div>
 
-      <div className="relative w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center mb-3 shadow-lg shadow-blue-600/20">
-            <Zap className="w-5 h-5 text-white" fill="white" />
-          </div>
-          <h1 className="text-xl font-semibold text-zinc-100 tracking-tight">Knome</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">{t('login.subtitle')}</p>
-        </div>
+        <div className="my-auto py-8 max-w-lg w-full">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.1]">{t('login.title')}</h1>
+          <p className="mt-4 text-base sm:text-lg text-zinc-300">{t('login.subtitle')}</p>
 
-        <div className="card p-6">
-          <div className="flex gap-1 bg-zinc-800/60 rounded-lg p-1 mb-5">
-            {['login', 'register'].map((m) => (
-              <button key={m} onClick={() => { setMode(m); setError('') }}
-                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all duration-150 ${
-                  mode === m ? 'bg-zinc-700 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
-                }`}>
-                {m === 'login' ? t('login.tab_login') : t('login.tab_register')}
-              </button>
-            ))}
-          </div>
+          <button onClick={() => enter('demo', {}, { isDemo: true })} disabled={Boolean(busy)} className="btn-primary !text-base mt-7 w-full sm:w-auto !px-6 !py-3">
+            {t(busy === 'demo' ? (IN_BROWSER ? 'login.demo_starting' : 'login.btn_loading') : 'login.demo')}
+          </button>
+          <p className="mt-3 text-sm text-zinc-400">{t(IN_BROWSER ? 'login.demo_browser' : 'login.demo_note')}</p>
+          {error && <p role="alert" className="mt-4 px-3 py-2 rounded-lg bg-red-950 border border-red-500 text-red-200 text-sm">{error}</p>}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5">{t('login.name_label')}</label>
-                <input {...field('name')} type="text" required placeholder={t('login.name_placeholder')} className="input" />
-              </div>
-            )}
-            <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">{t('login.email_label')}</label>
-              <input {...field('email')} type="email" required placeholder={t('login.email_placeholder')} className="input" />
+          {!IN_BROWSER && (
+            <div className="mt-8 pt-6 border-t border-zinc-700">
+              {!mode ? (
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => setMode('login')} className="btn-outline">{t('login.tab_login')}</button>
+                  <button onClick={() => setMode('register')} className="btn-outline">{t('login.tab_register')}</button>
+                  <Link to="/onboarding" className="btn btn-ghost">{t('login.guest_link')}</Link>
+                </div>
+              ) : (
+                <form onSubmit={submit} className="space-y-4 max-w-sm">
+                  <h2 className="text-lg font-semibold">{t(`login.tab_${mode}`)}</h2>
+                  {mode === 'register' && (
+                    <div><label htmlFor="name" className="block text-sm text-zinc-300 mb-1">{t('login.name_label')}</label><input {...field('name')} type="text" autoComplete="name" autoFocus /></div>
+                  )}
+                  <div><label htmlFor="email" className="block text-sm text-zinc-300 mb-1">{t('login.email_label')}</label><input {...field('email')} type="email" autoComplete="email" autoFocus={mode === 'login'} /></div>
+                  <div>
+                    <label htmlFor="password" className="block text-sm text-zinc-300 mb-1">{t('login.password_label')}</label>
+                    <input {...field('password')} type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      placeholder={mode === 'register' ? t('login.password_placeholder_register') : ''} />
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="submit" disabled={Boolean(busy)} className="btn-primary">{t(busy === mode ? 'login.btn_loading' : `login.btn_${mode}`)}</button>
+                    <button type="button" onClick={() => { setMode(null); setError('') }} className="btn-ghost">{t('settings.cancel')}</button>
+                  </div>
+                </form>
+              )}
             </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">{t('login.password_label')}</label>
-              <input {...field('password')} type="password" required
-                placeholder={mode === 'register' ? t('login.password_placeholder_register') : t('login.password_placeholder_login')}
-                className="input" />
-            </div>
-
-            {error && (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
-                <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                </svg>
-                {error}
-              </div>
-            )}
-
-            <button type="submit" disabled={loading} className="btn-primary w-full mt-1 py-2.5">
-              {loading
-                ? <span className="flex items-center gap-2"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />{t('login.btn_loading')}</span>
-                : mode === 'login' ? t('login.btn_login') : t('login.btn_register')
-              }
-            </button>
-          </form>
+          )}
         </div>
+      </main>
 
-        <p className="text-center text-xs text-zinc-600 mt-4">
-          <Link to="/onboarding" className="hover:text-zinc-400 transition-colors">{t('login.guest_link')}</Link>
-        </p>
+      {/* What the app does, in one picture: a sentence and the number that it changes */}
+      <div aria-hidden="true" className="order-2 relative flex items-center justify-center px-5 py-10 lg:py-0 bg-cover bg-center lg:border-l border-zinc-700"
+        style={{ backgroundImage: `linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.35)), url(${galaxy})` }}>
+        <div className="w-full max-w-sm space-y-3">
+          <p className="ml-auto w-fit px-4 py-2.5 rounded-2xl rounded-br-md bg-blue-600 text-white">{t('chat.example_spent')}</p>
+          <div className="card p-4">
+            <p className="text-sm font-semibold text-zinc-300">{t('today.money')}</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">{t('login.example_sum')} <span className="text-base text-violet-400">+250</span></p>
+            <p className="mt-3 flex justify-between text-sm"><span className="text-zinc-300">{t('categories.їжа')}</span><span className="tabular-nums">{t('login.example_food')}</span></p>
+            <div className="mt-1 h-1.5 rounded-full bg-zinc-700"><div className="h-full w-[62%] rounded-full bg-blue-500" /></div>
+          </div>
+        </div>
       </div>
     </div>
   )
