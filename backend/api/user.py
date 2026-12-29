@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+from lang import say
 from api.chat import forget_session
 from auth.db import delete_auth_user, get_auth_by_user_id
 from graph import queries as q
@@ -34,4 +35,4 @@ async def delete_user(user_id: str):
     delete_auth_user(user_id)
     forget_session(user_id)
     logger.info("User %s deleted", user_id)
-    return {"ok": True, "message": "Всі дані видалено"}
+    return {"ok": True, "message": say("Всі дані видалено", "All data is deleted")}

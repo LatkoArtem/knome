@@ -1,12 +1,13 @@
 import re
 from datetime import date
 
+from lang import say
 from agents.facts import DAY_WORDS, clauses, day, day_note, told
 from graph.queries import add_transaction, get_spending, spending_line
 from llm.client import llm_respond
 from llm.prompts import FINANCE_SYSTEM
 from llm.context import format_context
-from ml.classifier import classify
+from ml.classifier import category_name, classify
 
 _SPEND_KW = ["витрат", "куп", "заплат", "paid", "pay ", "spent", "spend", "bought", "buy"]  # about money, spent or not
 _SUMMARY = re.compile(r"скільки|\bвитрати?\b|бюджет|статистик|spending|budget|how much|summary", re.I)
@@ -117,9 +118,13 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         desc, when = _description(spending), day(fact)
         category, _, _ = await classify(desc, amount)
         add_transaction(user_id, amount, currency, category, desc, date=when)
-        saved = f"Записав: {amount} {currency} — {category}.{day_note(when)}"
+        money = f"{amount:.2f}".removesuffix(".00")
+        saved = say(f"Записав: {money} {currency}, {category}.{day_note(when)}", f"Saved: {money} {currency}, {category_name(category)}.{day_note(when)}")
         if len(_amounts(fact)) > 1:
-            saved += "\nУ повідомленні кілька сум, записано лише одну. Інші витрати напиши окремо."
+            saved += say(
+                "\nУ повідомленні кілька сум, записано лише одну. Інші витрати напиши окремо.",
+                "\nThe message has several sums and only one is saved. Write the others separately.",
+            )
         action = f"Logged expense: {amount} {currency} on «{category}» ({desc}). Saved."
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
         # The parsed numbers always come first: they show what was saved
@@ -128,11 +133,17 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     # Spending regret — suggest budget
     if any(w in text for w in _REGRET_KW):
         spending = get_spending(user_id, since=_month_start())
-        budget_note = "Постав ліміт на місяць на сторінці «Фінанси»: там видно, скільки вже витрачено в кожній категорії."
+        budget_note = say(
+            "Постав ліміт на місяць на сторінці «Фінанси»: там видно, скільки вже витрачено в кожній категорії.",
+            "Set a monthly limit on the Money page: it shows how much of each category is already spent.",
+        )
         if spending["count"]:
-            fallback = f"Розумію! Витрачено вже {spending_line(spending)} цього місяця.\n{budget_note}"
+            fallback = say(
+                f"Розумію! Витрачено вже {spending_line(spending)} цього місяця.\n{budget_note}",
+                f"I see. You have already spent {spending_line(spending)} this month.\n{budget_note}",
+            )
         else:
-            fallback = f"Зрозумів — треба контролювати витрати, для цього є бюджет.\n{budget_note}"
+            fallback = say(f"Зрозумів — треба контролювати витрати, для цього є бюджет.\n{budget_note}", f"A budget helps to keep spending under control.\n{budget_note}")
         action = "User expressed regret about overspending. Suggest setting up a budget."
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
         return (f"{fallback}\n\n{response}" if response else fallback), []
@@ -140,16 +151,16 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     if _SUMMARY.search(text):
         spending = get_spending(user_id, since=_month_start())
         if not spending["count"]:
-            fallback = "Цього місяця витрат ще не записано. Спробуй: «Витратив 500 грн на їжу»"
+            fallback = say("Цього місяця витрат ще не записано. Спробуй: «Витратив 500 грн на їжу»", "No spending is saved this month yet. Try: «Spent 500 UAH on food»")
             action = "User asked for spending summary but no transactions recorded this month."
             response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
             return response or fallback, []
         total = spending_line(spending)  # 20 USD and 20 UAH must not become 40
-        lines = "\n".join(f"• {cat}: {amt:.0f}" for cat, amt in spending["by_category"].items())
+        lines = "\n".join(f"• {category_name(cat)}: {amt:.0f}" for cat, amt in spending["by_category"].items())
         if spending["other_currencies"]:
-            lines += f"\nКатегорії пораховано лише в {spending['currency']}."
+            lines += say(f"\nКатегорії пораховано лише в {spending['currency']}.", f"\nThe categories count only {spending['currency']}.")
         # Always include structured data to prevent LLM hallucination of amounts
-        prefix = f"Твої витрати цього місяця (всього: {total}):\n{lines}"
+        prefix = say(f"Твої витрати цього місяця (всього: {total}):\n{lines}", f"Your spending this month ({total} in total):\n{lines}")
         action = (
             f"User asked how much they spent. "
             f"Total: {total} this month. "
@@ -160,19 +171,26 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
 
     if any(w in text for w in _SPEND_KW):
         if _SPENT_RE.search(told(user_message, _SPENT_RE)):
-            fallback = "Вкажи суму. Наприклад: «Витратив 200 грн на каву»"
+            fallback = say("Вкажи суму. Наприклад: «Витратив 200 грн на каву»", "How much was it? For example: «Spent 200 UAH on coffee»")
             action = "User wants to log expense but no amount detected."
         else:
-            fallback = "Нічого не записано: я зберігаю лише витрати, які вже зроблено. Коли купиш, напиши: «Купив книгу за 300 грн». Для списку покупок: «купити молоко»."
+            fallback = say(
+                "Нічого не записано: я зберігаю лише витрати, які вже зроблено. Коли купиш, напиши: «Купив книгу за 300 грн». Для списку покупок: «купити молоко».",
+                "Nothing was saved: I keep only what is already spent. After you buy it, write: «Bought a book for 300 UAH». For the shopping list: «buy milk».",
+            )
             action = "User talks about money that is not spent: a plan, a question or a denial. Nothing was saved."
         response = await llm_respond(FINANCE_SYSTEM, _llm_prompt(action, user_message, context))
         return f"{fallback}\n\n{response}" if response else fallback, []
 
-    fallback = (
+    fallback = say(
         "Можу записати витрату або показати статистику. Наприклад:\n"
         "• «Витратив 500 грн на їжу»\n"
         "• «Заплатив $20 за Spotify»\n"
-        "• «Які мої витрати?»"
+        "• «Які мої витрати?»",
+        "I can save an expense or show your spending. For example:\n"
+        "• «Spent 500 UAH on food»\n"
+        "• «Paid $20 for Spotify»\n"
+        "• «How much did I spend?»",
     )
     response = await llm_respond(FINANCE_SYSTEM, _llm_prompt("", user_message, context))
     return response or fallback, []

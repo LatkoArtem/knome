@@ -13,6 +13,8 @@ import logging
 import re
 from typing import Optional
 
+from lang import say
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -88,6 +90,16 @@ _PATTERNS = {
 ALL_CATEGORIES = list(_RULES.keys()) + ["інше"]
 DEFAULT_CATEGORY = "інше"
 
+# The database keeps the Ukrainian names, an English answer translates them
+_ENGLISH = {
+    "їжа": "food", "транспорт": "transport", "розваги": "fun", "навчання": "learning",
+    "здоров'я": "health", "комунальні": "bills", "одяг": "clothes", "інше": "other",
+}
+
+
+def category_name(category: str) -> str:
+    return say(category, _ENGLISH.get(category, category))
+
 # Minimum number of matched keywords to consider it a confident rule match
 _HIGH_CONFIDENCE_THRESHOLD = 2
 _LOW_CONFIDENCE_THRESHOLD  = 1
@@ -150,7 +162,7 @@ async def classify(
             "Use Ukrainian category names as written."
         )
         prompt = f"Transaction description: «{description}», amount: {amount}"
-        result = await llm_respond(system, prompt)
+        result = await llm_respond(system, prompt, in_language=False)
         if result:
             result = result.strip().lower()
             for c in ALL_CATEGORIES:

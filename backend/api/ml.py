@@ -1,4 +1,6 @@
-"""ML inference endpoints — Burnout Predictor + Spending Forecaster."""
+"""Burnout score and spending forecast."""
+from dataclasses import asdict
+
 from fastapi import APIRouter, HTTPException
 
 from graph.queries import (
@@ -10,7 +12,7 @@ from graph.queries import (
     user_exists,
 )
 from ml.burnout import predict as burnout_predict
-from ml.forecasting import predict as forecast_predict
+from ml.forecasting import MIN_DAYS, predict as forecast_predict
 
 router = APIRouter(tags=["ml"])
 
@@ -50,21 +52,6 @@ async def get_forecast(user_id: str):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
 
-    transactions = get_recent_transactions(user_id, limit=200)
-    result = forecast_predict(in_main_currency(transactions))
-    return {
-        "model":              result.model,
-        "currency":           result.currency,
-        "window_days":        result.window_days,
-        "total_projected_30d": result.total_projected_30d,
-        "warning":            result.warning,
-        "categories": [
-            {
-                "category":       c.category,
-                "avg_daily":      c.avg_daily,
-                "projected_30d":  c.projected_30d,
-                "currency":       c.currency,
-            }
-            for c in result.categories
-        ],
-    }
+    transactions = in_main_currency(get_recent_transactions(user_id, limit=5000, since=days_ago(240)))
+    result = forecast_predict(transactions)
+    return {**asdict(result), "enough": result.enough, "min_days": MIN_DAYS}

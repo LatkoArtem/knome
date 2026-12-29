@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
+from lang import say
+
 logger = logging.getLogger(__name__)
 
 
@@ -46,7 +48,7 @@ def predict(
         return BurnoutResult(
             score=0, level="low",
             factors=["insufficient_data"],
-            recommendations=["Почни записувати чек-іни щодня для точного аналізу"],
+            recommendations=[say("Записуй сон і настрій щодня, щоб оцінка мала з чого рахуватися", "Write down your sleep and mood every day, so that there is something to count")],
         )
 
     score = 0
@@ -63,24 +65,24 @@ def predict(
         avg_mood = sum(moods) / len(moods)
         if avg_mood < 4:
             score += 25; factors.append(f"avg_mood_very_low:{avg_mood:.1f}/10")
-            recs.append("Поговори з кимось близьким або зверни увагу на відпочинок")
+            recs.append(say("Поговори з кимось близьким або зверни увагу на відпочинок", "Talk to someone close to you or plan some rest"))
         elif avg_mood < 6:
             score += 15; factors.append(f"avg_mood_low:{avg_mood:.1f}/10")
 
         mood_trend = _slope(list(reversed(moods)))  # oldest → newest
         if mood_trend < -0.5:
             score += 10; factors.append("mood_declining")
-            recs.append("Настрій знижується — спробуй зменшити навантаження")
+            recs.append(say("Настрій знижується, спробуй зменшити навантаження", "Your mood is going down, try to take on less"))
 
     # ── Sleep ─────────────────────────────────────────────────────────────────
     if sleeps:
         avg_sleep = sum(sleeps) / len(sleeps)
         if avg_sleep < 5.5:
             score += 25; factors.append(f"chronic_sleep_deficit:{avg_sleep:.1f}h")
-            recs.append("Хронічний недосип — пріоритет #1: лягай до 23:00")
+            recs.append(say("Сну постійно замало. Почни з нього: лягай до 23:00", "You keep sleeping too little. Start there: go to bed before 23:00"))
         elif avg_sleep < 7:
             score += 12; factors.append(f"low_sleep:{avg_sleep:.1f}h")
-            recs.append("Спробуй спати 7–8 год")
+            recs.append(say("Спробуй спати 7–8 год", "Try to sleep 7 to 8 h"))
 
         sleep_trend = _slope(list(reversed(sleeps)))
         if sleep_trend < -0.3 and avg_sleep < 7:
@@ -91,7 +93,7 @@ def predict(
         avg_energy = sum(energies) / len(energies)
         if avg_energy < 4:
             score += 15; factors.append(f"low_energy:{avg_energy:.1f}/10")
-            recs.append("Перевір харчування та рівень активності")
+            recs.append(say("Перевір харчування та рівень активності", "Look at your food and activity"))
         elif avg_energy < 6:
             score += 8; factors.append(f"below_avg_energy:{avg_energy:.1f}/10")
 
@@ -100,7 +102,7 @@ def predict(
         drop_pct = (sessions_prev7d - sessions_7d) / sessions_prev7d
         if drop_pct > 0.7:
             score += 15; factors.append(f"learning_drop:{int(drop_pct*100)}%")
-            recs.append("Різкий спад навчальної активності — можлива перевтома")
+            recs.append(say("Навчання різко поменшало, це може бути втома", "You study much less than before, it may be tiredness"))
         elif drop_pct > 0.4:
             score += 7; factors.append(f"learning_reduced:{int(drop_pct*100)}%")
     elif sessions_prev7d == 0 and sessions_7d == 0:
@@ -112,7 +114,7 @@ def predict(
     if score >= 60:
         level = "high"
         if not recs:
-            recs.append("Зверни увагу на режим — ознаки вигорання помітні")
+            recs.append(say("Зверни увагу на режим дня", "Look at your daily routine"))
     elif score >= 30:
         level = "medium"
     else:

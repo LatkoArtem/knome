@@ -1,6 +1,7 @@
 import re
 from os.path import commonprefix
 
+from lang import count, counted, say
 from agents.facts import told
 from llm.client import llm_respond
 from llm.prompts import PRODUCTIVITY_SYSTEM
@@ -72,13 +73,19 @@ def _find_task(name: str, tasks: list[dict]) -> dict | None:
     return tasks[scores.index(best)] if best and scores.count(best) == 1 else None
 
 
+def _with_marks(task: dict) -> str:
+    """The name of the task with what makes it urgent."""
+    marks = [say("важлива", "important")] if task["priority"] >= 4 else []
+    if task.get("due_date"):
+        marks.append(say(f"до {task['due_date']}", f"due {task['due_date']}"))
+    return task["title"] + (f" ({', '.join(marks)})" if marks else "")
+
+
 def _task_list(tasks: list[dict]) -> str:
     lines = []
     for i, t in enumerate(tasks[:10], 1):
-        priority_icon = "🔴" if t["priority"] >= 4 else "🟡" if t["priority"] == 3 else "🟢"
-        due = f" (до {t['due_date']})" if t.get("due_date") else ""
-        lines.append(f"{i}. {priority_icon} {t['title']}{due}")
-    return "Твої задачі:\n" + "\n".join(lines)
+        lines.append(f"{i}. {_with_marks(t)}")
+    return say("Твої задачі:\n", "Your tasks:\n") + "\n".join(lines)
 
 
 # From the start of a word, the short ones whole: "flowers" is not "low", "неважлива" is not "важлива"
@@ -119,7 +126,7 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
     if is_task_report(message) and not is_task(message):
         tasks = get_tasks(user_id, status="active")
         if not tasks:
-            return "Активних задач немає.", []
+            return say("Активних задач немає.", "There are no active tasks."), []
         fact = told(message, _DONE)
         task = None
         if _DONE.search(fact):
@@ -127,13 +134,16 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
             name = after if re.search(r"\w", after) else before
             task = _find_task(name, tasks) if re.search(r"\w", name) else tasks[0] if len(tasks) == 1 else None
         if not task:
-            return f"Жодної задачі не закрито: не знаю, яку саме. Напиши «виконав задачу» і її назву.\n\n{_task_list(tasks)}", []
+            return say(
+                f"Жодної задачі не закрито: не знаю, яку саме. Напиши «виконав задачу» і її назву.\n\n{_task_list(tasks)}",
+                f"No task was closed: it is not clear which one. Write «completed task» and its name.\n\n{_task_list(tasks)}",
+            ), []
 
         update_task_status(task["id"], "done")
-        response = f"Задача «{task['title']}» виконана! ✅"
+        response = say(f"Задача «{task['title']}» виконана!", f"The task «{task['title']}» is done.")
         remaining = len(tasks) - 1
         if remaining > 0:
-            response += f" Залишилось активних: {remaining}."
+            response += say(f" Залишилось активних: {remaining}.", f" Still active: {remaining}.")
         return response, []
 
     # --- Add a task ---
@@ -145,24 +155,26 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
         due_date = (due_match.group(1) or due_match.group(2) or "").strip() if due_match else ""
 
         task_id = add_task(user_id, title=title, priority=priority, due_date=due_date)
-        priority_label = {5: "критичний", 4: "високий", 3: "середній", 2: "низький"}.get(priority, "середній")
-        response = f"Задачу додано: «{title}» (пріоритет: {priority_label})."
+        priority_label = say({5: "критичний", 4: "високий", 3: "середній", 2: "низький"}[priority], {5: "critical", 4: "high", 3: "medium", 2: "low"}[priority])
+        response = say(f"Задачу додано: «{title}» (пріоритет: {priority_label}).", f"Task added: «{title}» (priority: {priority_label}).")
         if due_date:
-            response += f" Дедлайн: {due_date}."
+            response += say(f" Дедлайн: {due_date}.", f" Due: {due_date}.")
         return response, []
 
     # --- List tasks ---
     if any(kw in text for kw in _LIST_KW):
         tasks = get_tasks(user_id, status="active")
         if not tasks:
-            return "Активних задач немає. Додай першу: «задача: назва»", []
+            return say("Активних задач немає. Додай першу: «задача: назва»", "There are no active tasks. Add the first one: «task: name»"), []
         return _task_list(tasks), []
 
     # --- Pomodoro ---
     if _POMODORO.search(message):
-        return (
-            "Із чату таймер не запускається. Він на сторінці «Задачі»: 25 хв фокусу або 5 хв перерви. 🍅\n"
-            "Не закривай ту сторінку, доки час не вийде: тоді хвилини фокусу додадуться самі."
+        return say(
+            "Із чату таймер не запускається. Він на сторінці «Задачі»: 25 хв фокусу або 5 хв перерви.\n"
+            "Не закривай ту сторінку, доки час не вийде: тоді хвилини фокусу додадуться самі.",
+            "The chat cannot start the timer. It is on the Tasks page: 25 min of focus or a 5 min break.\n"
+            "Keep that page open until the time is up, and the minutes of focus will be added.",
         ), []
 
     # --- Free time → show priority tasks + suggest pomodoro ---
@@ -173,18 +185,19 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
             top = sorted_tasks[:3]
             lines = []
             for t in top:
-                p_icon = "🔴" if t.get("priority", 3) >= 4 else "🟡" if t.get("priority", 3) == 3 else "🟢"
-                due = f" (до {t['due_date']})" if t.get("due_date") else ""
-                lines.append(f"{p_icon} «{t['title']}»{due}")
+                lines.append(f"• {_with_marks(t)}")
             return (
-                f"Є {len(tasks)} задач! Ось найважливіші:\n"
+                say(f"Є {count(len(tasks), 'задача', 'задачі', 'задач')}. Ось найважливіші:\n", f"You have {counted(len(tasks), 'task')}. The most important:\n")
                 + "\n".join(lines)
-                + "\n\nПочни з першої. Таймер на 25 хв є на сторінці «Задачі»."
+                + say("\n\nПочни з першої. Таймер на 25 хв є на сторінці «Задачі».", "\n\nStart with the first one. A 25 min timer is on the Tasks page.")
             ), []
-        return (
+        return say(
             "Активних задач немає — ідеальний момент щось запланувати!\n"
             "• Додай задачу: «задача: назва»\n"
-            "• Або запусти таймер на 25 хв на сторінці «Задачі»"
+            "• Або запусти таймер на 25 хв на сторінці «Задачі»",
+            "There are no active tasks, a good moment to plan something.\n"
+            "• Add a task: «task: name»\n"
+            "• Or start the 25 min timer on the Tasks page",
         ), []
 
     # --- General productivity question ---
@@ -197,11 +210,16 @@ async def process(message: str, user_id: str, context: dict = None) -> tuple[str
 
     response = await llm_respond(PRODUCTIVITY_SYSTEM, prompt)
     if not response:
-        response = (
+        response = say(
             "Можу допомогти з:\n"
             "• Додати задачу: «задача: назва задачі»\n"
             "• Переглянути задачі: «список задач»\n"
             "• Таймер фокусу: сторінка «Задачі»\n"
-            "• Позначити виконаною: «виконав задачу назва»"
+            "• Позначити виконаною: «виконав задачу назва»",
+            "I can help with:\n"
+            "• a new task: «task: name of the task»\n"
+            "• the list: «list tasks»\n"
+            "• the focus timer: the Tasks page\n"
+            "• closing a task: «completed task name»",
         )
     return response, []

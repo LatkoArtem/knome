@@ -17,22 +17,52 @@ def _ago(days):
     return (date.today() - timedelta(days=days)).isoformat()
 
 
-def test_forecast_is_the_daily_average_times_30():
-    spent = [{"amount": 100.0, "currency": "UAH", "category": "їжа", "date": _ago(d)} for d in range(100)]
-    result = forecasting.predict(spent)
-    assert (result.model, result.window_days, result.total_projected_30d) == ("linear", 100, 3000)
+def _spent(amount, day, description="обід", currency="UAH"):
+    return {"amount": amount, "currency": currency, "category": "їжа", "description": description, "date": _ago(day)}
 
 
-def test_forecast_needs_ten_records():
-    assert forecasting.predict([{"amount": 1, "currency": "UAH", "category": "їжа", "date": _ago(0)}] * 9).model == "insufficient_data"
+def test_forecast_knows_the_weekday():
+    weekend = [day for day in range(1, 85) if (date.today() - timedelta(days=day)).weekday() >= 5]
+    result = forecasting.predict([_spent(700, day) for day in weekend])
+    for day in result.by_day:
+        assert day["amount"] == (700 if date.fromisoformat(day["date"]).weekday() >= 5 else 0)
+
+
+def test_forecast_puts_a_monthly_payment_on_its_day():
+    today = date(2026, 12, 29)
+    rent = [
+        {"amount": amount, "currency": "UAH", "category": "комунальні", "description": name, "date": f"2026-{month}-05"}
+        for month, name, amount in (("09", "Оренда", 6000), ("10", "оренда ", 6000), ("11", "Оренда", 6500), ("12", "Оренда", 6500))
+    ]
+    result = forecasting.predict(rent, today)
+    assert result.regular == [{"description": "Оренда", "amount": 6500, "date": "2027-01-05"}]
+    assert result.total == 6500 and result.categories == [{"category": "комунальні", "amount": 6500}]
+    # it stopped two months ago
+    assert forecasting.predict(rent, date(2027, 2, 20)).regular == []
+
+
+def test_forecast_is_checked_on_the_months_that_are_over():
+    result = forecasting.predict([_spent(100, day) for day in range(1, 126)])
+    assert (result.days_of_history, result.total, result.checks) == (125, 3000, 5)
+    assert result.error_pct == result.simple_error_pct == 0
+    jump = forecasting.predict([_spent(100 if day > 30 else 200, day) for day in range(1, 93)])
+    assert (jump.checks, jump.error_pct) == (1, 50)  # nobody could know that the spending doubles
+
+
+@pytest.mark.parametrize("days, enough, checks", [(27, False, 0), (28, True, 0), (91, True, 0), (92, True, 1)])
+def test_forecast_says_how_much_it_knows(days, enough, checks):
+    result = forecasting.predict([_spent(100, day) for day in range(0, days + 1)])  # today is not over and does not count
+    assert (result.enough, result.checks) == (enough, checks)
+    assert bool(result.by_day) == enough
 
 
 def test_forecast_route_does_not_mix_currencies(person):
-    for day in range(10):
+    assert person.get("/api/ml/forecast/{id}").json()["enough"] is False
+    for day in range(30):
         add_transaction(person.id, 100, "UAH", "їжа", "обід", date=_ago(day))
-    add_transaction(person.id, 1000, "USD", "інше", "ноутбук", date=_ago(0))
+    add_transaction(person.id, 1000, "USD", "інше", "ноутбук", date=_ago(1))
     result = person.get("/api/ml/forecast/{id}").json()
-    assert (result["currency"], result["total_projected_30d"]) == ("UAH", 3000)
+    assert (result["currency"], result["total"]) == ("UAH", 3000)
 
 
 @pytest.mark.parametrize("mood, sleep, level", [(8, 8, "low"), (5, 6, "medium"), (2, 4, "high")])
@@ -54,7 +84,7 @@ def test_burnout_sees_a_drop_in_learning():
 @pytest.mark.parametrize("minutes, texts", [
     ([], ["коротку сесію замість довгої", "Цього тижня ще немає навчання"]),
     ([10], ["коротку сесію замість довгої"]),
-    ([40, 40], ["відстеж чи вплине це на навчання"]),
+    ([40, 40], ["чи вплине це сьогодні на навчання"]),
 ])
 def test_short_night_and_learning_are_linked_once(person, minutes, texts):
     add_checkin(person.id, 4, 8, 8)
@@ -62,6 +92,15 @@ def test_short_night_and_learning_are_linked_once(person, minutes, texts):
         add_learning_session(person.id, duration, "")
     tips = [tip["text"] for tip in person.get("/api/insights/{id}").json()["insights"]]
     assert len(tips) == len(texts) and all(any(text in tip for tip in tips) for text in texts), tips
+
+
+def test_demo_button_gives_everybody_their_own_data(server):
+    first, second = (server.post("/api/auth/demo", headers={"Accept-Language": "en"}).json() for _ in range(2))
+    assert first["user_id"] != second["user_id"]
+    headers = {"Authorization": f"Bearer {first['token']}"}
+    page = server.get(f"/api/finance/summary/{first['user_id']}", headers=headers).json()
+    assert "Groceries" in {t["description"] for t in page["recent_transactions"]}
+    assert server.get(f"/api/finance/summary/{second['user_id']}", headers=headers).status_code == 403
 
 
 def test_sm2_schedule():
@@ -137,7 +176,8 @@ def test_seed_fills_every_page(server, monkeypatch, capsys):
     assert signed_in.status_code == 200
     user_id, headers = signed_in.json()["user_id"], {"Authorization": f"Bearer {signed_in.json()['token']}"}
     forecast = server.get(f"/api/ml/forecast/{user_id}", headers=headers).json()
-    assert forecast["model"] == "linear" and forecast["window_days"] == 30
+    assert forecast["days_of_history"] == seed.SPENDING_DAYS and forecast["checks"] == 5
+    assert [payment["description"] for payment in forecast["regular"]] == ["Оренда кімнати", "Спортзал"]
 
     def due():
         return [topic["topic_name"] for topic in server.get(f"/api/learning/due/{user_id}", headers=headers).json()["due"]]

@@ -11,6 +11,7 @@ from datetime import datetime
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from graph.queries import get_all_users
+from lang import use_language
 from triggers.store import enqueue
 from triggers import rules
 
@@ -54,6 +55,7 @@ async def _job_morning_checkin() -> None:
     users = get_all_users()
     for user in users:
         uid = user["id"]
+        use_language(user["language"])
         msg = await rules.rule_morning_checkin(uid)
         if msg:
             await _push_or_queue(uid, msg, "morning_checkin")
@@ -64,6 +66,7 @@ async def _job_weekly_report() -> None:
     users = get_all_users()
     for user in users:
         uid = user["id"]
+        use_language(user["language"])
         msg = await rules.rule_weekly_report(uid)
         if msg:
             await _push_or_queue(uid, msg, "weekly_report")
@@ -74,6 +77,7 @@ async def _job_pattern_scan() -> None:
     users = get_all_users()
     for user in users:
         uid = user["id"]
+        use_language(user["language"])
         triggered = await rules.evaluate_all(uid)
         for trigger_type, msg in triggered:
             await _push_or_queue(uid, msg, trigger_type)

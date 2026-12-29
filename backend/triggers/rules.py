@@ -15,6 +15,7 @@ from graph.queries import (
     days_ago,
     in_main_currency,
 )
+from lang import count, counted, say
 from llm.client import llm_respond
 
 logger = logging.getLogger(__name__)
@@ -28,11 +29,11 @@ async def _llm_or(system: str, prompt: str, fallback: str) -> str:
 # ── Individual rule functions ────────────────────────────────────────────────
 
 _MORNING_SYSTEM = """You are Knome sending a proactive morning message to the user.
-Keep it warm, brief (1 sentence), and in Ukrainian.
+Keep it warm, brief (1 sentence).
 Mention their name if provided. Prompt them to log today's check-in."""
 
 _WEEKLY_SYSTEM = """You are Knome sending a Sunday weekly recap to the user.
-Keep it encouraging, 2-3 sentences, in Ukrainian.
+Keep it encouraging, 2-3 sentences.
 Summarize what was good this week based on the context provided."""
 
 
@@ -46,7 +47,10 @@ async def rule_morning_checkin(user_id: str) -> Optional[str]:
     ctx = get_user_context(user_id)
     name = ctx.get("user", {}).get("name", "")
     name_part = f", {name}" if name else ""
-    fallback = f"Доброго ранку{name_part}! ☀️ Як пройшла ніч? Запиши сон і настрій."
+    fallback = say(
+        f"Доброго ранку{name_part}! Як пройшла ніч? Запиши сон і настрій.",
+        f"Good morning{name_part}! How was the night? Write down your sleep and mood.",
+    )
     return await _llm_or(
         _MORNING_SYSTEM,
         f"User name: {name}. Morning nudge for daily check-in.",
@@ -73,8 +77,10 @@ async def rule_learning_gap(user_id: str) -> Optional[str]:
     ctx = get_user_context(user_id)
     name = ctx.get("user", {}).get("name", "")
     name_part = f", {name}" if name else ""
-    day_word = "день" if gap_days == 1 else "дні" if gap_days < 5 else "днів"
-    return f"Привіт{name_part}! Вже {gap_days} {day_word} без навчання — навіть 10 хвилин сьогодні підтримають прогрес 📚"
+    return say(
+        f"Привіт{name_part}! Вже {count(gap_days, 'день', 'дні', 'днів')} без навчання. Сьогодні вистачить і 10 хвилин.",
+        f"Hi{name_part}! It has been {counted(gap_days, 'day')} without studying. Even 10 minutes today will help.",
+    )
 
 
 async def rule_low_mood_streak(user_id: str) -> Optional[str]:
@@ -87,9 +93,12 @@ async def rule_low_mood_streak(user_id: str) -> Optional[str]:
     name = ctx.get("user", {}).get("name", "")
     avg = round(sum(moods) / len(moods), 1)
     name_part = f", {name}" if name else ""
-    fallback = f"Привіт{name_part} 💙 Помітив що настрій останніми днями {avg}/10. Як справи?"
+    fallback = say(
+        f"Привіт{name_part}. Настрій останніми днями {avg}/10. Як справи?",
+        f"Hi{name_part}. Your mood was {avg}/10 lately. How are you?",
+    )
     return await _llm_or(
-        "You are Knome. The user had 4 consecutive low mood check-ins. Send a caring, brief (1-2 sentences) message in Ukrainian. Don't be dramatic.",
+        "You are Knome. The user had 4 consecutive low mood check-ins. Send a caring, brief (1-2 sentences) message. Don't be dramatic.",
         f"User: {name}. Last 4 moods: {moods}. Avg: {avg}/10.",
         fallback,
     )
@@ -119,9 +128,12 @@ async def rule_spending_anomaly(user_id: str) -> Optional[str]:
     ctx = get_user_context(user_id)
     name = ctx.get("user", {}).get("name", "")
     name_part = f", {name}" if name else ""
-    fallback = f"Привіт{name_part} 💰 Сьогодні витрачено {today_total:.0f} {currency} — вдвічі більше звичайного. Все гаразд?"
+    fallback = say(
+        f"Привіт{name_part}. Сьогодні витрачено {today_total:.0f} {currency}, щонайменше вдвічі більше, ніж зазвичай за день.",
+        f"Hi{name_part}. You spent {today_total:.0f} {currency} today, at least twice your usual day.",
+    )
     return await _llm_or(
-        "You are Knome. The user spent 2x their daily average today. Send a brief, non-judgmental check-in in Ukrainian.",
+        "You are Knome. The user spent 2x their daily average today. Send a brief, non-judgmental check-in.",
         f"User: {name}. Today: {today_total:.0f} {currency}. Daily avg: {daily_avg:.0f} {currency}.",
         fallback,
     )
@@ -137,7 +149,10 @@ async def rule_weekly_report(user_id: str) -> Optional[str]:
     ctx_str = format_context(ctx)
     name = ctx.get("user", {}).get("name", "")
     name_part = f", {name}" if name else ""
-    fallback = f"Привіт{name_part}! 📊 Тиждень завершено — відкрий дашборд щоб побачити прогрес."
+    fallback = say(
+        f"Привіт{name_part}! Тиждень завершено. Його числа є на сторінці «Огляд».",
+        f"Hi{name_part}! The week is over. Its numbers are on the Overview page.",
+    )
     return await _llm_or(
         _WEEKLY_SYSTEM,
         f"User data for the week:\n{ctx_str}",
@@ -155,9 +170,12 @@ async def rule_burnout_risk(user_id: str) -> Optional[str]:
     name = ctx.get("user", {}).get("name", "")
     top_factor = result.factors[0] if result.factors else ""
     name_part = f", {name}" if name else ""
-    fallback = f"Привіт{name_part} 🌿 Помітив ознаки перевтоми (ризик {result.score}/100). Може варто зробити паузу?"
+    fallback = say(
+        f"Привіт{name_part}. Схоже на перевтому: {result.score} зі 100 балів. Може, варто зробити паузу?",
+        f"Hi{name_part}. You may be overworked: {result.score} points out of 100. Maybe it is time for a break?",
+    )
     return await _llm_or(
-        "You are Knome. The user shows high burnout risk. Send a caring, brief (2 sentences) message in Ukrainian. Mention signs of fatigue. Don't be dramatic.",
+        "You are Knome. The user shows high burnout risk. Send a caring, brief (2 sentences) message. Mention signs of fatigue. Don't be dramatic.",
         f"User: {name}. Burnout score: {result.score}/100. Top factor: {top_factor}. Recommendations: {', '.join(result.recommendations[:2])}.",
         fallback,
     )
