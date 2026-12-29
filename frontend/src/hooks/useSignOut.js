@@ -7,7 +7,7 @@ import { logout } from '../api'
 export function useSignOut() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const isGuest = useStore((s) => !s.userEmail)
+  const isGuest = useStore((s) => !s.userEmail && !s.isDemo)
 
   return () => {
     if (isGuest && !window.confirm(t('settings.logout_guest_confirm'))) return

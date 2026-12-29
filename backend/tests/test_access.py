@@ -8,7 +8,7 @@ from graph.schema import get_connection
 from main import app
 
 PUBLIC = {
-    "/api/health", "/api/auth/register", "/api/auth/login", "/api/auth/guest", "/api/auth/refresh", "/api/auth/logout",
+    "/api/health", "/api/auth/register", "/api/auth/login", "/api/auth/guest", "/api/auth/demo", "/api/auth/refresh", "/api/auth/logout",
 }
 
 

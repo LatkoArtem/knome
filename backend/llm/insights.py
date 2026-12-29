@@ -5,11 +5,11 @@ LLM-based with rule-based fallback — always returns something meaningful.
 from llm.client import llm_respond
 from llm.context import format_context
 from graph.queries import get_due_reviews
+from lang import say
 
 _SYSTEM = """You are Knome's insight engine. Analyze cross-domain user data and generate exactly 2-3 insights.
 
 Rules:
-- ЗАВЖДИ відповідай ТІЛЬКИ українською мовою
 - Each insight MUST mention at least 2 life domains (health+learning, health+finance, etc.)
 - Use specific numbers from the context when available
 - Be concise — max 25 words per insight, one sentence
@@ -46,29 +46,44 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
         if p == "sleep_learning_risk:poor_sleep_may_reduce_focus":
             sleep = health.get("last_sleep", 0)
             insights.append({
-                "text": f"Ніч була {sleep}г сну — концентрація знижена, зроби коротку сесію замість довгої.",
+                "text": say(
+                    f"Ніч була {sleep} год сну. Зосередитися може бути важче, тож зроби коротку сесію замість довгої.",
+                    f"You slept {sleep} h. It may be harder to focus, so a short study session is better than a long one.",
+                ),
                 "domains": ["health", "learning"], "type": "pattern", "priority": 1,
             })
         elif p == "mood_spending_risk:low_mood_with_active_spending":
             mood = health.get("last_mood", 0)
             insights.append({
-                "text": f"Настрій {mood}/10 і кілька витрат за тиждень — стережись імпульсних покупок.",
+                "text": say(
+                    f"Настрій {mood}/10 і кілька витрат за тиждень. Стережись імпульсних покупок.",
+                    f"Mood is {mood}/10 and there were several expenses this week. Watch out for impulse buys.",
+                ),
                 "domains": ["health", "finance"], "type": "pattern", "priority": 1,
             })
         elif p == "no_learning_this_week":
             insights.append({
-                "text": "Цього тижня ще немає навчання — навіть 10 хвилин щодня дають ефект.",
+                "text": say(
+                    "Цього тижня ще немає навчання. Навіть 10 хвилин на день помітні.",
+                    "No study sessions this week yet. Even 10 minutes a day add up.",
+                ),
                 "domains": ["learning"], "type": "tip", "priority": 2,
             })
         elif p.startswith("low_sleep_last_night:") and not sleep_and_learning:
             h = p.split(":")[1]
             insights.append({
-                "text": f"Ніч була {h} сну — відстеж чи вплине це на навчання та настрій сьогодні.",
+                "text": say(
+                    f"Ніч була {h[:-1]} год сну. Подивись, чи вплине це сьогодні на навчання й настрій.",
+                    f"You slept {h[:-1]} h. See whether it changes your studies and mood today.",
+                ),
                 "domains": ["health", "learning"], "type": "pattern", "priority": 2,
             })
         elif p == "mood_declining":
             insights.append({
-                "text": "Настрій знижується відносно твого середнього — зверни увагу на сон та навантаження.",
+                "text": say(
+                    "Настрій нижчий за твій середній. Зверни увагу на сон і навантаження.",
+                    "Your mood is below your own average. Look at your sleep and workload.",
+                ),
                 "domains": ["health"], "type": "pattern", "priority": 2,
             })
 
@@ -78,16 +93,22 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
         total_min = learning["total_minutes"]
         sessions = learning.get("session_count", 0)
         if sessions >= 3 and avg_sleep:
-            sleep_quality = "добре" if avg_sleep >= 7 else "недостатньо"
+            sleep_quality = say("добре" if avg_sleep >= 7 else "недостатньо", "good" if avg_sleep >= 7 else "too little")
             insights.append({
-                "text": f"За тиждень: сон у середньому {avg_sleep} год ({sleep_quality}), навчання {total_min} хв.",
+                "text": say(
+                    f"За тиждень: сон у середньому {avg_sleep} год ({sleep_quality}), навчання {total_min} хв.",
+                    f"This week: {avg_sleep} h of sleep on average ({sleep_quality}), {total_min} min of study.",
+                ),
                 "domains": ["health", "learning"], "type": "correlation", "priority": 3,
             })
 
     if nutrition and nutrition.get("total_calories") and health.get("avg_mood"):
         kcal = nutrition["total_calories"]
         insights.append({
-            "text": f"Сьогодні {kcal:.0f} ккал. Харчування впливає на енергію та концентрацію.",
+            "text": say(
+                    f"Сьогодні {kcal:.0f} ккал. Харчування впливає на енергію та концентрацію.",
+                    f"{kcal:.0f} kcal today. Food affects energy and focus.",
+                ),
             "domains": ["health"], "type": "tip", "priority": 3,
         })
 
@@ -101,12 +122,18 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
             topics = ", ".join(d["topic_name"] for d in due[:3])
             if overdue:
                 insights.append({
-                    "text": f"Пропущено повторення: {', '.join(d['topic_name'] for d in overdue[:2])}. Пам'ять зменшується без практики.",
+                    "text": say(
+                    f"Пропущено повторення: {', '.join(d['topic_name'] for d in overdue[:2])}. Пам'ять зменшується без практики.",
+                    f"The review is late: {', '.join(d['topic_name'] for d in overdue[:2])}. Memory fades without practice.",
+                ),
                     "domains": ["learning"], "type": "sm2", "priority": 1,
                 })
             else:
                 insights.append({
-                    "text": f"Сьогодні до повторення: {topics}. Займе 5-10 хвилин.",
+                    "text": say(
+                    f"Сьогодні до повторення: {topics}. Займе 5-10 хвилин.",
+                    f"To review today: {topics}. It takes 5 to 10 minutes.",
+                ),
                     "domains": ["learning"], "type": "sm2", "priority": 2,
                 })
 
@@ -118,14 +145,24 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
         logged = sum([has_health, has_learning, has_finance])
         if logged == 0:
             insights.append({
-                "text": "Почни логувати — після кількох днів записів з'являться крос-доменні інсайти.",
+                "text": say(
+                    "Після кількох днів записів тут з'являться поради, що пов'язують сон, витрати й навчання.",
+                    "After a few days of notes, tips that connect sleep, money and learning will show up here.",
+                ),
                 "domains": [], "type": "empty", "priority": 10,
             })
         else:
-            missing = [d for d, has in [("здоров'я", has_health), ("навчання", has_learning), ("фінанси", has_finance)] if not has]
+            missing = [d for d, has in [
+                (say("здоров'я", "health"), has_health),
+                (say("навчання", "learning"), has_learning),
+                (say("витрати", "money"), has_finance),
+            ] if not has]
             if missing:
                 insights.append({
-                    "text": f"Додай записи в: {', '.join(missing)} — тоді побачиш зв'язки між доменами.",
+                    "text": say(
+                    f"Додай записи про {', '.join(missing)}, і поради покажуть, як це пов'язано.",
+                    f"Add notes about {', '.join(missing)}, and the tips will show how they are linked.",
+                ),
                     "domains": [], "type": "empty", "priority": 10,
                 })
 
@@ -136,7 +173,10 @@ async def generate_insights(ctx: dict) -> list[dict]:
     """Generate 2-3 cross-domain insights. LLM-based with rule-based fallback."""
     if not ctx:
         return [{
-            "text": "Почни знайомство з Knome — заповни профіль щоб отримати персональні інсайти.",
+            "text": say(
+                    "Напиши в чаті, що сьогодні сталося, і тут з'являться поради.",
+                    "Write in the chat what happened today, and tips will show up here.",
+                ),
             "domains": [], "type": "empty", "priority": 10,
         }]
 

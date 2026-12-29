@@ -38,7 +38,7 @@ from triggers import engine, rules, store
     ("Ой, завтра ж день народження мого друга Максима!", ["Максим"]),
     ("Треба б нарешті прибрати вдома, давно не робив", ["прибирання"]),
     ("Стомлююсь дуже швидко останнім часом, не знаю що з цим робити", ["сон", "відпочинок"]),
-    ("Скільки коштує кава?", ["я можу допомогти"]),
+    ("Скільки коштує кава?", ["напиши, що сталося"]),
     ("你好,你今天怎么样?", ["українську та англійську"]),
 ])
 def test_hint_is_understood(person, phrase, expected):
@@ -73,8 +73,8 @@ def test_only_this_month_counts_in_the_total_and_in_the_limit(person):
 def test_every_expense_that_the_app_suggests_has_a_category():
     root = Path(__file__).parent.parent.parent
     agents = " ".join(path.read_text("utf-8") for path in (root / "backend/agents").glob("*.py"))
-    chat_page = (root / "frontend/src/pages/Chat.jsx").read_text("utf-8")
-    phrases = re.findall(r"«([^»{]+)»", agents) + re.findall(r"text: '([^']+)'", chat_page)
+    texts = [json.loads((root / f"frontend/src/locales/{code}.json").read_text("utf-8"))["chat"] for code in ("ua", "en")]
+    phrases = re.findall(r"«([^»{]+)»", agents) + [t[key] for t in texts for key in t if key.startswith("example_")]
     categories = {phrase: classify_sync(phrase) for phrase in phrases if is_expense(phrase)}
     assert len(categories) >= 5 and "інше" not in categories.values(), categories
 
@@ -91,7 +91,7 @@ def test_every_expense_that_the_app_suggests_has_a_category():
     ("вдячна", "За що саме?", None, []),
     ("task: name", "Задачу додано: «name»", "Task", [("title", "name")]),
     ("finished workout", "Тренування записано", "WorkoutSession", [("notes", "finished workout")]),
-    ("create a workout plan", "Відповідай по пунктах", None, []),
+    ("create a workout plan", "Дай відповіді по пунктах", None, []),
 ])
 def test_phrase_that_the_app_suggests_works(person, message, answer, page, records):
     assert answer in person.ask(message)[0]
@@ -264,7 +264,7 @@ def test_exercises_that_the_app_asks_for_go_to_the_saved_workout(person):
     add_workout_session(person.id, 45, date=_days_ago(1))
     hint = re.search("Хочеш записати вправи.*«(.+)»", person.ask("gym for 1 hour")[0])[1]
     added, _, advice = person.ask(hint, "вчора тяга 60кг 4×8", "яку вагу на жим у тренуванні?")
-    assert "Вправи додано до записаного тренування" in added and "80 кг → рекомендую 82.5 кг" in advice
+    assert "Вправи додано до записаного тренування" in added and "Останній жим: 80 кг. Наступного разу спробуй 82.5 кг" in advice
     exercises = {}
     for workout in person.get("/api/workout/sessions/{id}").json()["sessions"]:
         logged = person.get(f"/api/workout/session/{workout['id']}/exercises").json()["exercises"]
@@ -275,9 +275,9 @@ def test_exercises_that_the_app_asks_for_go_to_the_saved_workout(person):
 def test_workout_without_a_duration_does_not_count_in_minutes(person):
     add_workout_session(person.id, 45, date=_days_ago(7))
     *_, answer = person.ask("потренувався", "потренувався 40 хв", "Мій прогрес у тренуваннях")
-    assert "За останні 7 днів: 2 тренувань, 40 хвилин загалом" in answer
+    assert "За останні 7 днів: 2 тренування, 40 хв загалом" in answer
     assert person.get("/api/workout/summary/{id}").json()["minutes_this_week"] == 40
-    assert "82.5 кг → рекомендую 85 кг" in person.ask("потренувався, жим 82,5 кг 4×5", "яку вагу на жим у тренуванні?")[1]
+    assert "Останній жим: 82.5 кг. Наступного разу спробуй 85 кг" in person.ask("потренувався, жим 82,5 кг 4×5", "яку вагу на жим у тренуванні?")[1]
 
 
 @pytest.mark.parametrize("answers, minutes", [
@@ -587,7 +587,7 @@ def test_model_answers_when_it_is_there(person, ollama):
 def test_model_chooses_a_category_only_when_no_word_is_known(person, ollama, monkeypatch):
     monkeypatch.setattr(OllamaStub, "reply", "транспорт")
     known, unknown = person.ask("spent 250 on groceries", "spent 250 on a zorb")
-    assert known.startswith("Записав: 250.0 UAH — їжа.") and unknown.startswith("Записав: 250.0 UAH — транспорт.")
+    assert known.startswith("Записав: 250 UAH, їжа.") and unknown.startswith("Записав: 250 UAH, транспорт.")
 
 
 def test_model_does_not_touch_the_fixed_confirmations(person, ollama):
@@ -665,7 +665,8 @@ def test_missing_model_is_not_asked(person, ollama, monkeypatch):
     ("spent 300 on a course to learn SQL", 300, "UAH", "a course to learn SQL"),
 ])
 def test_expense_is_understood(person, message, amount, currency, description):
-    assert f"{float(amount)} {currency}" in person.ask(message)[0]
+    written = f"{amount:.2f}".removesuffix(".00")
+    assert f": {written} {currency}, " in person.ask(message)[0]
     saved = person.get("/api/finance/summary/{id}").json()["recent_transactions"][0]
     assert (saved["amount"], saved["currency"], saved["description"]) == (amount, currency, description)
 

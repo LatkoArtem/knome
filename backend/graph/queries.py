@@ -80,8 +80,15 @@ def delete_user(user_id: str) -> None:
 
 def get_all_users() -> list[dict]:
     conn = get_connection()
-    rows = _query_all(conn, "MATCH (u:User) RETURN u.id, u.name")
-    return [{"id": r[0], "name": r[1]} for r in rows]
+    rows = _query_all(conn, "MATCH (u:User) RETURN u.id, u.name, u.language")
+    return [{"id": r[0], "name": r[1], "language": r[2]} for r in rows]
+
+
+def set_user_language(user_id: str, language: str) -> None:
+    """The reminders come without a request, so they take the language from here."""
+    get_connection().execute(
+        "MATCH (u:User {id: $id}) WHERE u.language <> $lang SET u.language = $lang", {"id": user_id, "lang": language}
+    )
 
 
 def add_goal(user_id: str, domain: str, description: str, deadline: str = "", status: str = "active") -> str:

@@ -27,7 +27,7 @@ export function useChat() {
 
       let ready = false
       const socket = ws.current = openChatSocket(userId)
-      socket.onopen = () => socket.send(JSON.stringify({ auth: token }))
+      socket.onopen = () => socket.send(JSON.stringify({ auth: token, lang: useStore.getState().language }))
       socket.onclose = ({ code }) => {
         if (stopped) return
         setConnected(false)
@@ -65,7 +65,7 @@ export function useChat() {
   const send = useCallback((text) => {
     addMessage({ role: 'user', content: text, ts: Date.now() })
     setLoading(true)
-    ws.current.send(JSON.stringify({ text }))
+    ws.current.send(JSON.stringify({ text, lang: useStore.getState().language }))
   }, [addMessage, setLoading])
 
   return { send }

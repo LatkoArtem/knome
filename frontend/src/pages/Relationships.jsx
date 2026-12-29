@@ -3,6 +3,7 @@ import { Users, Plus, X, Trash2, Cake, ChevronDown, ChevronUp, Phone, MessageSqu
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { shortDate } from '../format'
 
 const REL_TYPES = ['friend', 'family', 'colleague', 'mentor']
 
@@ -151,11 +152,11 @@ export default function Relationships() {
         {/* Stats row */}
         <div className="grid grid-cols-2 gap-3">
           <div className="card p-4 text-center">
-            <p className="text-3xl font-bold text-blue-400">{summary?.total_contacts ?? '—'}</p>
+            <p className="text-3xl font-bold text-zinc-50">{summary?.total_contacts ?? '—'}</p>
             <p className="text-2xs text-zinc-600 mt-1">{t('relationships.stat_total')}</p>
           </div>
           <div className="card p-4 text-center">
-            <p className="text-3xl font-bold text-rose-400">{upcomingBDs.length}</p>
+            <p className="text-3xl font-bold text-zinc-50">{upcomingBDs.length}</p>
             <p className="text-2xs text-zinc-600 mt-1">{t('relationships.stat_birthdays')}</p>
           </div>
         </div>
@@ -164,7 +165,7 @@ export default function Relationships() {
         {showForm && (
           <div className="card p-5 animate-fade-in">
             <div className="space-y-3">
-              <input
+              <input aria-label={t('relationships.form_name_placeholder')}
                 value={name}
                 onChange={e => setName(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && addContact()}
@@ -192,9 +193,9 @@ export default function Relationships() {
                 value={birthday}
                 onChange={e => setBirthday(e.target.value)}
                 className="input w-full text-zinc-400"
-                placeholder={t('relationships.form_birthday')}
+                aria-label={t('relationships.form_birthday')}
               />
-              <input
+              <input aria-label={t('relationships.form_notes')}
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
                 placeholder={t('relationships.form_notes')}
@@ -250,33 +251,22 @@ export default function Relationships() {
                 return (
                   <li key={c.id || i} className="divide-y divide-white/[0.04]">
                     {/* Contact row */}
-                    <div
-                      className="flex items-center gap-3 px-5 py-3 hover:bg-zinc-800/20 transition-colors group cursor-pointer"
-                      onClick={() => toggleExpand(c.id)}
-                    >
-                      <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 text-sm font-semibold text-zinc-400">
-                        {c.name?.charAt(0)?.toUpperCase() || '?'}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-zinc-200 font-medium truncate">{c.name}</p>
-                        {c.notes && <p className="text-2xs text-zinc-600 truncate">{c.notes}</p>}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1 pl-5 pr-3">
+                      <button onClick={() => toggleExpand(c.id)} aria-expanded={isExpanded}
+                        className="flex-1 min-w-0 !justify-start gap-3 py-3 text-left">
+                        <span className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 text-sm font-semibold text-zinc-400">
+                          {c.name?.charAt(0)?.toUpperCase() || '?'}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-sm text-zinc-200 font-medium">{c.name}</span>
+                          {c.notes && <span className="block text-2xs text-zinc-600">{c.notes}</span>}
+                        </span>
                         <span className={`text-2xs px-1.5 py-0.5 rounded border ${TYPE_COLORS[c.relationship_type] || 'bg-zinc-800 text-zinc-500 border-zinc-700'}`}>
                           {typeLabel(c.relationship_type)}
                         </span>
-                        <button
-                          onClick={e => { e.stopPropagation(); deleteContact(c.id) }}
-                          disabled={deleting === c.id}
-                          className="opacity-0 group-hover:opacity-100 text-zinc-600 hover:text-red-400 transition-all"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                        {isExpanded
-                          ? <ChevronUp className="w-3.5 h-3.5 text-zinc-600" />
-                          : <ChevronDown className="w-3.5 h-3.5 text-zinc-600 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        }
-                      </div>
+                        {isExpanded ? <ChevronUp className="w-4 h-4 text-zinc-600 shrink-0" /> : <ChevronDown className="w-4 h-4 text-zinc-600 shrink-0" />}
+                      </button>
+                      <button onClick={() => deleteContact(c.id)} disabled={deleting === c.id} className="btn-icon shrink-0" aria-label={t('action.delete', { name: c.name })}><Trash2 className="w-4 h-4" /></button>
                     </div>
 
                     {/* Expanded panel */}
@@ -300,7 +290,7 @@ export default function Relationships() {
                                   </span>
                                   <div className="flex-1 min-w-0">
                                     <p className="text-zinc-300 text-xs leading-relaxed line-clamp-2">{it.note}</p>
-                                    <p className="text-2xs text-zinc-600 mt-0.5">{it.date?.slice(0, 10)} · {itypeLabel(it.interaction_type)}</p>
+                                    <p className="text-2xs text-zinc-600 mt-0.5">{shortDate(it.date)} · {itypeLabel(it.interaction_type)}</p>
                                   </div>
                                 </li>
                               ))}
@@ -312,20 +302,19 @@ export default function Relationships() {
 
                         {/* Log new interaction */}
                         <div className="space-y-2">
-                          <textarea
+                          <textarea aria-label={t('relationships.interaction_placeholder')}
                             value={iNote}
                             onChange={e => setINote(e.target.value)}
                             placeholder={t('relationships.interaction_placeholder')}
                             rows={2}
                             className="input w-full resize-none text-sm"
-                            onClick={e => e.stopPropagation()}
                           />
                           <div className="flex gap-2">
                             <select
                               value={iType}
+                              aria-label={t('action.category')}
                               onChange={e => setIType(e.target.value)}
                               className="input text-sm flex-1"
-                              onClick={e => e.stopPropagation()}
                             >
                               <option value="general">{t('relationships.interaction_type_other')}</option>
                               <option value="call">{t('relationships.interaction_type_call')}</option>
@@ -333,7 +322,7 @@ export default function Relationships() {
                               <option value="meeting">{t('relationships.interaction_type_meeting')}</option>
                             </select>
                             <button
-                              onClick={e => { e.stopPropagation(); saveInteraction(c.id) }}
+                              onClick={() => saveInteraction(c.id)}
                               disabled={iSaving || !iNote.trim()}
                               className="btn-primary px-4 text-sm shrink-0"
                             >

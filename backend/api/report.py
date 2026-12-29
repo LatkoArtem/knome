@@ -1,6 +1,7 @@
 """On-demand AI report generation."""
 from fastapi import APIRouter, HTTPException
 from graph.queries import user_exists, get_user_context
+from lang import count, counted, say
 from llm.client import llm_respond
 from llm.context import format_context
 
@@ -12,7 +13,7 @@ Structure it as:
 2. 2-3 key observations about learning, health, or finance
 3. One actionable suggestion for next week
 
-Keep it to 4-6 sentences total. Write in Ukrainian. Use their name if provided."""
+Keep it to 4-6 sentences total. Use their name if provided."""
 
 
 @router.post("/weekly/{user_id}")
@@ -32,16 +33,20 @@ async def generate_weekly_report(user_id: str):
         h = ctx.get("health", {})
         f = ctx.get("finance", {})
         l = ctx.get("learning", {})
-        parts = [f"Привіт{', ' + name if name else ''}! Ось твій тижневий підсумок."]
+        name_part = f", {name}" if name else ""
+        parts = [say(f"Привіт{name_part}! Ось твій тижневий підсумок.", f"Hi{name_part}! Here is your week.")]
         if "avg_mood" in h:
-            parts.append(f"Середній настрій: {h['avg_mood']}/10.")
+            parts.append(say(f"Середній настрій: {h['avg_mood']}/10.", f"Average mood: {h['avg_mood']}/10."))
         if "avg_sleep" in h:
-            parts.append(f"Середній сон: {h['avg_sleep']}г.")
+            parts.append(say(f"Середній сон: {h['avg_sleep']} год.", f"Average sleep: {h['avg_sleep']} h."))
         if f.get("total_spent"):
-            parts.append(f"Витрати за тиждень: {f['total_spent']}.")
+            parts.append(say(f"Витрати за тиждень: {f['total_spent']}.", f"Spent this week: {f['total_spent']}."))
         if l.get("total_minutes"):
-            parts.append(f"Навчання: {l['total_minutes']} хвилин у {l.get('session_count', 0)} сесіях.")
-        parts.append("Продовжуй в тому ж темпі — ти молодець!")
+            sessions = l.get("session_count", 0)
+            parts.append(say(
+                f"Навчання: {l['total_minutes']} хв за {count(sessions, 'сесію', 'сесії', 'сесій')}.",
+                f"Study: {l['total_minutes']} min in {counted(sessions, 'session')}.",
+            ))
         report = " ".join(parts)
 
     return {"report": report, "user_name": name}

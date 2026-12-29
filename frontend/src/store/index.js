@@ -16,10 +16,11 @@ export const useStore = create(
       streamingContent: '',
       saveFailed: false,
       language: globalThis.navigator?.language?.startsWith('uk') ? 'ua' : 'en', // the first visit, then the saved choice
-      theme: 'dark',
+      isDemo: false, // the account of the demo button: invented data
+      answers: 0, // grows after every answer, so the numbers next to the chat are asked for again
 
-      setAuth: ({ user_id, token, email = null, name }) => set((s) => ({
-        userId: user_id, token, userEmail: email, userName: name,
+      setAuth: ({ user_id, token, email = null, name, isDemo = false }) => set((s) => ({
+        userId: user_id, token, userEmail: email, userName: name, isDemo,
         messages: s.userId === user_id ? s.messages : [],
       })),
       clearSession: () => set({ userId: null, token: null, userEmail: null, userName: null, messages: [], streamingContent: '', isLoading: false }),
@@ -36,9 +37,9 @@ export const useStore = create(
           : s.messages,
         streamingContent: '',
         isLoading: false,
+        answers: s.answers + 1,
       })),
       setLanguage: (lang) => set({ language: lang }),
-      setTheme: (theme) => set({ theme }),
     }),
     {
       name: 'knome-store',
@@ -48,7 +49,7 @@ export const useStore = create(
         userName: s.userName,
         messages: s.messages.slice(-MAX_MESSAGES),
         language: s.language,
-        theme: s.theme,
+        isDemo: s.isDemo,
       }),
     }
   )

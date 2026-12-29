@@ -9,6 +9,7 @@ from slowapi.errors import RateLimitExceeded
 from dotenv import load_dotenv
 load_dotenv()
 
+from lang import language_of_request, say
 from api.limiter import limiter
 from auth.deps import authorize
 from graph.schema import init_schema
@@ -33,6 +34,7 @@ from api.goals import router as goals_router
 from api.networth import router as networth_router
 from api.home import router as home_router
 from api.trips import router as trips_router
+from api.today import router as today_router
 from triggers import engine as trigger_engine
 
 logging.basicConfig(
@@ -53,7 +55,7 @@ async def lifespan(app: FastAPI):
     logger.info("Knome API stopped")
 
 
-app = FastAPI(title="Knome API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Knome API", version="0.1.0", lifespan=lifespan, dependencies=[Depends(language_of_request)])
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -63,7 +65,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
-        content={"detail": "Внутрішня помилка сервера. Спробуй пізніше."},
+        content={"detail": say("Внутрішня помилка сервера. Спробуй пізніше.", "Something went wrong on the server. Try again later.")},
     )
 
 
@@ -73,6 +75,7 @@ app.include_router(chat_router)  # checks the token itself: a browser cannot sen
 
 # Everything below holds personal data. `authorize` lets a caller reach only their own.
 for private_router, prefix in (
+    (today_router, "/api"),
     (monobank_router, "/api"),
     (learning_router, "/api"),
     (finance_router, "/api"),

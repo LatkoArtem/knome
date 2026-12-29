@@ -2,6 +2,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, timedelta
+from lang import counted, say
 from agents.facts import told
 from graph import queries as q
 from llm.client import llm_respond
@@ -98,22 +99,30 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
             # Check if already in contacts
             existing = next((c for c in contacts if person.lower() in c["name"].lower()), None)
             if existing:
-                bd_note = f"День народження: {existing['birthday']}." if existing.get("birthday") else "Дати народження ще немає."
-                return f"Знаю {existing['name']}! {bd_note}", updates
+                bd_note = say(
+                    f"День народження: {existing['birthday']}." if existing.get("birthday") else "Дати народження ще немає.",
+                    f"Birthday: {existing['birthday']}." if existing.get("birthday") else "No birthday is saved yet.",
+                )
+                return say(f"Знаю {existing['name']}! {bd_note}", f"{existing['name']} is in your contacts. {bd_note}"), updates
             else:
                 cid = q.add_contact(user_id, person, "friend")
                 updates.append({"type": "contact_added", "name": person})
-                return (
-                    f"Додав {person} до контактів 🎂 Нагадувань про дні народження поки немає.\n"
-                    "Дату можна вказати, коли додаєш контакт на сторінці «Контакти»: там видно, скільки днів лишилося."
+                return say(
+                    f"Додав {person} до контактів. Нагадувань про дні народження поки немає.\n"
+                    "Дату можна вказати, коли додаєш контакт на сторінці «Контакти»: там видно, скільки днів лишилося.",
+                    f"{person} is added to the contacts. There are no birthday reminders yet.\n"
+                    "You can give the date when you add a contact on the Contacts page: it shows how many days are left.",
                 ), updates
 
         # Show upcoming birthdays
         upcoming = _upcoming_birthdays(contacts)
         if upcoming:
-            names = ", ".join(f"{c['name']} ({c['days_until']} дн.)" for c in upcoming)
-            return f"Найближчі дні народження: {names}.", updates
-        return "Найближчих днів народження немає. Щоб додати людину, напиши: «новий контакт Марія». Дату можна вказати на сторінці «Контакти».", updates
+            names = say(", ".join(f"{c['name']} ({c['days_until']} дн.)" for c in upcoming), ", ".join(f"{c['name']} (in {counted(c['days_until'], 'day')})" for c in upcoming))
+            return say(f"Найближчі дні народження: {names}.", f"The next birthdays: {names}."), updates
+        return say(
+            "Найближчих днів народження немає. Щоб додати людину, напиши: «новий контакт Марія». Дату можна вказати на сторінці «Контакти».",
+            "No birthdays soon. To add a person, write: «add contact Maria». The date goes on the Contacts page.",
+        ), updates
 
     fact = told(low, _MET)  # "не зателефонував" is not a call
     if any(k in fact for k in _INTERACTION_KW):
@@ -127,23 +136,27 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
                     else "general"
                 q.add_interaction(user_id, existing["id"], message, itype)
                 updates.append({"type": "interaction_logged", "name": existing["name"], "itype": itype})
-                return f"Записав взаємодію з {existing['name']}! 📝", updates
+                return say(f"Записав взаємодію з {existing['name']}!", f"Saved that you were in touch with {existing['name']}."), updates
+            return say(
+                f"{person} ще немає в контактах. Спершу напиши: «новий контакт {person}».",
+                f"{person} is not in the contacts. First write: «add contact {person}».",
+            ), updates
 
     if any(k in low for k in _LIST_KW):
         if contacts:
             names = ", ".join(c["name"] for c in contacts[:10])
-            return f"Твої контакти ({len(contacts)}): {names}.", updates
-        return "Контактів ще немає — додай першого!", updates
+            return say(f"Твої контакти ({len(contacts)}): {names}.", f"Your contacts ({len(contacts)}): {names}."), updates
+        return say("Контактів ще немає — додай першого!", "There are no contacts yet. Write: «add contact Maria»"), updates
 
     if any(k in fact for k in _ADD_KW):
         # Minimal add — name extracted from message after keyword
         name_part = message
         for kw in _ADD_KW:
             name_part = name_part.lower().replace(kw, "").strip()
-        name = re.sub(r"^\W*(?:(?:з|із|зі)\s+)?", "", name_part).title() or "Невідомий"
+        name = re.sub(r"^\W*(?:(?:з|із|зі)\s+)?", "", name_part).title() or say("Невідомий", "Unknown")
         contact_id = q.add_contact(user_id, name, "friend")
         updates.append({"type": "contact_added", "name": name})
-        return f"Контакт {name} додано!", updates
+        return say(f"Контакт {name} додано!", f"{name} is added to the contacts."), updates
 
     # General — show upcoming birthdays and count
     upcoming = _upcoming_birthdays(contacts, days=30)
@@ -151,5 +164,5 @@ async def process(message: str, user_id: str, context: dict) -> tuple[str, list]
     if upcoming:
         ctx += f"; найближче ДН: {upcoming[0]['name']} через {upcoming[0]['days_until']} дн."
     prompt = f"Контекст: {ctx}\nПовідомлення: {message}"
-    resp = await llm_respond(RELATIONSHIPS_SYSTEM, prompt) or "Підтримуй зв'язки з людьми!"
+    resp = await llm_respond(RELATIONSHIPS_SYSTEM, prompt) or say("Напиши «новий контакт Марія» або «розмовляв з Марією»: це збережеться на сторінці «Контакти».", "Write «add contact Maria» or «talked to Maria», and it will be saved on the Contacts page.")
     return resp, updates

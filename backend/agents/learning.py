@@ -1,7 +1,8 @@
 import re
 
+from lang import count, counted, say
 from agents.duration import DURATION, parse_minutes
-from agents.facts import DAY_WORDS, NOT_SAVED, day, day_note, own_first, told, without
+from agents.facts import DAY_WORDS, day, day_note, not_saved, own_first, told, without
 from agents.health import SLEEP_RE
 from graph.queries import (
     add_goal,
@@ -80,13 +81,18 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         if due:
             topics = []
             for d in due[:3]:
-                overdue_str = f" (прострочено {d['days_overdue']} дн.)" if d["days_overdue"] > 0 else " (сьогодні)"
+                overdue_str = say(
+                    f" (прострочено {d['days_overdue']} дн.)" if d["days_overdue"] > 0 else " (сьогодні)",
+                    f" ({counted(d['days_overdue'], 'day')} late)" if d["days_overdue"] > 0 else " (today)",
+                )
                 topics.append(f"«{d['topic_name']}»{overdue_str}")
-            count_label = "тему" if len(due) == 1 else "теми" if len(due) < 5 else "тем"
             return (
-                f"Маєш {len(due)} {count_label} для повторення:\n"
+                say(f"Маєш {count(len(due), 'тему', 'теми', 'тем')} для повторення:\n", f"You have {counted(len(due), 'topic')} to review:\n")
                 + "\n".join(f"• {t}" for t in topics)
-                + "\n\nПочни з першої — після заняття напиши: «позаймався 30 хв по [тема]»"
+                + say(
+                    "\n\nПочни з першої — після заняття напиши: «позаймався 30 хв по [тема]»",
+                    "\n\nStart with the first one. After the session write: «studied 30 min on [topic]»",
+                )
             ), []
 
         goals = get_learning_goals(user_id)
@@ -94,15 +100,20 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         if active_goal:
             sessions = get_learning_sessions(user_id, limit=100, since=days_ago(6))
             total = sum(s["duration"] for s in sessions)
-            return (
+            return say(
                 f"Твоя ціль: «{active_goal['description']}».\n"
-                f"За тиждень вже {total} хв. Продовжуй — після заняття напиши скільки хвилин."
+                f"За тиждень вже {total} хв. Продовжуй — після заняття напиши скільки хвилин.",
+                f"Your goal: «{active_goal['description']}».\n"
+                f"{total} min this week so far. After a session write how many minutes it took.",
             ), []
 
-        return (
-            "Жодних тем для повторення ще немає — час починати навчання! 📚\n"
+        return say(
+            "Жодних тем для повторення ще немає — час починати навчання!\n"
             "Почни перше заняття щоб вчитись ефективно:\n"
-            "«позаймався Python 30 хвилин» — і я буду відстежувати прогрес!"
+            "«позаймався Python 30 хвилин» — і я буду відстежувати прогрес!",
+            "There is nothing to review yet.\n"
+            "Write about the first session, and the dates of the reviews will follow:\n"
+            "«studied Python for 30 minutes»",
         ), []
 
     # Recall: "Що я вчив сьогодні?"
@@ -112,9 +123,9 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             topics = [s["topic"] for s in sessions if s.get("topic")]
             total_min = sum(s["duration"] for s in sessions)
             if topics:
-                return f"Сьогодні вивчав: {', '.join(topics[:3])} ({total_min} хв загалом).", []
-            return f"Сьогодні: {len(sessions)} навч. сесій, {total_min} хв.", []
-        return "Сьогодні навчальних сесій ще не записано.", []
+                return say(f"Сьогодні вивчав: {', '.join(topics[:3])} ({total_min} хв загалом).", f"Today you studied: {', '.join(topics[:3])} ({total_min} min in total)."), []
+            return say(f"Сьогодні: {count(len(sessions), 'сесія', 'сесії', 'сесій')}, {total_min} хв.", f"Today: {counted(len(sessions), 'session')}, {total_min} min."), []
+        return say("Сьогодні навчальних сесій ще не записано.", "No study sessions today yet."), []
 
     # Log session
     fact = told(user_message, _STUDIED)
@@ -123,7 +134,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     if not minutes:
         pages_m = _PAGES.search(own_first(fact, _STUDIED))
         if pages_m and re.search(r"чита(?:в|ла)\b|\bread", fact, re.I):
-            minutes, estimated = max(30, int(pages_m.group(1)) // 3), " (приблизно, за кількістю сторінок)"
+            minutes, estimated = max(30, int(pages_m.group(1)) // 3), say(" (приблизно, за кількістю сторінок)", " (about, by the number of pages)")
 
     if minutes and _STUDIED.search(fact):
         topic, when = _extract_topic(fact), day(fact)
@@ -137,7 +148,10 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             days = review["interval_days"]
             review_info = f" Next review of «{topic}» in {days} day(s)."
 
-        saved = f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)} Так тримати!"
+        saved = say(
+            f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)} Так тримати!",
+            f"Saved: {minutes} min of study{estimated}. Topic: {topic or 'not given'}.{day_note(when)}",
+        )
         topic_str = f" on «{topic}»" if topic else ""
         action = f"Logged learning session: {minutes} minutes{topic_str}. Saved.{review_info}"
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
@@ -147,15 +161,18 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     # Add goal
     if goal := _ADD_GOAL.search(user_message):
         desc = user_message[goal.end():].strip()
-        desc = desc[:1].upper() + desc[1:] or "Нова ціль"
+        desc = desc[:1].upper() + desc[1:] or say("Нова ціль", "New goal")
         add_goal(user_id, "learning", desc)
-        fallback = f"Ціль додано: «{desc}». Вперед!"
+        fallback = say(f"Ціль додано: «{desc}». Вперед!", f"Goal added: «{desc}».")
         action = f"Added new learning goal: «{desc}»."
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
         return f"{fallback}\n\n{response}" if response else fallback, []
 
     if (_minutes(text) or _PAGES.search(text)) and "?" not in text:
-        fallback = f"{NOT_SAVED} Після заняття напиши: «позаймався SQL 30 хвилин». Щоб не забути: «задача: вивчити SQL»."
+        fallback = say(
+            f"{not_saved()} Після заняття напиши: «позаймався SQL 30 хвилин». Щоб не забути: «задача: вивчити SQL».",
+            f"{not_saved()} After the session write: «studied SQL for 30 minutes». To remember it: «task: learn SQL».",
+        )
         action = "User plans to study or says that they did not. Nothing was saved."
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
         return f"{fallback}\n\n{response}" if response else fallback, []
@@ -168,12 +185,14 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         hours, mins = divmod(total_min, 60)
         goals_str = (
             "\n".join(f"• {g['description']} ({g['status']})" for g in goals)
-            if goals else "ще немає"
+            if goals else say("ще немає", "none yet")
         )
-        time_str = f"{hours} год {mins} хв" if hours else f"{mins} хв"
-        fallback = (
+        time_str = say(f"{hours} год {mins} хв" if hours else f"{mins} хв", f"{hours} h {mins} min" if hours else f"{mins} min")
+        fallback = say(
             f"Навчання:\n\nЦілі:\n{goals_str}\n\n"
-            f"За останній тиждень: {time_str} ({len(sessions)} сесій)"
+            f"За останній тиждень: {time_str} ({count(len(sessions), 'сесія', 'сесії', 'сесій')})",
+            f"Learning:\n\nGoals:\n{goals_str}\n\n"
+            f"The last 7 days: {time_str} ({counted(len(sessions), 'session')})",
         )
         action = (
             f"User requested learning summary. "
@@ -183,11 +202,15 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         response = await llm_respond(LEARNING_SYSTEM, _llm_prompt(action, user_message, context))
         return response or fallback, []
 
-    fallback = (
+    fallback = say(
         "Розкажи про навчання! Наприклад:\n"
         "• «Позаймався Python 45 хвилин»\n"
         "• «Хочу вивчити React»\n"
-        "• «Яке моє навчання?»"
+        "• «Яке моє навчання?»",
+        "Tell me about your studies. For example:\n"
+        "• «Studied Python for 45 minutes»\n"
+        "• «Want to learn React»\n"
+        "• «Show my learning progress»",
     )
     response = await llm_respond(LEARNING_SYSTEM, _llm_prompt("", user_message, context))
     return response or fallback, []

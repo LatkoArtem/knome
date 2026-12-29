@@ -14,6 +14,7 @@ import agents.goals as goals_agent
 import agents.home as home_agent
 from agents.facts import told
 from graph.queries import commit_updates, get_user_context
+from lang import count, counted, say
 from llm.client import llm_respond
 from llm.prompts import GENERAL_SYSTEM
 from llm.context import format_context
@@ -68,17 +69,17 @@ _PRODUCTIVITY_KW = [
 _REFLECTION_KW = [
     "щоденник", "journal", "записати думки", "вдячний", "вдячна",
     "gratitude", "тижневий огляд", "weekly review", "рефлекс",
-    "підсумок тижня", "3 речі", "нотатка",
+    "3 речі", "нотатка",
     "вдячний", "вдячна",  # double weight — gratitude beats learning tie
     "вдалий день", "все склалось", "чудовий день", "прекрасний день",
     "хороший день", "добрий день сьогодні",
 ]
 _RELATIONSHIPS_KW = [
     "контакт", "contact", "знайомий", "друг", "подруга", "день народження",
-    "birthday", "crm", "люди", "relationships", "познайомився", "познайомилась",
+    "birthday", "crm", "talked to", "met with", "люди", "relationships", "познайомився", "познайомилась",
 ]
 _CAREER_KW = [
-    "навичка", "skill", "досягнення", "achievement", "кар'єра",
+    "навичка", "skill", "skill:", "досягнення", "achievement", "кар'єра",
     "career", "резюме", "resume", "портфоліо", "portfolio", "cv",
     "вакансі", "заявку", "job application", "applied for", "подав заявку",
     "змінити роботу", "нова робота", "шукаю роботу", "знайти роботу",
@@ -87,13 +88,13 @@ _CAREER_KW = [
 _GOALS_KW = [
     "ціль", "мета", "bucket list", "бакет ліст", "мрія", "мрію",
     "life goal", "хочу досягти", "хочу зробити", "список мрій", "досягти",
-    "поїхати", "подорож", "подорожувати", "відпочити на", "відпочинок",
+    "trip to", "travel to", "my goals", "поїхати", "подорож", "подорожувати", "відпочити на", "відпочинок",
 ]
 _HOME_KW = [
     "прибрати", "прибирання", "помити посуд", "пилосос", "прання",
     "квартира", "покупки", "список покупок", "купити хліб", "купити молоко",
     "що приготувати", "меню на тиждень", "господарство", "домашні справи",
-    "ремонт", "вдома треба", "дома треба",
+    "ремонт", "вдома треба", "дома треба", "clean the", "cleaning", "laundry", "shopping list", "household tasks",
 ]
 
 
@@ -209,8 +210,11 @@ async def run_home(state: KnomeState) -> dict:
     return {"response": response, "graph_updates": updates}
 
 
-_WEEKLY_KW = ["загалом", "аналіз мого тижн", "тижневий", "як мої справи", "підсумок тижн", "покажи аналіз"]
-_GREETING_KW = ["привіт", "хай", "hello", "hi", "доброго", "добрий ранок", "добрий вечір", "good morning", "hey"]
+_WEEKLY_KW = [
+    "загалом", "аналіз мого тижн", "тижневий", "як мої справи", "підсумок тижн", "покажи аналіз",
+    "my week", "this week", "weekly summary", "how am i doing",
+]
+_GREETING = re.compile(r"\b(?:привіт|хай|вітаю|доброго|добрий (?:ранок|вечір|день)|hello|hi|hey|good (?:morning|evening))\b", re.I)
 
 
 async def _build_proactive_context(user_id: str, user_name: str) -> str | None:
@@ -223,17 +227,20 @@ async def _build_proactive_context(user_id: str, user_name: str) -> str | None:
         tasks = get_tasks(user_id, status="active")
         high = [t for t in tasks if t.get("priority", 3) >= 4]
         if high:
-            suggestions.append(f"📋 Важлива задача: «{high[0]['title']}»")
+            suggestions.append(say(f"Важлива задача: «{high[0]['title']}»", f"An important task: «{high[0]['title']}»"))
         elif tasks:
-            suggestions.append(f"📋 {len(tasks)} активних задач (наприклад: «{tasks[0]['title']}»)")
+            suggestions.append(say(
+                f"Активні задачі: {len(tasks)}, наприклад «{tasks[0]['title']}»",
+                f"Active tasks: {len(tasks)}, for example «{tasks[0]['title']}»",
+            ))
     except Exception:
         pass
 
     try:
         due = get_due_reviews(user_id)
         if due:
-            extra = f" та ще {len(due)-1}" if len(due) > 1 else ""
-            suggestions.append(f"📚 Час повторити: «{due[0]['topic_name']}»{extra}")
+            extra = say(f" та ще {len(due) - 1}", f" and {len(due) - 1} more") if len(due) > 1 else ""
+            suggestions.append(say("Час повторити", "Time to review") + f": «{due[0]['topic_name']}»{extra}")
     except Exception:
         pass
 
@@ -241,14 +248,17 @@ async def _build_proactive_context(user_id: str, user_name: str) -> str | None:
         checkins = get_recent_checkins(user_id, limit=1)
         today = date.today().isoformat()
         if not checkins or checkins[0].get("date", "") < today:
-            suggestions.append("💙 Ще немає чекіну сьогодні — розкажи як себе почуваєш (сон, настрій)")
+            suggestions.append(say(
+                "Сьогодні ще немає запису про сон і настрій. Напиши: «спав 7 годин, настрій 8»",
+                "No sleep and mood for today yet. Write: «slept 7 hours, mood 8»",
+            ))
     except Exception:
         pass
 
     if not suggestions:
         return None
     greeting = f"{user_name}, " if user_name else ""
-    return f"{greeting}ось що актуально:\n" + "\n".join(f"• {s}" for s in suggestions)
+    return greeting + say("ось що на сьогодні:\n", "here is what is on for today:\n") + "\n".join(f"• {s}" for s in suggestions)
 
 
 async def run_general(state: KnomeState) -> dict:
@@ -270,18 +280,18 @@ async def run_general(state: KnomeState) -> dict:
         try:
             checkins = get_recent_checkins(uid, since=week)
             avg_sleep, avg_mood = average(checkins, "sleep_hours"), average(checkins, "mood")
-            health = [f"сон {avg_sleep}г"] if avg_sleep is not None else []
+            health = [say(f"сон {avg_sleep} год", f"sleep {avg_sleep} h")] if avg_sleep is not None else []
             if avg_mood is not None:
-                health.append(f"настрій {avg_mood}/10")
+                health.append(say(f"настрій {avg_mood}/10", f"mood {avg_mood}/10"))
             if health:
-                domain_parts.append(f"Здоров'я: {', '.join(health)}")
+                domain_parts.append(say("Здоров'я", "Health") + f": {', '.join(health)}")
         except Exception:
             pass
 
         try:
             spending = get_spending(uid, since=week)
             if spending["count"]:
-                domain_parts.append(f"Фінанси: витрачено {spending_line(spending)}")
+                domain_parts.append(say(f"Витрачено {spending_line(spending)}", f"Spent {spending_line(spending)}"))
         except Exception:
             pass
 
@@ -289,14 +299,17 @@ async def run_general(state: KnomeState) -> dict:
             sessions = get_learning_sessions(uid, limit=100, since=week)
             if sessions:
                 total_min = sum(s["duration"] for s in sessions)
-                domain_parts.append(f"Навчання: {total_min} хвилин ({len(sessions)} сесій)")
+                domain_parts.append(say(
+                    f"Навчання: {total_min} хв ({count(len(sessions), 'сесія', 'сесії', 'сесій')})",
+                    f"Study: {total_min} min ({counted(len(sessions), 'session')})",
+                ))
         except Exception:
             pass
 
         try:
             ws = [w for w in get_recent_workout_sessions(uid, limit=30) if w["date"] >= week]
             if ws:
-                domain_parts.append(f"Тренування: {len(ws)} сесій цього тижня")
+                domain_parts.append(say(f"Тренування: {len(ws)}", f"Workouts: {len(ws)}"))
         except Exception:
             pass
 
@@ -304,21 +317,20 @@ async def run_general(state: KnomeState) -> dict:
             goals = get_life_goals(uid)
             if goals:
                 active = [g for g in goals if g["status"] == "active"]
-                domain_parts.append(f"Цілі: {len(active)} активних")
+                domain_parts.append(say(f"Активні цілі: {len(active)}", f"Active goals: {len(active)}"))
         except Exception:
             pass
 
         if domain_parts:
             structured = "\n".join(f"• {p}" for p in domain_parts)
             greeting = f"{user_name}, " if user_name else ""
-            prefix = f"{greeting}ось твій тижневий огляд:\n{structured}"
+            prefix = greeting + say("ось твій тиждень:", "here is your week:") + f"\n{structured}"
             llm_prompt = f"{prefix}\n\nUser: {user_message}"
             llm_response = await llm_respond(GENERAL_SYSTEM, llm_prompt)
             return {"response": prefix + (f"\n\n{llm_response}" if llm_response else ""), "graph_updates": []}
 
     # Proactive context for greetings only
-    is_greeting = any(w in text_lower for w in _GREETING_KW)
-    if is_greeting:
+    if _GREETING.search(text_lower):
         proactive = await _build_proactive_context(state["user_id"], user_name)
         if proactive:
             llm_prompt = f"{proactive}\n\nUser: {user_message}"
@@ -336,12 +348,20 @@ async def run_general(state: KnomeState) -> dict:
     if not response:
         greeting = f"{user_name}, " if user_name else ""
         response = (
-            f"{greeting}я можу допомогти з:\n"
-            "Навчання — «позаймався Python 30 хвилин»\n"
-            "Фінанси — «витратив 200 грн на каву»\n"
-            "Здоров'я — «спав 7 годин, настрій 8»\n"
-            "Тренування — «потренувався, жим 80кг 4×5»\n"
-            "Задачі — «задача: зробити X»"
+            greeting + say(
+                "напиши, що сталося, і я це збережу:\n"
+                "• «витратив 200 грн на каву»\n"
+                "• «спав 7 годин, настрій 8»\n"
+                "• «позаймався Python 30 хвилин»\n"
+                "• «потренувався, жим 80кг 4×5»\n"
+                "• «задача: зробити X»",
+                "write what happened, and it will be saved:\n"
+                "• «spent 200 UAH on coffee»\n"
+                "• «slept 7 hours, mood 8»\n"
+                "• «studied Python for 30 minutes»\n"
+                "• «did a workout, bench 80kg 4×5»\n"
+                "• «task: do X»",
+            )
         )
     return {"response": response, "graph_updates": []}
 

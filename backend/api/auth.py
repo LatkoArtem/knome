@@ -12,6 +12,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, field_validator
 
+from lang import language, say
+from seed import create_demo_user
 from api.limiter import limiter
 from auth.db import (
     create_auth_user, email_exists, get_auth_by_email, get_auth_by_user_id,
@@ -37,14 +39,14 @@ class RegisterRequest(BaseModel):
     @classmethod
     def password_length(cls, v: str) -> str:
         if len(v) < 6:
-            raise ValueError("Пароль має містити мінімум 6 символів")
+            raise ValueError(say("Пароль має містити мінімум 6 символів", "The password needs at least 6 characters"))
         return v
 
     @field_validator("name")
     @classmethod
     def name_not_empty(cls, v: str) -> str:
         if not v.strip():
-            raise ValueError("Ім'я не може бути порожнім")
+            raise ValueError(say("Ім'я не може бути порожнім", "The name cannot be empty"))
         return v.strip()
 
 
@@ -63,6 +65,7 @@ class AuthResponse(BaseModel):
 class TokenResponse(BaseModel):
     user_id: str
     token: str
+    name: str | None = None
 
 
 def _hash(token: str) -> str:
@@ -86,9 +89,9 @@ def _start_session(response: Response, user_id: str, family: str | None = None) 
 @limiter.limit("3/minute")
 async def register(request: Request, response: Response, body: RegisterRequest):
     if email_exists(body.email):
-        raise HTTPException(status_code=409, detail="Email вже використовується")
+        raise HTTPException(status_code=409, detail=say("Email вже використовується", "This email is already used"))
 
-    user_id = create_user(name=body.name, language="ua")
+    user_id = create_user(name=body.name, language=language.get())
     create_auth_user(
         user_id=user_id,
         email=body.email,
@@ -103,7 +106,7 @@ async def register(request: Request, response: Response, body: RegisterRequest):
 async def login(request: Request, response: Response, body: LoginRequest):
     auth = get_auth_by_email(body.email)
     if not auth or not verify_password(body.password, auth["password_hash"]):
-        raise HTTPException(status_code=401, detail="Невірний email або пароль")
+        raise HTTPException(status_code=401, detail=say("Невірний email або пароль", "Wrong email or password"))
 
     user_id = auth["user_id"]
     user = get_user(user_id)
@@ -119,11 +122,20 @@ async def guest(request: Request, response: Response):
     return TokenResponse(user_id=user_id, token=_start_session(response, user_id))
 
 
+@router.post("/demo", response_model=TokenResponse)
+@limiter.limit("3/minute")
+async def demo(request: Request, response: Response):
+    """A guest session with invented data, a new one each time. Everything in it can be changed or deleted."""
+    # ponytail: nobody deletes these guests, clean them up by created_at if a public server fills with them
+    user_id = create_demo_user()
+    return TokenResponse(user_id=user_id, token=_start_session(response, user_id), name=get_user(user_id)["name"])
+
+
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(response: Response, knome_refresh: str = Cookie(default="")):
     session = use_refresh_token(_hash(knome_refresh))
     if not session:
-        raise HTTPException(status_code=401, detail="Сесія завершилась, увійди знову")
+        raise HTTPException(status_code=401, detail=say("Сесія завершилась, увійди знову", "The session is over, sign in again"))
     user_id = session["user_id"]
     return TokenResponse(user_id=user_id, token=_start_session(response, user_id, session["family"]))
 
@@ -139,7 +151,7 @@ async def logout(response: Response, knome_refresh: str = Cookie(default="")):
 async def me(user_id: str = Depends(current_user_id)):
     user = get_user(user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="Користувача не знайдено")
+        raise HTTPException(status_code=404, detail=say("Користувача не знайдено", "User not found"))
     auth = get_auth_by_user_id(user_id)
     return {
         "user_id": user_id,

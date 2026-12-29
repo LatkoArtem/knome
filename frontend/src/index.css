@@ -2,280 +2,111 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ─────────────────────────────────────────────────────────────
-   BASE
-───────────────────────────────────────────────────────────── */
+@font-face {
+  font-family: 'Golos Text';
+  src: url('./fonts/golos-text.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
 @layer base {
-  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; color-scheme: dark; }
 
-  html {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
-  }
+  body { @apply bg-black text-zinc-100 font-sans; line-height: 1.5; }
 
-  body {
-    background-color: #09090B;
-    color: #FAFAFA;
-    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    line-height: 1.5;
-  }
+  /* Every control is at least 40 px high and shows where the keyboard is */
+  button, select, a.btn, input:not([type=range], [type=checkbox], [type=radio]) { min-height: 2.5rem; }
+  button { @apply inline-flex items-center justify-center; min-width: 2.5rem; }
+  :focus-visible { outline: 2px solid #8FB4FF; outline-offset: 2px; border-radius: 6px; }
+  button:disabled { cursor: not-allowed; }
 
-  /* Custom scrollbar */
-  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb {
-    background: rgba(255,255,255,0.08);
-    border-radius: 999px;
-    transition: background 0.2s;
-  }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.16); }
+  ::-webkit-scrollbar-thumb { background: #262B3D; border-radius: 999px; }
 
-  /* Remove number input spinners */
   input[type=number]::-webkit-outer-spin-button,
   input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type=number] { -moz-appearance: textfield; }
 
-  /* Range input base — overridden per-slider via inline style for track fill */
+  /* The filled part of a slider comes from an inline style */
   input[type=range] {
     -webkit-appearance: none;
     appearance: none;
-    height: 6px;
-    border-radius: 999px;
-    background: #27272a;
-    outline: none;
+    height: 40px; /* the finger needs 40, the drawn track is 8 */
+    background: linear-gradient(#262B3D, #262B3D);
+    background-size: 100% 8px !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
     cursor: pointer;
   }
   input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 16px;
-    height: 16px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.5);
-    transition: transform 0.15s, box-shadow 0.15s;
+    background: #F4F6FF;
+    border: 4px solid #2660F0;
     cursor: grab;
-  }
-  input[type=range]::-webkit-slider-thumb:active {
-    cursor: grabbing;
-    transform: scale(1.15);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.6);
   }
   input[type=range]::-moz-range-thumb {
     width: 16px; height: 16px; border-radius: 50%;
-    background: #ffffff; border: none; cursor: grab;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    background: #F4F6FF; border: 4px solid #2660F0; cursor: grab;
   }
 
-  /* Text selection */
-  ::selection { background: rgba(37,99,235,0.3); color: #fff; }
+  ::selection { background: rgba(47,107,255,0.45); color: #fff; }
 }
 
 
-/* ─────────────────────────────────────────────────────────────
-   COMPONENTS
-───────────────────────────────────────────────────────────── */
 @layer components {
-
-  /* ── Cards ─────────────────────────────────────────────────── */
-
-  .card {
-    @apply bg-zinc-900 border border-white/[0.06] rounded-xl;
-    box-shadow:
-      0 1px 3px rgba(0,0,0,0.3),
-      0 1px 2px rgba(0,0,0,0.2),
-      inset 0 1px 0 rgba(255,255,255,0.04);
-  }
-
-  /* Clickable/hoverable card — for dashboard stat cards */
-  .card-interactive {
-    @apply card transition-all duration-200
-           hover:bg-zinc-800/80 hover:border-white/[0.1]
-           hover:-translate-y-px
-           active:translate-y-0;
-    cursor: pointer;
-  }
-  .card-interactive:hover {
-    box-shadow:
-      0 4px 16px rgba(0,0,0,0.4),
-      inset 0 1px 0 rgba(255,255,255,0.06);
-  }
-
-  /* Glass variant for overlays */
-  .card-glass {
-    @apply bg-zinc-900/80 backdrop-blur-xl
-           border border-white/[0.08]
-           rounded-xl;
-    box-shadow: 0 4px 24px rgba(0,0,0,0.5);
-  }
-
-  /* ── Inputs ─────────────────────────────────────────────────── */
+  .card { @apply bg-zinc-900 border border-zinc-700 rounded-xl; }
 
   .input {
-    @apply w-full bg-zinc-900 border border-zinc-800 rounded-lg
-           px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500
-           transition-all duration-150
-           focus:outline-none focus:border-blue-500/70
-           hover:border-zinc-700;
-    box-shadow: none;
-    color-scheme: dark; /* a light calendar icon in date fields */
+    @apply w-full bg-black border border-zinc-500 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500
+           transition-colors duration-150 hover:border-zinc-400 focus:border-blue-400;
   }
-  .input:focus {
-    box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
-  }
-
+  .input::placeholder { color: #8D95B3; }
   textarea.input { @apply resize-none; }
-
   select.input { @apply cursor-pointer; }
 
-  /* ── Buttons ─────────────────────────────────────────────────── */
-
   .btn-base {
-    @apply inline-flex items-center justify-center gap-1.5
-           font-medium select-none cursor-pointer
-           transition-all duration-150
-           disabled:opacity-40 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-1.5 font-medium select-none cursor-pointer text-sm rounded-lg
+           transition-colors duration-150 disabled:opacity-50;
   }
-  .btn-base:active:not(:disabled) { transform: scale(0.97); }
-
-  .btn-primary {
-    @apply btn-base bg-blue-600 hover:bg-blue-500 active:bg-blue-700
-           text-white text-sm px-4 py-2 rounded-lg;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
-  }
-  .btn-primary:hover:not(:disabled) {
-    box-shadow: 0 2px 8px rgba(37,99,235,0.35);
-  }
-
-  .btn-ghost {
-    @apply btn-base hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100
-           text-sm px-3 py-2 rounded-lg;
-  }
-
-  .btn-outline {
-    @apply btn-base border border-zinc-700 hover:border-zinc-600
-           hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100
-           text-sm px-4 py-2 rounded-lg;
-  }
-
-  .btn-danger {
-    @apply btn-base bg-red-600/10 hover:bg-red-600/20
-           border border-red-500/20 hover:border-red-500/40
-           text-red-400 hover:text-red-300
-           text-sm px-4 py-2 rounded-lg;
-  }
-
-  .btn-icon {
-    @apply btn-base w-8 h-8 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200;
-  }
-
-  /* ── Navigation ─────────────────────────────────────────────── */
+  .btn-primary { @apply btn-base bg-blue-600 hover:bg-blue-700 text-white px-4 py-2; }
+  .btn-ghost   { @apply btn-base text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 px-3 py-2; }
+  .btn-outline { @apply btn-base border border-zinc-500 text-zinc-200 hover:border-zinc-300 hover:bg-zinc-800 px-4 py-2; }
+  .btn-danger  { @apply btn-base border border-red-500 text-red-300 hover:bg-red-950 px-4 py-2; }
+  .btn-icon    { @apply btn-base w-10 h-10 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100; }
 
   .nav-item {
-    @apply flex items-center gap-3 px-3 py-2 rounded-lg
-           text-sm font-medium text-zinc-400
-           hover:text-zinc-100 hover:bg-zinc-800/60
-           transition-all duration-150 cursor-pointer w-full;
+    @apply flex items-center justify-start gap-3 px-3 py-2 min-h-[2.75rem] rounded-lg text-sm font-medium text-zinc-400
+           hover:text-zinc-100 hover:bg-zinc-800 transition-colors duration-150 w-full;
   }
-  .nav-item.active {
-    @apply bg-zinc-800 text-zinc-100;
-  }
+  .nav-item.active { @apply bg-zinc-800 text-zinc-100; }
 
-  /* ── Typography helpers ──────────────────────────────────────── */
+  .page-title    { @apply text-2xl font-bold text-zinc-100 tracking-tight leading-tight; }
+  .section-label { @apply text-sm font-semibold text-zinc-200; }
+  .stat-value    { @apply text-3xl font-bold text-zinc-50 tracking-tight leading-none tabular-nums; }
+  .stat-value-sm { @apply text-xl font-semibold text-zinc-100 tracking-tight tabular-nums; }
+  .badge         { @apply inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-medium border; }
 
-  .page-title {
-    @apply text-2xl font-bold text-zinc-100 tracking-tight leading-tight;
-  }
+  .page        { @apply px-4 sm:px-6 lg:px-8 py-6 max-w-5xl mx-auto; }
+  .page-narrow { @apply px-4 sm:px-6 py-6 max-w-3xl mx-auto; }
 
-  .section-label {
-    @apply text-[0.65rem] font-semibold text-zinc-500 uppercase tracking-widest;
-  }
+  .skeleton { @apply rounded-lg bg-zinc-800 animate-pulse; }
 
-  .stat-value {
-    @apply text-3xl font-bold text-zinc-50 tracking-tight leading-none;
-  }
-
-  .stat-value-sm {
-    @apply text-xl font-semibold text-zinc-100 tracking-tight;
-  }
-
-  /* ── Badge ───────────────────────────────────────────────────── */
-
-  .badge {
-    @apply inline-flex items-center px-2 py-0.5 rounded-md
-           text-[0.65rem] font-medium border;
-  }
-
-  /* ── Page wrappers ───────────────────────────────────────────── */
-
-  .page {
-    @apply px-4 sm:px-6 lg:px-8 py-6 max-w-5xl mx-auto;
-  }
-
-  .page-narrow {
-    @apply px-4 sm:px-6 py-6 max-w-3xl mx-auto;
-  }
-
-  /* ── Skeleton loading ────────────────────────────────────────── */
-
-  .skeleton {
-    @apply rounded-lg bg-zinc-800 relative overflow-hidden;
-  }
-  .skeleton::after {
-    content: '';
-    @apply absolute inset-0;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgba(255,255,255,0.03) 50%,
-      transparent 100%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 2s linear infinite;
-  }
-
-  /* ── Empty state ─────────────────────────────────────────────── */
-
-  .empty-state {
-    @apply flex flex-col items-center justify-center py-12 gap-3 text-center;
-  }
-  .empty-state-title { @apply text-sm font-medium text-zinc-400; }
-  .empty-state-sub   { @apply text-xs text-zinc-600; }
-
-  /* ── Domain accent lines ─────────────────────────────────────── */
-
-  .accent-learning { @apply border-t-2 border-t-indigo-500/50; }
-  .accent-finance  { @apply border-t-2 border-t-emerald-500/50; }
-  .accent-health   { @apply border-t-2 border-t-rose-500/50; }
-  .accent-blue     { @apply border-t-2 border-t-blue-500/50; }
-  .accent-amber    { @apply border-t-2 border-t-amber-500/50; }
-  .accent-violet   { @apply border-t-2 border-t-violet-500/50; }
-
-  /* ── Divider ─────────────────────────────────────────────────── */
-
-  .divider { @apply border-t border-white/[0.05]; }
+  .empty-state       { @apply flex flex-col items-center justify-center py-12 gap-3 text-center; }
+  .empty-state-title { @apply text-sm font-medium text-zinc-300; }
+  .empty-state-sub   { @apply text-xs text-zinc-500; }
 }
 
-
-/* ─────────────────────────────────────────────────────────────
-   UTILITIES
-───────────────────────────────────────────────────────────── */
-@layer utilities {
-  /* Staggered animation delays */
-  .delay-75  { animation-delay:  75ms; }
-  .delay-100 { animation-delay: 100ms; }
-  .delay-150 { animation-delay: 150ms; }
-  .delay-200 { animation-delay: 200ms; }
-  .delay-300 { animation-delay: 300ms; }
-
-  .fill-up { animation-fill-mode: both; }
-
-  /* text-2xs needs to be accessible as utility for Tailwind @apply in JSX */
-  .text-2xs { font-size: 0.65rem; line-height: 1rem; }
-}
-
-/* A touch screen has no hover: buttons that appear on hover stay visible */
+/* A touch screen has no hover: buttons that appear on hover stay visible. The keyboard has none either */
 @media (hover: none) {
   .group .group-hover\:opacity-100 { opacity: 1; }
+}
+.group :focus-visible.group-hover\:opacity-100 { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

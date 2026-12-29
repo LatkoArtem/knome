@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Check, Layers, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { shortDate } from '../format'
 
 const QUALITY_COLORS = [
   'border-red-500/40 text-red-400 hover:bg-red-500/10',
@@ -63,13 +65,13 @@ function FlashCards({ dueList, userId, onDone }) {
           style={{ width: `${((index) / dueList.length) * 100}%` }} />
       </div>
 
-      <div
-        className={`min-h-[120px] rounded-xl border flex flex-col items-center justify-center p-6 cursor-pointer transition-all duration-200 mb-5 ${
+      <button type="button" disabled={flipped}
+        className={`w-full min-h-[120px] rounded-xl border !flex flex-col items-center justify-center p-6 cursor-pointer transition-all duration-200 mb-5 ${
           flipped
             ? 'border-blue-500/30 bg-blue-500/5'
             : 'border-white/[0.06] bg-zinc-800/40 hover:bg-zinc-800/70'
         }`}
-        onClick={() => !flipped && setFlipped(true)}
+        onClick={() => setFlipped(true)}
       >
         <p className="text-lg font-semibold text-zinc-100 text-center">{card.topic_name}</p>
         {!flipped ? (
@@ -81,12 +83,12 @@ function FlashCards({ dueList, userId, onDone }) {
               : t('learning.flash_first')}
           </p>
         )}
-      </div>
+      </button>
 
       {flipped && (
         <div className="space-y-2 animate-fade-in">
           <p className="text-xs text-zinc-500 text-center mb-3">{t('learning.flash_rate')}</p>
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {QUALITY_LABELS.map(({ q, label, color }) => (
               <button
                 key={q}
@@ -173,7 +175,7 @@ export default function Learning() {
         {showGoal && (
           <div className="card p-5 animate-fade-in">
             <h3 className="text-sm font-medium text-zinc-200 mb-3">{t('learning.goal_form_title')}</h3>
-            <input value={goalText} onChange={e => setGoalText(e.target.value)}
+            <input aria-label={t('learning.goal_placeholder')} value={goalText} onChange={e => setGoalText(e.target.value)}
               placeholder={t('learning.goal_placeholder')}
               className="input mb-3" onKeyDown={e => e.key === 'Enter' && addGoal()} />
             <div className="flex gap-2">
@@ -190,7 +192,7 @@ export default function Learning() {
           <div className="card p-5 animate-fade-in">
             <h3 className="text-sm font-medium text-zinc-200 mb-3">{t('learning.session_form_title')}</h3>
             <div className="space-y-3">
-              <input value={sessionTopic} onChange={e => setSessionTopic(e.target.value)}
+              <input aria-label={t('learning.session_placeholder')} value={sessionTopic} onChange={e => setSessionTopic(e.target.value)}
                 placeholder={t('learning.session_placeholder')}
                 className="input" onKeyDown={e => e.key === 'Enter' && addSession()} />
               <div>
@@ -198,9 +200,9 @@ export default function Learning() {
                   <label className="text-xs text-zinc-400">{t('learning.session_duration')}</label>
                   <span className="text-sm font-bold text-zinc-200 tabular-nums">{sessionMin} {t('learning.stat_minutes')}</span>
                 </div>
-                <input type="range" min={5} max={180} step={5} value={sessionMin}
+                <input aria-label={t('learning.session_duration')} type="range" min={5} max={180} step={5} value={sessionMin}
                   onChange={e => setSessionMin(Number(e.target.value))}
-                  style={{ background: `linear-gradient(to right, #3b82f6 ${((sessionMin-5)/175)*100}%, #27272a ${((sessionMin-5)/175)*100}%)` }}
+                  style={{ background: `linear-gradient(to right, #4C82FF ${((sessionMin-5)/175)*100}%, #262B3D ${((sessionMin-5)/175)*100}%)` }}
                   className="w-full cursor-pointer" />
                 <div className="flex justify-between text-2xs text-zinc-700 mt-1">
                   <span>{t('learning.range_min')}</span><span>{t('learning.range_max')}</span>
@@ -219,14 +221,13 @@ export default function Learning() {
         {/* Flash Cards done banner */}
         {cardsDone !== null && (
           <div className="card p-4 flex items-center gap-3 animate-fade-in">
-            <span className="text-2xl">🎉</span>
             <div>
               <p className="text-sm font-medium text-zinc-200">{t('learning.flash_done_title')}</p>
               <p className="text-xs text-zinc-500">
                 {t('learning.flash_done_reviewed', { count: cardsDone })} {t('learning.flash_done_sub')}
               </p>
             </div>
-            <button onClick={() => setCardsDone(null)} className="btn-ghost text-xs ml-auto px-2 py-1">✕</button>
+            <button onClick={() => setCardsDone(null)} aria-label={t('error.close')} className="btn-icon ml-auto"><X className="w-4 h-4" /></button>
           </div>
         )}
 
@@ -234,7 +235,7 @@ export default function Learning() {
         {due.length > 0 && !showCards && cardsDone === null && (
           <div className="card p-4 flex items-center gap-4 animate-fade-in">
             <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-              <span className="text-lg">🃏</span>
+              <Layers className="w-5 h-5 text-amber-400" />
             </div>
             <div className="flex-1">
               <p className="text-sm font-semibold text-zinc-200">
@@ -257,42 +258,35 @@ export default function Learning() {
         {/* Stats row */}
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: t('learning.stat_week'),        value: data?.sessions_this_week ?? 0, unit: t('learning.stat_sessions'), color: 'text-blue-400',    bg: 'bg-blue-500/5' },
-            { label: t('learning.stat_total_min'),   value: data?.total_minutes       ?? 0, unit: t('learning.stat_minutes'), color: 'text-indigo-400', bg: 'bg-indigo-500/5' },
-            { label: t('learning.stat_total_goals'), value: data?.goals?.length       ?? 0, unit: t('learning.stat_goals'),   color: 'text-emerald-400', bg: 'bg-emerald-500/5' },
-          ].map(({ label, value, unit, color, bg }) => (
-            <div key={label} className={`card ${bg} p-4 text-center border-white/[0.04]`}>
-              <p className={`text-2xl font-bold tabular-nums ${color}`}>{value}</p>
-              <p className="text-2xs text-zinc-500 mt-1 uppercase tracking-wide">{unit}</p>
-              <p className="text-2xs text-zinc-700 mt-0.5">{label}</p>
+            [t('learning.stat_week'), data?.sessions_this_week],
+            [t('learning.stat_total_min'), data?.total_minutes],
+            [t('learning.stat_total_goals'), data?.goals?.length],
+          ].map(([label, value]) => (
+            <div key={label} className="card p-4 text-center">
+              <p className="text-2xl font-bold tabular-nums">{value ?? 0}</p>
+              <p className="text-2xs text-zinc-500 mt-1">{label}</p>
             </div>
           ))}
         </div>
 
         {/* Goals */}
-        <div className="card accent-learning overflow-hidden">
+        <div className="card overflow-hidden">
           <div className="px-5 py-3 border-b border-white/[0.06] flex items-center justify-between">
             <p className="section-label">{t('learning.goals_title')}</p>
             {data?.goals?.length > 0 && (
-              <span className="text-2xs text-zinc-600">{data.goals.length} {t('learning.stat_goals')}</span>
+              <span className="text-2xs text-zinc-600">{data.goals.length}</span>
             )}
           </div>
           {data?.goals?.length ? (
             <ul className="divide-y divide-white/[0.04]">
               {data.goals.map((g, i) => (
                 <li key={i} className="flex items-start gap-3 px-5 py-3.5 hover:bg-zinc-800/20 transition-colors">
-                  <span className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                    g.status === 'done'
-                      ? 'border-emerald-500/50 bg-emerald-500/10'
-                      : 'border-blue-500/40 bg-blue-500/10'
-                  }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${g.status === 'done' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
-                  </span>
+                  <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${g.status === 'done' ? 'bg-zinc-500' : 'bg-blue-500'}`} />
                   <span className={`text-sm leading-relaxed ${g.status === 'done' ? 'text-zinc-500 line-through' : 'text-zinc-300'}`}>
                     {g.description}
                   </span>
                   {g.status === 'done' && (
-                    <span className="ml-auto shrink-0 text-xs text-emerald-500">✓</span>
+                    <Check className="ml-auto shrink-0 w-4 h-4 text-emerald-400" />
                   )}
                 </li>
               ))}
@@ -322,7 +316,7 @@ export default function Learning() {
                   <span className="text-sm text-zinc-400">{s.topic || t('learning.sessions_default')}</span>
                   <div className="flex items-center gap-3 text-xs text-zinc-500 shrink-0">
                     <span className="text-blue-400 font-medium tabular-nums">{s.duration} {t('learning.stat_minutes')}</span>
-                    <span className="tabular-nums">{s.date?.slice(0, 10)}</span>
+                    <span className="tabular-nums">{shortDate(s.date)}</span>
                   </div>
                 </li>
               ))}

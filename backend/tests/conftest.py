@@ -15,6 +15,7 @@ os.environ.update(
 import pytest
 from fastapi.testclient import TestClient
 
+from api import chat as chat_api
 from api.limiter import limiter
 from auth import db as auth_db
 from graph import schema
@@ -23,6 +24,7 @@ from llm import client as llm
 from main import app
 
 limiter.enabled = False
+chat_api._WORD_PAUSE_SEC = 0
 
 
 @pytest.fixture(scope="session")
@@ -70,9 +72,9 @@ class Person:
     def post(self, path, body=None):
         return self.client.post(path.format(id=self.id), json=body or {}, headers=self.headers)
 
-    def ask(self, *messages):
+    def ask(self, *messages, lang="ua"):
         """Send chat messages and return the answers."""
-        return chat(self.client, self.id, self.token, *messages)
+        return chat(self.client, self.id, self.token, *messages, lang=lang)
 
 
 def read_answer(ws):
@@ -84,13 +86,13 @@ def read_answer(ws):
         text += frame.get("token", "")
 
 
-def chat(client, user_id, token, *messages):
+def chat(client, user_id, token, *messages, lang="ua"):
     with client.websocket_connect(f"/ws/chat/{user_id}") as ws:
         ws.send_json({"auth": token})
         assert ws.receive_json() == {"ready": True}
         answers = []
         for message in messages:
-            ws.send_json({"text": message})
+            ws.send_json({"text": message, "lang": lang})
             answers.append(read_answer(ws)[0])
         return answers
 

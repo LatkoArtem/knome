@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Home as HomeIcon, ShoppingCart, UtensilsCrossed, Plus, X, Check, Trash2, RefreshCw } from 'lucide-react'
+import { Home as HomeIcon, ShoppingCart, UtensilsCrossed, Plus, X, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
 import { isoDay, weekDates } from '../dates'
+import { shortDate } from '../format'
+import Tick from '../components/Tick'
 
 const TASK_CATEGORIES = ['cleaning', 'maintenance', 'garden', 'appliances', 'other']
 const TASK_FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']
@@ -97,7 +99,7 @@ function TasksTab({ userId }) {
       {showForm && (
         <div className="card p-4 space-y-3">
           <p className="font-medium text-sm text-zinc-200">{t('home.task_form_title')}</p>
-          <input
+          <input aria-label={t('home.task_name_placeholder')}
             value={name} onChange={e => setName(e.target.value)}
             placeholder={t('home.task_name_placeholder')}
             className="input w-full text-sm"
@@ -106,13 +108,13 @@ function TasksTab({ userId }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_category')}</label>
-              <select value={category} onChange={e => setCategory(e.target.value)} className="input w-full text-sm">
+              <select aria-label={t('home.task_category')} value={category} onChange={e => setCategory(e.target.value)} className="input w-full text-sm">
                 {TASK_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.cat_${c}`)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_frequency')}</label>
-              <select value={frequency} onChange={e => setFreq(e.target.value)} className="input w-full text-sm">
+              <select aria-label={t('home.task_frequency')} value={frequency} onChange={e => setFreq(e.target.value)} className="input w-full text-sm">
                 {TASK_FREQUENCIES.map(f => <option key={f} value={f}>{t(`home.freq_${f}`)}</option>)}
               </select>
             </div>
@@ -141,32 +143,22 @@ function TasksTab({ userId }) {
             const isOverdue = task.next_due && task.next_due < today
             return (
               <div key={task.id} className="card px-4 py-3 flex items-center gap-3 group">
-                <button
-                  onClick={() => markDone(task)}
-                  className="w-7 h-7 rounded-full border border-zinc-700 flex items-center justify-center shrink-0 hover:bg-emerald-500/10 hover:border-emerald-500/40 transition-colors"
-                >
-                  <Check className="w-3.5 h-3.5 text-zinc-600 group-hover:text-emerald-400" />
-                </button>
+                <Tick label={task.name} onClick={() => markDone(task)} />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-zinc-200 truncate">{task.name}</p>
+                  <p className="text-sm font-medium text-zinc-200">{task.name}</p>
                   <p className="text-2xs text-zinc-600">
                     {t(`home.cat_${task.category}`)} · {t(`home.freq_${task.frequency}`)}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
                   <p className={`text-xs font-medium ${color}`}>
-                    {isOverdue ? t('home.overdue') : task.next_due}
+                    {isOverdue ? t('home.overdue') : shortDate(task.next_due)}
                   </p>
                   {task.last_done && (
-                    <p className="text-2xs text-zinc-600">{t('home.last_done')}: {task.last_done}</p>
+                    <p className="text-2xs text-zinc-600">{t('home.last_done')}: {shortDate(task.last_done)}</p>
                   )}
                 </div>
-                <button
-                  onClick={() => del(task.id)}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <button onClick={() => del(task.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: task.name })}><X className="w-4 h-4" /></button>
               </div>
             )
           })}
@@ -224,25 +216,16 @@ function ShoppingTab({ userId }) {
 
   const ShopItem = ({ item, isBought }) => (
     <div className={`card px-4 py-3 flex items-center gap-3 group ${isBought ? 'opacity-50' : ''}`}>
-      <button
-        onClick={() => isBought ? unmark(item.id) : markBought(item.id)}
-        className={`w-6 h-6 rounded border flex items-center justify-center shrink-0 transition-colors ${
-          isBought ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-zinc-700 hover:border-emerald-500/40 hover:bg-emerald-500/10'
-        }`}
-      >
-        {isBought && <Check className="w-3 h-3 text-emerald-400" />}
-      </button>
+      <Tick label={item.name} done={isBought} onClick={() => isBought ? unmark(item.id) : markBought(item.id)} />
       <div className="flex-1 min-w-0">
         <p className={`text-sm font-medium text-zinc-200 ${isBought ? 'line-through' : ''}`}>{item.name}</p>
         <p className="text-2xs text-zinc-600">
           {item.quantity !== '1' && <span>{item.quantity} · </span>}
           {t(`home.shop_cat_${item.category}`)}
-          {item.regular && <span className="ml-1 text-blue-400/60">↻</span>}
+          {item.regular && ` · ${t('home.item_regular')}`}
         </p>
       </div>
-      <button onClick={() => del(item.id)} className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400">
-        <X className="w-3.5 h-3.5" />
-      </button>
+      <button onClick={() => del(item.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: item.name })}><X className="w-4 h-4" /></button>
     </div>
   )
 
@@ -271,24 +254,24 @@ function ShoppingTab({ userId }) {
         <div className="card p-4 space-y-3">
           <p className="font-medium text-sm text-zinc-200">{t('home.item_form_title')}</p>
           <div className="flex gap-2">
-            <input
+            <input aria-label={t('home.item_name_placeholder')}
               value={name} onChange={e => setName(e.target.value)}
               placeholder={t('home.item_name_placeholder')}
               className="input flex-1 text-sm"
               onKeyDown={e => e.key === 'Enter' && save()}
             />
-            <input
+            <input aria-label={t('home.item_qty')}
               value={quantity} onChange={e => setQty(e.target.value)}
               placeholder={t('home.item_qty')}
               className="input w-20 text-sm"
             />
           </div>
           <div className="flex items-center gap-3">
-            <select value={category} onChange={e => setCategory(e.target.value)} className="input text-sm flex-1">
+            <select value={category} aria-label={t('home.task_category')} onChange={e => setCategory(e.target.value)} className="input text-sm flex-1">
               {SHOP_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.shop_cat_${c}`)}</option>)}
             </select>
             <label className="flex items-center gap-2 text-sm text-zinc-400 cursor-pointer shrink-0">
-              <input type="checkbox" checked={regular} onChange={e => setRegular(e.target.checked)} className="accent-blue-500" />
+              <input type="checkbox" checked={regular} onChange={e => setRegular(e.target.checked)} className="w-5 h-5 accent-blue-500" />
               {t('home.item_regular')}
             </label>
           </div>
@@ -363,7 +346,7 @@ function MealsTab({ userId }) {
       <div className="flex items-center justify-between">
         <p className="text-sm text-zinc-500">{t('home.meals_week')}: <span className="text-zinc-300">{weekStart}</span></p>
         <button onClick={savePlan} disabled={saving} className="btn-primary text-sm">
-          {saving ? t('home.btn_saving') : saved ? '✓ ' + t('home.meals_saved') : t('home.meals_btn_save')}
+          {saving ? t('home.btn_saving') : saved ? t('home.meals_saved') : t('home.meals_btn_save')}
         </button>
       </div>
 
@@ -374,7 +357,7 @@ function MealsTab({ userId }) {
               <p className="text-sm font-medium text-zinc-200">{t(`home.day_${day}`)}</p>
               <p className="text-2xs text-zinc-600">{dates[i]}</p>
             </div>
-            <textarea
+            <textarea aria-label={t('home.meals_placeholder')}
               value={plan[day]}
               onChange={e => update(day, e.target.value)}
               placeholder={t('home.meals_placeholder')}
@@ -388,7 +371,7 @@ function MealsTab({ userId }) {
       {/* Prep notes */}
       <div className="card p-4 space-y-2">
         <p className="text-sm font-medium text-zinc-200">{t('home.prep_notes')}</p>
-        <textarea
+        <textarea aria-label={t('home.prep_notes_placeholder')}
           value={plan.prep_notes}
           onChange={e => update('prep_notes', e.target.value)}
           placeholder={t('home.prep_notes_placeholder')}

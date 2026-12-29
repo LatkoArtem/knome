@@ -10,6 +10,8 @@ import httpx
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 
+from lang import say
+
 logger = logging.getLogger(__name__)
 
 BASE_URL = os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434"
@@ -34,11 +36,13 @@ async def is_available() -> bool:
     return _checked[1]
 
 
-async def llm_respond(system: str, user: str) -> Optional[str]:
-    """Full text of the answer, or None if the model is not available."""
+async def llm_respond(system: str, user: str, in_language: bool = True) -> Optional[str]:
+    """Full text of the answer in the language of the user, or None if the model is not available."""
     global _client
     if not await is_available():
         return None
+    if in_language:
+        system += "\nAnswer only in " + say("Ukrainian", "English") + ", whatever language the user writes in."
     try:
         if _client is None:
             _client = ChatOllama(

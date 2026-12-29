@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from lang import say
 from api.limiter import limiter
 
 from auth.db import save_integration, get_integration, delete_integration
@@ -41,12 +42,12 @@ async def monobank_setup(user_id: str, body: SetupRequest):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
     if not body.token.strip():
-        raise HTTPException(status_code=400, detail="Токен не може бути порожнім")
+        raise HTTPException(status_code=400, detail=say("Токен не може бути порожнім", "The token cannot be empty"))
 
     mono = MonobankIntegration(body.token.strip())
     info = await mono.get_client_info()
     if info is None:
-        raise HTTPException(status_code=401, detail="Невірний Monobank токен або API недоступний")
+        raise HTTPException(status_code=401, detail=say("Невірний Monobank токен або API недоступний", "Wrong Monobank token, or its API does not answer"))
 
     client_name = info.get("name", "")
     save_integration(user_id, _PROVIDER, body.token.strip(), json.dumps({"name": client_name}, ensure_ascii=False))
@@ -62,7 +63,7 @@ async def monobank_sync(request: Request, user_id: str, days: int = 30):
 
     integration = get_integration(user_id, _PROVIDER)
     if not integration:
-        raise HTTPException(status_code=400, detail="Monobank не підключено. Спочатку додай токен.")
+        raise HTTPException(status_code=400, detail=say("Monobank не підключено. Спочатку додай токен.", "Monobank is not connected. Add the token first."))
 
     days = min(max(days, 1), 30)
     to_dt = date.today()

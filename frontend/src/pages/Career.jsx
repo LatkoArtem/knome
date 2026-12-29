@@ -3,6 +3,7 @@ import { Briefcase, Trophy, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { shortDate } from '../format'
 
 const SKILL_CATEGORIES = ['technical', 'soft', 'management', 'design', 'data', 'general']
 
@@ -75,7 +76,7 @@ function SkillsTab({ userId, onLoad }) {
       {showForm && (
         <div className="card p-5 animate-fade-in">
           <div className="space-y-3">
-            <input
+            <input aria-label={t('career.skill_name_placeholder')}
               value={name}
               onChange={e => setName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && addSkill()}
@@ -85,7 +86,7 @@ function SkillsTab({ userId, onLoad }) {
             />
             <div>
               <p className="text-2xs text-zinc-500 mb-1">{t('career.skill_level')}: {level}/10</p>
-              <input type="range" min={1} max={10} value={level} onChange={e => setLevel(+e.target.value)}
+              <input type="range" min={1} max={10} aria-label={t('career.skill_level')} value={level} onChange={e => setLevel(+e.target.value)}
                 className="w-full" />
             </div>
             <div className="flex gap-2 flex-wrap">
@@ -99,7 +100,7 @@ function SkillsTab({ userId, onLoad }) {
                       : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
                   }`}
                 >
-                  {cat}
+                  {t(`career.cat_${cat}`)}
                 </button>
               ))}
             </div>
@@ -126,7 +127,8 @@ function SkillsTab({ userId, onLoad }) {
                     <button
                       key={j}
                       onClick={() => updateLevel(s.id, newLvl)}
-                      className="text-2xs text-zinc-600 hover:text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800 hover:border-zinc-700 transition-colors"
+                      aria-label={t(j === 0 ? 'action.less' : 'action.more', { name: s.name })}
+                      className="btn-outline !px-0 w-10"
                     >
                       {j === 0 ? '−' : '+'}
                     </button>
@@ -190,7 +192,7 @@ function AchievementsTab({ userId, onLoad }) {
       {showForm && (
         <div className="card p-5 animate-fade-in">
           <div className="space-y-3">
-            <input
+            <input aria-label={t('career.achievement_title_placeholder')}
               value={title}
               onChange={e => setTitle(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && addAchievement()}
@@ -198,7 +200,7 @@ function AchievementsTab({ userId, onLoad }) {
               className="input w-full"
               autoFocus
             />
-            <textarea
+            <textarea aria-label={t('career.achievement_desc')}
               value={desc}
               onChange={e => setDesc(e.target.value)}
               placeholder={t('career.achievement_desc')}
@@ -243,7 +245,7 @@ function AchievementsTab({ userId, onLoad }) {
                   {impactLabel(a.impact)}
                 </span>
               </div>
-              {a.date && <p className="text-2xs text-zinc-700 mt-2 ml-6">{a.date.slice(0, 10)}</p>}
+              {a.date && <p className="text-2xs text-zinc-700 mt-2 ml-6">{shortDate(a.date)}</p>}
             </div>
           ))}
         </div>
@@ -285,9 +287,9 @@ export default function Career() {
       <div className="card p-5 mb-4">
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: t('career.stat_skills'),       value: summary?.total_skills,       color: 'text-violet-400' },
-            { label: t('career.stat_achievements'),  value: summary?.total_achievements, color: 'text-amber-400'  },
-            { label: t('career.stat_top'),           value: topLevel ? `${topLevel}/10` : null, color: 'text-emerald-400' },
+            { label: t('career.stat_skills'),       value: summary?.total_skills,       color: 'text-zinc-50' },
+            { label: t('career.stat_achievements'),  value: summary?.total_achievements, color: 'text-zinc-50'  },
+            { label: t('career.stat_top'),           value: topLevel ? `${topLevel}/10` : null, color: 'text-zinc-50' },
           ].map(({ label, value, color }) => (
             <div key={label} className="text-center">
               <p className={`text-2xl font-bold leading-none ${color}`}>{value ?? '—'}</p>

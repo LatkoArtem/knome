@@ -5,22 +5,26 @@ import { VitePWA } from 'vite-plugin-pwa'
 // The .env file is shared with the backend and lives in the root of the repository
 const { BACKEND_URL = 'http://localhost:8000' } = loadEnv('', '..', 'BACKEND_URL')
 
-export default defineConfig({
+// npm run build -- --mode demo: the site for GitHub Pages, where the server runs in the browser, see src/browser
+export default defineConfig(({ mode }) => ({
+  base: mode === 'demo' ? '/knome/' : '/',
+  build: { target: 'es2022' },
+  worker: { format: 'es' },
   plugins: [
     react(),
-    VitePWA({
+    mode !== 'demo' && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Knome',
         short_name: 'Knome',
         description: 'Personal assistant for learning, money and health',
-        theme_color: '#09090B',
-        background_color: '#09090B',
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
-        start_url: '/chat',
+        start_url: '/',
         icons: [
           {
             src: 'pwa-192x192.png',
@@ -44,35 +48,16 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/ws/],
-        // Answers of the API are never cached: they hold health and money records
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-assets',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        // No runtime cache: answers of the API hold health and money records
       },
     }),
   ],
   server: {
     port: 5173,
+    fs: { allow: ['..'] }, // the demo reads backend/
     proxy: {
       '/api': BACKEND_URL,
       '/ws': { target: BACKEND_URL, ws: true },
     },
   },
-})
+}))

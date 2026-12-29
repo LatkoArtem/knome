@@ -5,6 +5,9 @@ import { useStore } from './store/index.js'
 
 let refreshing = null
 
+/* The server answers in the language of the interface, not of the browser */
+export const languageHeader = () => ({ 'Accept-Language': useStore.getState().language === 'ua' ? 'uk' : 'en' })
+
 const endSession = () => useStore.getState().clearSession()
 
 /* A new access token, or null when the session is over. Calls made at the same time share one request. */
@@ -27,7 +30,7 @@ export function refreshToken() {
 /* Like fetch, for paths under /api. */
 export async function api(path, options = {}) {
   const send = (token) =>
-    fetch(`/api${path}`, { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } })
+    fetch(`/api${path}`, { ...options, headers: { ...options.headers, ...languageHeader(), Authorization: `Bearer ${token}` } })
 
   const token = useStore.getState().token ?? await refreshToken()
   if (!token) return new Response(null, { status: 401 })

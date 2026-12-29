@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Target, ListChecks, Plus, X, Check } from 'lucide-react'
+import { Target, ListChecks, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { shortDate } from '../format'
+import Tick from '../components/Tick'
 
 const GOAL_CATEGORIES = ['personal', 'career', 'health', 'finance', 'learning', 'relationships']
 const BUCKET_CATEGORIES = ['adventure', 'travel', 'personal', 'career', 'health', 'learning']
@@ -65,7 +67,7 @@ function LifeGoalsTab({ userId, onLoad }) {
       {showForm && (
         <div className="card p-5 animate-fade-in">
           <div className="space-y-3">
-            <input
+            <input aria-label={t('goals.goal_title_placeholder')}
               value={title}
               onChange={e => setTitle(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && addGoal()}
@@ -73,7 +75,7 @@ function LifeGoalsTab({ userId, onLoad }) {
               className="input w-full"
               autoFocus
             />
-            <textarea
+            <textarea aria-label={t('goals.goal_desc')}
               value={desc}
               onChange={e => setDesc(e.target.value)}
               placeholder={t('goals.goal_desc')}
@@ -100,7 +102,7 @@ function LifeGoalsTab({ userId, onLoad }) {
               value={deadline}
               onChange={e => setDeadline(e.target.value)}
               className="input w-full text-zinc-400"
-              placeholder={t('goals.goal_deadline')}
+              aria-label={t('goals.goal_deadline')}
             />
             <button onClick={addGoal} disabled={saving || !title.trim()} className="btn-primary w-full py-2">
               {saving ? t('goals.goal_btn_saving') : t('goals.goal_btn_save')}
@@ -114,16 +116,7 @@ function LifeGoalsTab({ userId, onLoad }) {
           {goals.map((g, i) => (
             <div key={g.id || i} className="card p-4 group">
               <div className="flex items-start gap-3">
-                <button
-                  onClick={() => g.status !== 'done' && markDone(g.id)}
-                  className={`w-5 h-5 shrink-0 rounded-full border flex items-center justify-center mt-0.5 transition-colors ${
-                    g.status === 'done'
-                      ? 'bg-emerald-600 border-emerald-500'
-                      : 'border-zinc-700 hover:border-blue-500 hover:bg-blue-500/10'
-                  }`}
-                >
-                  {g.status === 'done' && <Check className="w-3 h-3 text-white" />}
-                </button>
+                <Tick label={g.title} done={g.status === 'done'} disabled={g.status === 'done'} onClick={() => markDone(g.id)} />
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-semibold ${g.status === 'done' ? 'text-zinc-500 line-through' : 'text-zinc-200'}`}>
                     {g.title}
@@ -134,7 +127,7 @@ function LifeGoalsTab({ userId, onLoad }) {
                       {t(`goals.status_${g.status}`) || g.status}
                     </span>
                     <span className="text-2xs text-zinc-600">{catLabel(g.category)}</span>
-                    {g.target_date && <span className="text-2xs text-zinc-700 tabular-nums">{g.target_date?.slice(0,10)}</span>}
+                    {g.target_date && <span className="text-2xs text-zinc-700 tabular-nums">{shortDate(g.target_date)}</span>}
                   </div>
                 </div>
               </div>
@@ -209,7 +202,7 @@ function BucketTab({ userId, onLoad }) {
       {showForm && (
         <div className="card p-5 animate-fade-in">
           <div className="space-y-3">
-            <input
+            <input aria-label={t('goals.bucket_placeholder')}
               value={title}
               onChange={e => setTitle(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && addItem()}
@@ -244,20 +237,7 @@ function BucketTab({ userId, onLoad }) {
           {[...pending, ...done].map((item, i) => (
             <div key={item.id || i} className={`card p-4 group transition-opacity ${item.status === 'done' ? 'opacity-60' : ''}`}>
               <div className="flex items-center gap-3">
-                <button
-                  onClick={() => item.status !== 'done' && complete(item.id)}
-                  disabled={completing === item.id || item.status === 'done'}
-                  className={`w-5 h-5 shrink-0 rounded border flex items-center justify-center transition-colors ${
-                    item.status === 'done'
-                      ? 'bg-emerald-600/30 border-emerald-600'
-                      : 'border-zinc-700 hover:border-amber-500 hover:bg-amber-500/10'
-                  }`}
-                >
-                  {completing === item.id
-                    ? <span className="w-3 h-3 border border-amber-500/50 border-t-amber-400 rounded-full animate-spin" />
-                    : item.status === 'done' && <Check className="w-3 h-3 text-emerald-400" />
-                  }
-                </button>
+                <Tick label={item.title} done={item.status === 'done'} disabled={completing === item.id || item.status === 'done'} onClick={() => complete(item.id)} />
                 <span className={`flex-1 text-sm min-w-0 ${item.status === 'done' ? 'text-zinc-600 line-through' : 'text-zinc-200'}`}>
                   {item.title}
                 </span>
@@ -302,9 +282,9 @@ export default function Goals() {
       <div className="card p-5 mb-4">
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: t('goals.stat_active'), value: summary?.active_goals,  color: 'text-blue-400'    },
-            { label: t('goals.stat_done'),   value: summary?.done_goals,    color: 'text-emerald-400' },
-            { label: t('goals.stat_bucket'), value: summary?.bucket_total,  color: 'text-amber-400'   },
+            { label: t('goals.stat_active'), value: summary?.active_goals,  color: 'text-zinc-50'    },
+            { label: t('goals.stat_done'),   value: summary?.done_goals,    color: 'text-zinc-50' },
+            { label: t('goals.stat_bucket'), value: summary?.bucket_total,  color: 'text-zinc-50'   },
           ].map(({ label, value, color }) => (
             <div key={label} className="text-center">
               <p className={`text-2xl font-bold leading-none ${color}`}>{value ?? '—'}</p>

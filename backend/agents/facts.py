@@ -2,6 +2,8 @@
 import re
 from datetime import date, timedelta
 
+from lang import say
+
 # Words that look the same in a record and in a plan: "sleep 8 hours", "read 30 pages", "gym 40 min"
 _UNCLEAR = r"(?:сон|сну|тренування|(?:спорт)?зал|вивчення|починаю|sleep|read(?:ing)?|practi[cs]e|gym|workout|training)\b"
 # A new thought: a punctuation mark outside a number, or a conjunction. A list goes on, though:
@@ -41,7 +43,10 @@ _WOULD = re.compile(r"\s+би?\b", re.I)  # "купив би"
 _NOT_DONE = re.compile(r"\b(?:не|майже|з?робити|зроблю|виконати|виконаю|not|never|almost|to do)\b|n['’ʼ]t\b", re.I)
 
 DAY_WORDS = r"\b(?:the day before yesterday|позавчора|вчора|учора|yesterday|сьогодні|today)\b"
-NOT_SAVED = "Нічого не записано: я зберігаю лише те, що вже відбулося."
+
+
+def not_saved() -> str:
+    return say("Нічого не записано: я зберігаю лише те, що вже відбулося.", "Nothing was saved: I keep only what has already happened.")
 
 
 def _happened(clause: str, end: str, words: re.Pattern) -> bool:
@@ -101,4 +106,4 @@ def day(text: str) -> str:
 
 def day_note(when: str) -> str:
     """The end of an answer about a day other than today."""
-    return f" Дата: {date.fromisoformat(when):%d.%m.%Y}." if when else ""
+    return say(f" Дата: {date.fromisoformat(when):%d.%m.%Y}.", f" Date: {date.fromisoformat(when):%d.%m.%Y}.") if when else ""

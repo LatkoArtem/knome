@@ -4,6 +4,7 @@ import { Dumbbell, Plus, X, Trophy, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, sendChange } from '../api'
+import { shortDate } from '../format'
 
 function StatTile({ value, label, color }) {
   return (
@@ -65,7 +66,7 @@ export default function Workout() {
   }
 
   const durPct = ((duration - 15) / 165) * 100
-  const durTrack = { background: `linear-gradient(to right, #3b82f6 ${durPct}%, #27272a ${durPct}%)` }
+  const durTrack = { background: `linear-gradient(to right, #4C82FF ${durPct}%, #262B3D ${durPct}%)` }
 
   return (
     <div className="page-narrow">
@@ -88,23 +89,23 @@ export default function Workout() {
 
       {saved && (
         <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-300 text-center animate-fade-in">
-          ✓ {t('workout.saved')}
+          {t('workout.saved')}
         </div>
       )}
 
       <div className="grid sm:grid-cols-2 gap-4">
 
         {/* Weekly stats */}
-        <div className="card p-5 accent-blue">
+        <div className="card p-5">
           <p className="section-label mb-4">{t('workout.stats_title')}</p>
           <div className="grid grid-cols-3 gap-3">
-            <StatTile value={summary?.sessions_this_week} label={t('workout.stat_week')}    color="text-blue-400" />
-            <StatTile value={summary?.minutes_this_week}      label={t('workout.stat_minutes')}  color="text-blue-300" />
-            <StatTile value={summary?.total_sessions}     label={t('workout.stat_total')}    color="text-zinc-400" />
+            <StatTile value={summary?.sessions_this_week} label={t('workout.stat_week')}    color="text-zinc-50" />
+            <StatTile value={summary?.minutes_this_week}      label={t('workout.stat_minutes')}  color="text-zinc-50" />
+            <StatTile value={summary?.total_sessions}     label={t('workout.stat_total')}    color="text-zinc-50" />
           </div>
           {summary?.last_session_date && (
             <p className="text-2xs text-zinc-600 text-center mt-3">
-              {t('workout.last_session')} {summary.last_session_date?.slice(0, 10)}
+              {t('workout.last_session')} {shortDate(summary.last_session_date)}
             </p>
           )}
         </div>
@@ -120,9 +121,9 @@ export default function Workout() {
               <p className="text-base font-semibold text-zinc-100">{summary.active_program.name}</p>
               <div className="flex gap-1.5 mt-2 flex-wrap">
                 {[
-                  { label: summary.active_program.goal,                   cls: 'bg-blue-500/10 border-blue-500/20 text-blue-300'   },
+                  { label: t(`workout.terms.${summary.active_program.goal}`, summary.active_program.goal),                   cls: 'bg-blue-500/10 border-blue-500/20 text-blue-300'   },
                   { label: t('workout.days_per_week', { n: summary.active_program.days_per_week }), cls: 'bg-zinc-700/50 border-zinc-600/30 text-zinc-400' },
-                  { label: summary.active_program.level,                  cls: 'bg-zinc-700/50 border-zinc-600/30 text-zinc-400'   },
+                  { label: t(`workout.terms.${summary.active_program.level}`, summary.active_program.level),                  cls: 'bg-zinc-700/50 border-zinc-600/30 text-zinc-400'   },
                 ].map(({ label, cls }) => (
                   <span key={label} className={`badge ${cls}`}>{label}</span>
                 ))}
@@ -148,7 +149,7 @@ export default function Workout() {
                   <label className="text-sm text-zinc-300">{t('workout.duration_label')}</label>
                   <span className="text-sm font-bold text-zinc-100">{duration} {t('dashboard.unit_min')}</span>
                 </div>
-                <input
+                <input aria-label={t('workout.duration_label')}
                   type="range" min={15} max={180} step={5} value={duration}
                   onChange={e => setDuration(Number(e.target.value))}
                   style={durTrack} className="w-full cursor-pointer"
@@ -161,7 +162,7 @@ export default function Workout() {
               {/* Exercises textarea */}
               <div>
                 <label className="block text-sm text-zinc-300 mb-2">{t('workout.exercises_label')}</label>
-                <textarea
+                <textarea aria-label={t('workout.exercises_label')}
                   value={exercises}
                   onChange={e => setExercises(e.target.value)}
                   rows={4}
@@ -173,7 +174,7 @@ export default function Workout() {
               {/* Notes */}
               <div>
                 <label className="block text-sm text-zinc-300 mb-2">{t('workout.notes_label')}</label>
-                <input
+                <input aria-label={t('workout.notes_label')}
                   value={notes}
                   onChange={e => setNotes(e.target.value)}
                   placeholder={t('workout.notes_placeholder')}
@@ -189,7 +190,8 @@ export default function Workout() {
                     <button
                       key={r}
                       onClick={() => setRating(r)}
-                      className={`w-9 h-9 rounded-lg text-sm font-semibold transition-colors ${
+                      aria-label={`${t('workout.rating_label')}: ${r}`} aria-pressed={rating === r}
+                      className={`w-10 h-10 rounded-lg text-sm font-semibold transition-colors ${
                         rating === r
                           ? 'bg-blue-600 text-white'
                           : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
@@ -229,11 +231,11 @@ export default function Workout() {
             <ul className="divide-y divide-white/[0.04]">
               {sessions.map((s, i) => (
                 <li key={s.id || i} className="flex items-center justify-between px-5 py-3 hover:bg-zinc-800/20 transition-colors">
-                  <span className="text-xs text-zinc-500 tabular-nums shrink-0">{s.date?.slice(0, 10)}</span>
+                  <span className="text-xs text-zinc-500 tabular-nums shrink-0">{shortDate(s.date)}</span>
                   <div className="flex items-center gap-3 text-xs font-medium">
-                    {s.duration != null && <span className="text-blue-400">⏱ {s.duration} {t('dashboard.unit_min')}</span>}
+                    {s.duration != null && <span className="text-blue-400">{s.duration} {t('dashboard.unit_min')}</span>}
                     {s.rating > 0 && (
-                      <span className="text-amber-400">{'⭐'.repeat(Math.min(s.rating, 5))}</span>
+                      <span className="text-zinc-400">{t('workout.rating_label')}: {s.rating}/5</span>
                     )}
                     {s.notes && (
                       <span className="text-zinc-600 max-w-[140px] truncate hidden sm:block">{s.notes}</span>

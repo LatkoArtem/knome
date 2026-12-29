@@ -1,45 +1,35 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { useStore } from './store'
 import ErrorBoundary from './components/ErrorBoundary'
-import Sidebar from './components/Sidebar'
-import QuickAdd from './components/QuickAdd'
-import Chat from './pages/Chat'
+import { BottomNav, Sidebar, TopBar } from './components/Nav'
 import Login from './pages/Login'
-import Onboarding from './pages/Onboarding'
-import Dashboard from './pages/Dashboard'
-import Learning from './pages/Learning'
-import Finance from './pages/Finance'
-import Health from './pages/Health'
-import Workout from './pages/Workout'
-import Productivity from './pages/Productivity'
-import Reflection from './pages/Reflection'
-import Relationships from './pages/Relationships'
-import Career from './pages/Career'
-import Goals from './pages/Goals'
-import Subscriptions from './pages/Subscriptions'
-import NetWorth from './pages/NetWorth'
-import Home from './pages/Home'
-import Trips from './pages/Trips'
-import Settings from './pages/Settings'
 
-function PrivateRoute({ children }) {
-  const userId = useStore((s) => s.userId)
-  return userId ? children : <Navigate to="/login" replace />
+const PAGES = {
+  '/': lazy(() => import('./pages/Today')),
+  '/finance': lazy(() => import('./pages/Finance')),
+  '/health': lazy(() => import('./pages/Health')),
+  '/learning': lazy(() => import('./pages/Learning')),
+  '/productivity': lazy(() => import('./pages/Productivity')),
+  '/more': lazy(() => import('./pages/More')),
+  '/dashboard': lazy(() => import('./pages/Dashboard')),
+  '/workout': lazy(() => import('./pages/Workout')),
+  '/reflection': lazy(() => import('./pages/Reflection')),
+  '/relationships': lazy(() => import('./pages/Relationships')),
+  '/career': lazy(() => import('./pages/Career')),
+  '/goals': lazy(() => import('./pages/Goals')),
+  '/subscriptions': lazy(() => import('./pages/Subscriptions')),
+  '/net-worth': lazy(() => import('./pages/NetWorth')),
+  '/home': lazy(() => import('./pages/Home')),
+  '/trips': lazy(() => import('./pages/Trips')),
+  '/settings': lazy(() => import('./pages/Settings')),
 }
+const Onboarding = lazy(() => import('./pages/Onboarding'))
 
-const NO_SHELL = ['/login', '/onboarding']
-
-/* Scrolls main content to top on every route change */
-function ScrollReset({ mainRef }) {
-  const { pathname } = useLocation()
-  useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0, behavior: 'instant' })
-  }, [pathname])
-  return null
-}
+// GitHub Pages answers only one address, so the demo keeps the page after the #
+const Router = import.meta.env.VITE_DEMO ? HashRouter : BrowserRouter
 
 /* The last change was not saved. Hidden by the next try, by the button or on another page */
 function SaveError() {
@@ -50,31 +40,26 @@ function SaveError() {
   useEffect(hide, [pathname])
   if (!failed) return null
   return (
-    <div role="alert" className="fixed top-4 inset-x-4 lg:left-[236px] z-50 max-w-md mx-auto flex items-start gap-3 px-4 py-3 rounded-xl bg-red-950 border border-red-500/40 text-sm text-red-200 shadow-xl">
-      <p className="flex-1">{t('error.not_saved')}</p>
-      <button onClick={hide} aria-label={t('error.close')}><X className="w-4 h-4 mt-0.5" /></button>
+    <div role="alert" className="fixed top-4 inset-x-4 z-50 max-w-md mx-auto flex items-start gap-3 pl-4 pr-2 py-2 rounded-xl bg-red-950 border border-red-500 text-sm text-red-200">
+      <p className="flex-1 py-2">{t('error.not_saved')}</p>
+      <button onClick={hide} aria-label={t('error.close')} className="btn-icon"><X className="w-4 h-4" /></button>
     </div>
   )
 }
 
+/* Pages for a signed-in person: the menu around, the page scrolls inside */
 function Shell({ children }) {
-  const location = useLocation()
-  const hasShell = !NO_SHELL.includes(location.pathname)
-  const mainRef = useRef(null)
-
-  if (!hasShell) return children
-
+  const { pathname } = useLocation()
+  const userId = useStore((s) => s.userId)
+  const main = useRef(null)
+  useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [pathname])
+  if (!userId) return <Navigate to="/login" replace />
   return (
-    <div className="flex h-screen bg-[#09090B]">
+    <div className="flex flex-col lg:flex-row h-dvh">
+      <TopBar />
       <Sidebar />
-      <main
-        ref={mainRef}
-        className="flex-1 lg:ml-[220px] min-h-screen overflow-y-auto pb-14 lg:pb-0 focus:outline-none"
-      >
-        <ScrollReset mainRef={mainRef} />
-        {children}
-      </main>
-      <QuickAdd />
+      <main ref={main} className="flex-1 min-w-0 min-h-0 overflow-y-auto">{children}</main>
+      <BottomNav />
       <SaveError />
     </div>
   )
@@ -91,39 +76,21 @@ function LanguageSync() {
 }
 
 export default function App() {
-  const theme = useStore((s) => s.theme)
-
   return (
-    /* Apply `dark` class so Tailwind dark: variants work. Body bg stays #09090B in dark. */
-    <div className={`${theme === 'dark' ? 'dark' : ''} bg-[#09090B] text-zinc-100 min-h-screen font-sans antialiased`}>
-      <ErrorBoundary>
-        <BrowserRouter>
-          <LanguageSync />
-          <Shell>
-            <Routes>
-              <Route path="/login"      element={<Login />} />
-              <Route path="/onboarding" element={<Onboarding />} />
-              <Route path="/chat"       element={<PrivateRoute><Chat /></PrivateRoute>} />
-              <Route path="/dashboard"  element={<PrivateRoute><Dashboard /></PrivateRoute>} />
-              <Route path="/learning"   element={<PrivateRoute><Learning /></PrivateRoute>} />
-              <Route path="/finance"    element={<PrivateRoute><Finance /></PrivateRoute>} />
-              <Route path="/health"       element={<PrivateRoute><Health /></PrivateRoute>} />
-              <Route path="/workout"       element={<PrivateRoute><Workout /></PrivateRoute>} />
-              <Route path="/productivity"  element={<PrivateRoute><Productivity /></PrivateRoute>} />
-              <Route path="/reflection"    element={<PrivateRoute><Reflection /></PrivateRoute>} />
-              <Route path="/relationships" element={<PrivateRoute><Relationships /></PrivateRoute>} />
-              <Route path="/career"         element={<PrivateRoute><Career /></PrivateRoute>} />
-              <Route path="/goals"          element={<PrivateRoute><Goals /></PrivateRoute>} />
-              <Route path="/subscriptions"  element={<PrivateRoute><Subscriptions /></PrivateRoute>} />
-              <Route path="/net-worth"      element={<PrivateRoute><NetWorth /></PrivateRoute>} />
-              <Route path="/home"            element={<PrivateRoute><Home /></PrivateRoute>} />
-              <Route path="/trips"          element={<PrivateRoute><Trips /></PrivateRoute>} />
-              <Route path="/settings"       element={<PrivateRoute><Settings /></PrivateRoute>} />
-              <Route path="/"           element={<Navigate to="/chat" replace />} />
-            </Routes>
-          </Shell>
-        </BrowserRouter>
-      </ErrorBoundary>
-    </div>
+    <ErrorBoundary>
+      <Router>
+        <LanguageSync />
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/onboarding" element={<Onboarding />} />
+            {Object.entries(PAGES).map(([path, Page]) => (
+              <Route key={path} path={path} element={<Shell><Suspense fallback={null}><Page /></Suspense></Shell>} />
+            ))}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </Router>
+    </ErrorBoundary>
   )
 }
