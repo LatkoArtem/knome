@@ -44,8 +44,8 @@ export function TopicCard({ topic, card, currency, change, pulse, still }) {
   return (
     <Box to={still ? undefined : to} ref={box} data-topic={topic}
       className={`card group flex flex-col p-3.5 sm:p-4 min-w-0 transition duration-150 ${still ? '' : 'active:scale-[.98]'}`}>
-      <span className="flex items-center gap-1.5 text-sm font-semibold text-topic">
-        <Icon className={`w-[1.125rem] h-[1.125rem] shrink-0 ${change ? 'max-sm:hidden' : ''}`} strokeWidth={2.4} aria-hidden="true" />
+      <span className="[container-type:inline-size] flex items-center gap-1.5 text-sm font-semibold text-topic">
+        <Icon className={`w-[1.125rem] h-[1.125rem] shrink-0 ${change ? 'yields' : ''}`} strokeWidth={2.4} aria-hidden="true" />
         <span className="flex-1 min-w-0 truncate" title={t(`nav.${topic}`)}>{t(`nav.${topic}`)}</span>
         {change ? <span className="fade-in px-1.5 rounded-full bg-topic-solid text-white text-xs font-bold tabular-nums whitespace-nowrap">{change > 0 ? '+' : '−'}{added}</span>
           : <ChevronRight className="w-4 h-4 -mr-1 shrink-0 text-dim opacity-50 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />}

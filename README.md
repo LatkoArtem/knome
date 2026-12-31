@@ -9,7 +9,7 @@ A personal assistant you write to like a friend: "spent 250 on groceries", "slep
 
 **[Open the live demo](https://latkoartem.github.io/knome/)**: press "Try the demo", then one of the examples under the field. The records in it are invented.
 
-<img src="assets/screens/today.webp" alt="A chat on the left: slept 7 hours, mood 8, then spent 250 on groceries. On the right the money of the month is 22,359 UAH with a mark plus 250, sleep is 7 hours and mood is 8 of 10" width="100%">
+<img src="assets/screens/today.webp" alt="The main screen: the message spent 250 on groceries is saved, the money card is lit and shows 22,022 UAH with a mark plus 250. Next to it are sleep, mood, study, workouts and tasks, and a list of the latest records" width="100%">
 
 It works without a language model: built-in rules read the messages and write the answers. If [Ollama](https://ollama.com) runs on the same computer, a local model writes the answers about learning, money, health and general questions. This mode is tested only against a stub so far.
 
@@ -31,9 +31,9 @@ It works without a language model: built-in rules read the messages and write th
 
 There are also pages for a journal, goals, contacts, career, subscriptions, net worth, home and trips. The interface follows the light or dark theme of the device.
 
-<img src="assets/screens/money.webp" alt="The money page: 22,910 UAH spent in 30 days by category, and a forecast of 23,247 UAH for the next 30 days with rent and gym on their dates. A note says that the forecast was wrong by 9.2% on five past periods and a plain daily average by 9.3%" width="100%">
+<img src="assets/screens/money.webp" alt="The money page: 4,041 UAH in a week as a chart by day, three sentences about the week, spending by category and the limits of the month, one of them passed by 99 UAH" width="100%">
 
-<img src="assets/screens/phone.webp" alt="Three phone screens: the start page with the demo button, the chat with four numbers above it, and the money page" width="100%">
+<img src="assets/screens/phone.webp" alt="Three phone screens: the start page with the demo button, the main screen after a saved expense, and the money page" width="100%">
 
 ## How it is built
 
@@ -105,7 +105,7 @@ cd ../frontend
 npm test
 ```
 
-There are 392 backend tests and 12 frontend tests. One backend test takes the list of routes from the running app and calls every private one without a token and as another user. Another starts the server the way the live demo does. The rest cover sessions, the chat in both languages, the reading of messages, the forecast, the reminders and the formulas. The tests use a temporary database and do not go to the internet. GitHub Actions runs them and publishes the demo.
+There are 394 backend tests and 20 frontend tests. One backend test takes the list of routes from the running app and calls every private one without a token and as another user. Another starts the server the way the live demo does. The rest cover sessions, the chat in both languages, the reading of messages, the forecast, the reminders and the formulas. The frontend tests check the numbers and sentences on the cards. The tests use a temporary database and do not go to the internet. GitHub Actions runs them and publishes the demo.
 
 - Checked live: the demo and the local app, all pages, in Chrome on a desktop and a phone screen, in both languages. The answers came from the built-in rules.
 - Checked on a local stub: answers from a model and the import from Monobank.

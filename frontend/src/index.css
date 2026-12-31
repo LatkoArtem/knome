@@ -98,6 +98,7 @@
   .fade-in { animation: fade-in .3s cubic-bezier(.2, .8, .2, 1) both; }
   .grow { animation: grow .45s cubic-bezier(.2, .8, .2, 1) both; }
   .lit { animation: lit 2.4s ease-out; }
+  @container (max-width: 185px) { .yields { display: none; } } /* the name of a narrow card needs the place of its icon */
   .dot { animation: dot 1.2s infinite ease-in-out; }
 }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
