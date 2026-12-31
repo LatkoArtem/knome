@@ -33,14 +33,14 @@
 :root {
   color-scheme: light dark;
   --page: #F2F2F7; --card: #FFFFFF; --fill: #E9E9EE; --press: #DEDEE5; --line: rgb(60 60 67 / .18);
-  --ink: #1C1C1E; --dim: #636368; --bad: #C4241B; --thumb: #FFFFFF; --veil: rgb(0 0 0 / .32); --glow: 22%;
+  --ink: #1C1C1E; --dim: #636368; --bad: #C4241B; --thumb: #FFFFFF; --veil: rgb(0 0 0 / .32); --glow: 20%;
 }
 :root, [data-topic] { --topic: var(--solid); --mark: var(--icon); --soft: color-mix(in srgb, var(--mark) 14%, transparent); }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #000000; --card: #1C1C1E; --fill: #2C2C2E; --press: #3A3A3C; --line: rgb(84 84 88 / .6);
-    --ink: #FFFFFF; --dim: #A1A1A8; --bad: #FF6961; --thumb: #636366; --veil: rgb(0 0 0 / .6); --glow: 34%;
+    --ink: #FFFFFF; --dim: #A1A1A8; --bad: #FF6961; --thumb: #636366; --veil: rgb(0 0 0 / .6); --glow: 30%;
   }
   :root, [data-topic] { --topic: var(--bright); --mark: var(--bright); --soft: color-mix(in srgb, var(--mark) 12%, transparent); }
 }
@@ -98,6 +98,8 @@
   .fade-in { animation: fade-in .3s cubic-bezier(.2, .8, .2, 1) both; }
   .grow { animation: grow .45s cubic-bezier(.2, .8, .2, 1) both; }
   .lit { animation: lit 2.4s ease-out; }
+  .lit .text-topic, .lit .text-dim { --from: var(--topic); animation: deep 2.4s ease-out; }
+  .lit .text-dim { --from: var(--dim); }
   @container (max-width: 185px) { .yields { display: none; } } /* the name of a narrow card needs the place of its icon */
   .dot { animation: dot 1.2s infinite ease-in-out; }
 }
@@ -105,6 +107,7 @@
 /* The answer under the field opens like a drawer */
 @keyframes grow { from { opacity: 0; grid-template-rows: 0fr; } to { opacity: 1; grid-template-rows: 1fr; } }
 @keyframes lit { 0%, 45% { background-color: color-mix(in srgb, var(--mark) var(--glow), var(--card)); } }
+@keyframes deep { 0%, 45% { color: color-mix(in srgb, var(--from) 50%, var(--ink)); } } /* the text stays readable on the lit card */
 @keyframes dot { 0%, 80%, 100% { opacity: .35; } 40% { opacity: 1; } }
 
 /* The bin of a row: under the mouse and with the keyboard; on a touch screen after "Edit" */
