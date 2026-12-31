@@ -121,7 +121,7 @@ export function Segmented({ options, value, onChange, label, className = '' }) {
     <div role="group" aria-label={label} className={`flex p-0.5 rounded-[11px] bg-fill ${className}`}>
       {options.map(([key, text]) => (
         <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}
-          className={`flex-1 min-w-0 px-2.5 rounded-[9px] text-sm transition duration-150 active:scale-[.98] ${
+          className={`${options.length > 3 ? 'flex-auto px-1.5' : 'flex-1 px-2.5'} min-w-0 rounded-[9px] text-sm transition duration-150 active:scale-[.98] ${
             key === value ? 'bg-[--thumb] font-semibold text-ink shadow-[0_1px_4px_rgb(0_0_0/.12)]' : 'text-dim hover:text-ink'}`}>
           {text}
         </button>

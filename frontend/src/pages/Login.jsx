@@ -88,7 +88,7 @@ export default function Login() {
       <header className="flex items-center justify-between w-full max-w-6xl mx-auto h-14 lg:h-20 pl-5 pr-2 sm:px-8"><Logo /><Language /></header>
       <main className="flex-1 grid lg:grid-cols-[1.15fr_1fr] gap-x-16 gap-y-10 items-center w-full max-w-6xl mx-auto px-5 sm:px-8 pt-4 pb-12">
         <div className="max-w-xl">
-          <h1 className="text-[clamp(1.75rem,8.3vw,3rem)] leading-[1.12] font-bold">
+          <h1 className="text-[clamp(1.625rem,7.7vw,3rem)] leading-[1.12] font-bold">
             {t('login.title').split(/(?<=\.) /).map((sentence) => <span key={sentence} className="block">{sentence} </span>)}
           </h1>
           <p className="mt-4 max-w-lg text-lg text-dim">{t('login.subtitle')}</p>

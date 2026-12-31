@@ -99,7 +99,7 @@ export default function Chart({ points, line, mini, height = 220, max, label, sa
             <text key={i} x={Math.min(Math.max(x(i), 22), plot - 22)} y={head - 7} textAnchor="middle" className="fill-ink text-[12px] font-semibold tabular-nums">{short(value)}</text>
           ))}
           {!mini && points.map((_, i) => tick(i) && (
-            <text key={i} x={x(i)} y={height - 5} textAnchor={x(i) < 18 ? 'start' : 'middle'} dx={x(i) < 18 ? -Math.min(x(i), slot / 2) + 1 : 0} className="fill-dim text-[12px]">{tick(i)}</text>
+            <text key={i} x={Math.max(x(i), tick(i).length * 3.4)} y={height - 5} textAnchor="middle" className="fill-dim text-[12px]">{tick(i)}</text>
           ))}
         </svg>
       )}

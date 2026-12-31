@@ -102,8 +102,9 @@ export function useDescribe() {
       case 'Transaction': return { topic: 'money', title: up(record.description || catName(t, record.category)), sub: record.description ? catName(t, record.category) : '', value: `${number(record.amount, 2)} ${record.currency}` }
       case 'CheckIn': {
         const rested = record.sleep_hours != null
+        // A note with numbers is the message itself: it already has the mood and the energy
         const feels = [record.mood != null && t('record.mood', { n: record.mood }), record.energy != null && t('record.energy', { n: record.energy })].filter(Boolean)
-        return { topic: rested ? 'sleep' : 'health', title: what, sub: [...feels, record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
+        return { topic: rested ? 'sleep' : 'health', title: what, sub: [...(/\d/.test(record.notes) ? [] : feels), record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
       }
       case 'FoodEntry': return { topic: 'health', title: up(record.name), sub: what, value: words('calories', record.calories) }
       case 'LearningSession': return { topic: 'learning', title: record.topic_id || what, sub: record.topic_id ? what : '', value: words('study', record.duration) }

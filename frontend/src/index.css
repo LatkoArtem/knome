@@ -42,7 +42,7 @@
     --page: #000000; --card: #1C1C1E; --fill: #2C2C2E; --press: #3A3A3C; --line: rgb(84 84 88 / .6);
     --ink: #FFFFFF; --dim: #A1A1A8; --bad: #FF6961; --thumb: #636366; --veil: rgb(0 0 0 / .6); --glow: 34%;
   }
-  :root, [data-topic] { --topic: var(--bright); --mark: var(--bright); --soft: color-mix(in srgb, var(--mark) 22%, transparent); }
+  :root, [data-topic] { --topic: var(--bright); --mark: var(--bright); --soft: color-mix(in srgb, var(--mark) 15%, transparent); }
 }
 
 @layer base {

@@ -5,9 +5,9 @@
 </picture>
 </p>
 
-A personal assistant you write to like a friend: "spent 250 on groceries", "slept 7 hours, mood 8", "studied SQL for 40 min". It saves each line as a record, and the numbers next to the chat change at once. It is for a person who wants to keep notes about money, health, learning and tasks on their own computer. The interface and the answers are in English and Ukrainian.
+A personal assistant you write to like a friend: "spent 250 on groceries", "slept 7 hours, mood 8", "studied SQL for 40 min". It saves each line as a record, and the cards with your numbers change at once. It is for a person who wants to keep notes about money, health, learning and tasks on their own computer. The interface and the answers are in English and Ukrainian.
 
-**[Open the live demo](https://latkoartem.github.io/knome/)**: press "Try the demo", then one of the examples under the chat. The records in it are invented.
+**[Open the live demo](https://latkoartem.github.io/knome/)**: press "Try the demo", then one of the examples under the field. The records in it are invented.
 
 <img src="assets/screens/today.webp" alt="A chat on the left: slept 7 hours, mood 8, then spent 250 on groceries. On the right the money of the month is 22,359 UAH with a mark plus 250, sleep is 7 hours and mood is 8 of 10" width="100%">
 
@@ -20,15 +20,16 @@ It works without a language model: built-in rules read the messages and write th
 
 ## What you can do with it
 
-- Save an expense, a night, a workout, a task or a learning session with one message, or fill in a form on its page.
+- Save an expense, a night, a workout, a task or a learning session with one message, or fill in a form on its page. Every record can be deleted, and the deletion can be undone.
+- See a day, a week or a month of money, sleep, mood, food, study, workouts and tasks on one chart, with sentences under it that are counted only from your records: "Most of it went on food: 2,944 UAH, 73%."
 - Ask "How much did I spend?" and get the total of the month by category. Each currency has its own total.
 - Set a monthly limit for a category and see how much of it is spent.
 - See the next 30 days of spending. Monthly payments are found by their name and stand on their dates, the rest is the average of the same weekday. The page also shows how wrong the method was on your own past months.
 - Review topics on the dates picked by SM-2, a spaced repetition algorithm.
-- Get a reminder in the chat after three days without learning, after four low moods in a row, or on a day when spending is twice the usual.
+- Get a reminder after three days without learning, after four low moods in a row, or on a day when spending is twice the usual.
 - Download all your records as JSON, or delete the account with everything in it.
 
-There are also pages for a journal, goals, contacts, career, subscriptions, net worth, home and trips.
+There are also pages for a journal, goals, contacts, career, subscriptions, net worth, home and trips. The interface follows the light or dark theme of the device.
 
 <img src="assets/screens/money.webp" alt="The money page: 22,910 UAH spent in 30 days by category, and a forecast of 23,247 UAH for the next 30 days with rent and gym on their dates. A note says that the forecast was wrong by 9.2% on five past periods and a plain daily average by 9.3%" width="100%">
 
@@ -38,7 +39,7 @@ There are also pages for a journal, goals, contacts, career, subscriptions, net 
 
 ```mermaid
 flowchart LR
-  A["Message<br/>React chat"]:::warm --> B["Access check<br/>FastAPI"]:::soft --> C["Agent<br/>LangGraph"]:::soft --> D["Record<br/>Kuzu"]:::soft --> E["Answer<br/>rules or Ollama"]:::cool
+  A["Message<br/>React"]:::warm --> B["Access check<br/>FastAPI"]:::soft --> C["Agent<br/>LangGraph"]:::soft --> D["Record<br/>Kuzu"]:::soft --> E["Answer<br/>rules or Ollama"]:::cool
   E ~~~ F[" "]:::gap ~~~ G[" "]:::gap
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
@@ -49,6 +50,7 @@ flowchart LR
 | Part | Built with | Where |
 |---|---|---|
 | Interface | React, Vite, Tailwind CSS | `frontend/src` |
+| Cards, charts and sentences | plain functions over the records, own SVG chart | `frontend/src/stats.js`, `frontend/src/components/Chart.jsx` |
 | Server and live chat | FastAPI, WebSocket | `backend/main.py`, `backend/api` |
 | Access check for every private route | one shared dependency; the chat socket checks its token itself | `backend/auth/deps.py`, `backend/api/chat.py` |
 | Reading a message and writing the answer | LangGraph, keywords, regular expressions | `backend/agents` |
@@ -88,7 +90,7 @@ npm run dev
 
 Open http://localhost:5173. "Try the demo" makes an account with four months of invented records and needs no password. You can also register, or continue without an account.
 
-To get answers from a model, install Ollama and run `ollama pull qwen2.5:7b`. The line under the chat then names the model.
+To get answers from a model, install Ollama and run `ollama pull qwen2.5:7b`. The line at the end of the conversation then names the model.
 
 Nothing has to be configured on your own computer. On a public server set `ENV=production` and `JWT_SECRET`: without the secret the server does not start. `.env.example` explains these and the optional `KUZU_DB_PATH`, `AUTH_DB_PATH`, `OLLAMA_BASE_URL`, `LLM_MODEL` and `BACKEND_URL`.
 
@@ -125,4 +127,4 @@ The forecast is only a little better than a plain daily average: on invented rec
 
 ## License
 
-[MIT](LICENSE). The font Golos Text has its own licence, [OFL](frontend/src/fonts/OFL.txt).
+[MIT](LICENSE). The font Inter comes from the package `@fontsource-variable/inter` under its own licence, [OFL](https://github.com/rsms/inter/blob/master/LICENSE.txt).
