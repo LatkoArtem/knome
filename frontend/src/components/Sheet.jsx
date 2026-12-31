@@ -51,7 +51,8 @@ export default function Sheet({ title, topic, wide, onClose, head, children }) {
           </div>
         )}
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      {/* A form scrolls with its fields; a sheet without them, like the conversation, needs the focus itself */}
+      <div {...(head ? {} : { role: 'group', 'aria-labelledby': titleId, tabIndex: 0 })} className="flex-1 min-h-0 overflow-y-auto -outline-offset-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         {typeof children === 'function' ? children(close) : children}
       </div>
       <Toast />{/* the one of the page is behind the sheet */}
