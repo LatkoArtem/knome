@@ -68,9 +68,9 @@ export default function Today() {
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-1 lg:pt-8 pb-6">
           <h1 className="mb-3 lg:mb-5 text-2xl sm:text-3xl font-bold">{title}</h1>
+          {wide && <div className="mb-6"><Composer /></div>}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
             <div className="space-y-6 min-w-0">
-              {wide && <Composer />}
               {!data && failed && <Failed onAgain={loadRecords} />}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
                 {now ? Object.keys(now).map((topic) => <TopicCard key={topic} topic={topic} card={now[topic]} currency={data.currency} change={change.by[topic]} pulse={change.pulse} />)

@@ -37,7 +37,7 @@ function Week({ data }) {
           const Arrow = by > 0 ? ArrowUp : ArrowDown
           const small = metric === 'mood' ? Math.abs(by) < 0.05 : Math.abs(by) < 1
           return (
-            <Row key={metric} topic={topic} to={TOPICS[topic].to} title={t(`metric.${metric}`)} value={metric === 'done' ? number(value) : words(metric, value, data.currency)}
+            <Row key={metric} topic={topic} to={TOPICS[topic].to} title={t(metric === 'done' ? 'nav.tasks' : `metric.${metric}`)} value={words(metric, value, data.currency)}
               valueSub={before !== null && !small && <span className="inline-flex items-center gap-0.5"><Arrow className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" /><span className="sr-only">{t(by > 0 ? 'dashboard.up' : 'dashboard.down')}</span>{metric === 'done' || metric === 'mood' ? number(Math.abs(by), 1) : words(metric, Math.abs(by), data.currency)}</span>} />
           )
         })}

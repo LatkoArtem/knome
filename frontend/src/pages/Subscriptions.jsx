@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { dayName, number } from '../format'
 import { change, useAnswer } from '../records'
 import { FormSheet } from '../components/Sheet'
-import { AddButton, Bar, Editable, Empty, Failed, Figure, Page, Row, Rows, Section, Skeleton } from '../components/ui'
+import { AddButton, Bar, Editable, Empty, Failed, Figure, Page, Row, Rows, Skeleton } from '../components/ui'
 
 const CYCLES = ['monthly', 'yearly', 'weekly']
 const CATEGORIES = ['entertainment', 'productivity', 'health', 'education', 'cloud', 'other']
@@ -18,26 +18,24 @@ export default function Subscriptions() {
   for (const sub of list) totals[sub.currency] = (totals[sub.currency] ?? 0) + aMonth(sub)
 
   return (
-    <Page topic="subscriptions" title={t('subscriptions.title')} sub={t('subscriptions.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}
-      aside={list.length > 0 && (
-        <Section title={t('subscriptions.share')}>
-          <ul className="card px-4 py-1.5">
-            {[...list].sort((a, b) => aMonth(b) - aMonth(a)).map((sub) => (
-              <li key={sub.id} className="py-2.5">
-                <p className="flex gap-3 mb-1.5"><span className="flex-1 min-w-0">{sub.name}</span><span className="font-semibold tabular-nums">{number(aMonth(sub))} <span className="text-sm font-normal text-dim">{sub.currency}</span></span></p>
-                <Bar part={aMonth(sub) / totals[sub.currency]} label={`${sub.name}: ${number((aMonth(sub) / totals[sub.currency]) * 100)}%`} />
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}>
+    <Page topic="subscriptions" title={t('subscriptions.title')} sub={t('subscriptions.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}>
       {answer === null ? <Skeleton heights={[120, 200]} /> : answer === false ? <Failed onAgain={() => window.location.reload()} /> : !list.length
         ? <Empty topic="subscriptions" title={t('subscriptions.list_empty_title')}>{t('subscriptions.list_empty_sub')}</Empty> : (
           <>
-            <section className="card p-5">
-              <h2 className="text-sm font-medium text-dim">{t('subscriptions.monthly_total')}</h2>
-              <p className="flex flex-wrap gap-x-6">{Object.entries(totals).map(([code, sum]) => <Figure key={code} parts={[[number(sum), code]]} />)}</p>
-              <p className="text-sm text-dim">{t('subscriptions.yearly_total', { sum: Object.entries(totals).map(([code, sum]) => `${number(sum * 12)} ${code}`).join(', ') })}</p>
+            <section className="card p-4 sm:p-5 grid gap-x-10 gap-y-4 lg:grid-cols-[14rem_1fr] items-center">
+              <div>
+                <h2 className="text-sm font-medium text-dim">{t('subscriptions.monthly_total')}</h2>
+                <p className="flex flex-wrap gap-x-6">{Object.entries(totals).map(([code, sum]) => <Figure key={code} parts={[[number(sum), code]]} />)}</p>
+                <p className="text-sm text-dim">{t('subscriptions.yearly_total', { sum: Object.entries(totals).map(([code, sum]) => `${number(sum * 12)} ${code}`).join(', ') })}</p>
+              </div>
+              <ul aria-label={t('subscriptions.share')} className="space-y-3">
+                {[...list].sort((a, b) => aMonth(b) - aMonth(a)).map((sub) => (
+                  <li key={sub.id}>
+                    <p className="flex gap-3 mb-1"><span className="flex-1 min-w-0">{sub.name}</span><span className="font-semibold tabular-nums">{number(aMonth(sub))} <span className="text-sm font-normal text-dim">{sub.currency}</span></span></p>
+                    <Bar part={aMonth(sub) / totals[sub.currency]} label={`${sub.name}: ${number((aMonth(sub) / totals[sub.currency]) * 100)}%`} />
+                  </li>
+                ))}
+              </ul>
             </section>
             <Editable title={t('subscriptions.next')} className="order-3 min-w-0">
               <Rows>

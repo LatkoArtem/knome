@@ -43,7 +43,7 @@ export default function NetWorth() {
   return (
     <>
       <PanelPage topic="networth" title={t('networth.title')} sub={t('networth.subtitle')}
-        top={assets && debts && Object.keys(totals).length > 0 && <div className="grid sm:grid-cols-2 gap-4">{Object.entries(totals).map(([code, sums]) => <Total key={code} currency={code} {...sums} />)}</div>}
+        top={assets && debts && Object.keys(totals).length > 0 && <div className="grid gap-4">{Object.entries(totals).map(([code, sums]) => <Total key={code} currency={code} {...sums} />)}</div>}
         panels={[
           { key: 'assets', title: t('networth.tab_assets'), add: () => setForm('asset'), empty: [t('networth.asset_empty_title'), t('networth.asset_empty_sub')],
             body: listOf(assets, assets, (rows) => <Rows>{rows.map((a) => <Row key={a.id} record={{ id: a.id, name: a.name }} title={a.name} sub={[category(a.category), a.notes].filter(Boolean).join('. ')} value={`${number(a.value)} ${a.currency}`} />)}</Rows>) },

@@ -17,7 +17,7 @@ export default function PanelPage({ topic, title, sub, top, panels }) {
     <Page topic={topic} title={title} sub={sub} action={chosen.add && <span className="xl:hidden"><AddButton onClick={chosen.add}>{chosen.addText ?? t('ui.add')}</AddButton></span>}>
       {top}
       <Segmented label={title} options={panels.map((panel) => [panel.key, panel.title])} value={key} onChange={setKey} className="xl:hidden sm:max-w-md" />
-      <div className={`grid gap-6 items-start ${columns}`}>
+      <div className={`grid gap-6 items-start max-xl:!mt-2 ${columns}`}>
         {panels.map((panel) => (
           <Editable key={panel.key} title={<span className="max-xl:sr-only">{panel.title}</span>} className={`min-w-0 ${panel.key === key ? '' : 'max-xl:hidden'}`}
             action={panel.add && <button type="button" onClick={panel.add} aria-label={`${t('ui.add')}: ${panel.title}`} className="btn-text max-xl:hidden">{t('ui.add')}</button>}>

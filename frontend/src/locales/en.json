@@ -122,7 +122,7 @@
     "monobank_btn_sync": "Sync (30 days)",
     "monobank_btn_syncing": "Syncing...",
     "budget_title": "Limits this month",
-    "budget_add": "Limit",
+    "budget_add": "New limit",
     "budget_empty": "Set a limit for a category to see how much of it is left.",
     "no_transactions_title": "No expenses yet",
     "no_transactions_sub": "Press “Add” or write “spent 250 on groceries” on the main screen.",
@@ -564,7 +564,7 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "tomorrow": "Tomorrow",
-    "in_days": "in {{n}} d",
+    "in_days": "in {{n}} days",
     "day": "Day",
     "week": "Week",
     "month": "Month",
@@ -587,7 +587,7 @@
     "calories": "Food",
     "study": "Study",
     "workout": "Workouts",
-    "done": "Tasks done",
+    "done": "Done",
     "focus": "Focus"
   },
   "chart": {

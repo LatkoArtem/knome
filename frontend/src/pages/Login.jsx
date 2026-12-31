@@ -86,10 +86,12 @@ export default function Login() {
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="flex items-center justify-between w-full max-w-6xl mx-auto h-14 lg:h-20 pl-5 pr-2 sm:px-8"><Logo /><Language /></header>
-      <main className="flex-1 grid lg:grid-cols-2 gap-x-16 gap-y-10 items-center w-full max-w-6xl mx-auto px-5 sm:px-8 pt-4 pb-12">
-        <div className="max-w-lg">
-          <h1 className="text-4xl sm:text-[3.25rem] sm:leading-[1.08] font-bold text-balance">{t('login.title')}</h1>
-          <p className="mt-4 text-lg text-dim">{t('login.subtitle')}</p>
+      <main className="flex-1 grid lg:grid-cols-[1.15fr_1fr] gap-x-16 gap-y-10 items-center w-full max-w-6xl mx-auto px-5 sm:px-8 pt-4 pb-12">
+        <div className="max-w-xl">
+          <h1 className="text-[clamp(1.75rem,8.3vw,3rem)] leading-[1.12] font-bold">
+            {t('login.title').split(/(?<=\.) /).map((sentence) => <span key={sentence} className="block">{sentence} </span>)}
+          </h1>
+          <p className="mt-4 max-w-lg text-lg text-dim">{t('login.subtitle')}</p>
           <button type="button" onClick={() => enter('demo', {}, { isDemo: true })} disabled={busy} className="btn-solid mt-7 w-full sm:w-auto min-h-[3.25rem] px-8 text-lg">
             {t(busy && !mode ? (IN_BROWSER ? 'login.demo_starting' : 'login.btn_loading') : 'login.demo')}
           </button>

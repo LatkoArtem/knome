@@ -76,8 +76,8 @@ export default function Home() {
       sub={[t(`home.shop_cat_${thing.category}`, thing.category), thing.regular && t('home.item_regular').toLowerCase()].filter(Boolean).join(', ')} valueSub={thing.quantity !== '1' && thing.quantity}
       lead={<Tick label={t('home.buy', { name: thing.name })} done={thing.is_bought} onClick={() => change('PATCH', `/household/shopping/${thing.id}/${thing.is_bought ? 'unmark' : 'bought'}`)} />} />
   )
-  const shoppingList = listOf(shopping, shopping?.items, (rows) => {
-    const [needed, bought] = [false, true].map((is) => rows.filter((thing) => Boolean(thing.is_bought) === is))
+  const shoppingList = listOf(shopping, shopping && [...shopping.to_buy, ...shopping.bought], () => {
+    const { to_buy: needed, bought } = shopping
     return (
       <>
         <Rows>{needed.map(item)}</Rows>

@@ -942,8 +942,9 @@ def get_contacts(user_id: str) -> list[dict]:
         "RETURN c.id, c.name, c.relationship_type, c.birthday, c.notes, c.tags, c.created_at "
         "ORDER BY c.name ASC",
         {"uid": user_id})
+    talks = dict(_query_all(conn, "MATCH (u:User {id: $uid})-[:HAD_INTERACTION]->(i:Interaction) RETURN i.contact_id, max(i.date)", {"uid": user_id}))
     return [{"id": r[0], "name": r[1], "relationship_type": r[2],
-             "birthday": r[3], "notes": r[4], "tags": r[5], "created_at": r[6]} for r in rows]
+             "birthday": r[3], "notes": r[4], "tags": r[5], "created_at": r[6], "last_talk": talks.get(r[0], "")} for r in rows]
 
 
 def delete_contact(contact_id: str) -> None:

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { dayName, shortDate } from '../format'
+import { dayName, inDays, shortDate } from '../format'
 import { addDays, isoDay } from '../dates'
 import { change, remove, useAnswer } from '../records'
 import Sheet, { FormSheet } from '../components/Sheet'
@@ -65,7 +65,7 @@ export default function Relationships() {
           <Rows>
             {soon.map((c) => (
               <Row key={c.id} title={c.name} sub={shortDate(addDays(isoDay(), c.days_until_birthday), { day: 'numeric', month: 'long' })}
-                value={<span className="text-topic">{c.days_until_birthday ? t('time.in_days', { n: c.days_until_birthday }) : t('time.today')}</span>} />
+                value={<span className="text-topic">{inDays(c.days_until_birthday)}</span>} />
             ))}
           </Rows>
         </Section>
@@ -73,7 +73,7 @@ export default function Relationships() {
       {answer === null ? <Skeleton heights={[240]} /> : answer === false ? <Failed onAgain={() => window.location.reload()} /> : contacts.length ? (
         <Section title={t('relationships.contacts_title')} className="order-3">
           <Rows>
-            {contacts.map((c) => <Row key={c.id} lead={<Face name={c.name} />} title={c.name} onClick={() => setOpen(c)} sub={[t(`relationships.type_${c.relationship_type}`, c.relationship_type), c.notes].filter(Boolean).join(', ')} />)}
+            {contacts.map((c) => <Row key={c.id} lead={<Face name={c.name} />} title={c.name} onClick={() => setOpen(c)} sub={[t(`relationships.type_${c.relationship_type}`, c.relationship_type), c.notes].filter(Boolean).join('. ')} valueSub={c.last_talk && dayName(c.last_talk)} />)}
           </Rows>
         </Section>
       ) : <Empty topic="contacts" title={t('relationships.contacts_empty_title')}>{t('relationships.contacts_empty_sub')}</Empty>}

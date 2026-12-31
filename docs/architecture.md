@@ -62,11 +62,13 @@ APScheduler in `backend/triggers/engine.py` runs three jobs in Kyiv time: a remi
 
 ## Good to know
 
-- Every change that a page sends, except the connection to Monobank, goes through `sendChange` in `frontend/src/api.js`. It returns `false` if the server refused the change or did not answer, and shows a message on the page. A form is cleared only after `true`.
+- Every change that a page sends, except the connection to Monobank, goes through `sendChange` in `frontend/src/api.js`. It returns `false` if the server refused the change or did not answer, and shows a message on the page. A sheet with a form closes only after `true`.
 - `$desc` is a reserved word in Kuzu. Name the parameter differently, for example `$tx_desc`.
 - Only one process can open a Kuzu database. Stop the server before you run `seed.py`, and do not start several workers.
 - `backend/lang.py` keeps the language of a request in a context variable. Every text for the user is written as `say("українською", "in English")`.
-- `GET /api/today/{user_id}` gives the numbers next to the chat in one request. The page asks for it again after every answer and marks what has changed.
+- `GET /api/records/{user_id}` sends the records of the last 62 days. `frontend/src/stats.js` counts every card, chart and sentence from them, without React and without texts, and `stats.test.js` checks it. The interface asks for the records again after every answer and every saved change, and the main screen marks the cards whose number is different.
+- `DELETE /api/record/{record_id}` deletes a record of any type. The interface hides the row at once and sends the request seven seconds later, so "Undo" has nothing to restore. Closing the page sends what is still waiting.
+- The colours of a topic are three variables in `frontend/src/index.css` under `[data-topic]`. The components take only the names `topic`, `mark`, `solid` and `soft`, and both themes and all topics follow.
 - `npm run build -- --mode demo` builds the site for GitHub Pages. A new Python package in the server needs a line in `frontend/src/browser`, and `backend/tests/test_browser_demo.py` fails without it.
 - Dates are stored as local time with an offset, because "today" means the day of the user.
 

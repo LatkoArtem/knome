@@ -20,7 +20,7 @@ export function TopicIcon({ topic, small }) {
 /* A page: a large title, its main button, and on a wide screen a second column */
 export function Page({ topic, title, sub, action, aside, narrow, children }) {
   return (
-    <div data-topic={topic} className={`px-4 sm:px-6 lg:px-8 pt-3 lg:pt-8 pb-8 mx-auto ${narrow ? 'max-w-2xl' : 'max-w-6xl'}`}>
+    <div data-topic={topic} className="px-4 sm:px-6 lg:px-8 pt-3 lg:pt-8 pb-8 mx-auto max-w-6xl">
       <header className="flex items-start gap-3 mb-4 lg:mb-6">
         <div className="flex-1 min-w-0">
           <h1 className="text-3xl font-bold">{title}</h1>
@@ -34,7 +34,7 @@ export function Page({ topic, title, sub, action, aside, narrow, children }) {
           <div className="contents xl:block xl:space-y-6">{children}</div>
           <div className="space-y-6 order-2 min-w-0">{aside}</div>
         </div>
-      ) : <div className="space-y-6">{children}</div>}
+      ) : <div className={`space-y-6 ${narrow ? 'max-w-2xl' : ''}`}>{children}</div>}
     </div>
   )
 }
@@ -95,7 +95,7 @@ export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, rec
   )
   const bin = record && (
     <button type="button" onClick={() => remove(record.id, record.name)} aria-label={t('action.delete', { name: record.name })} title={t('action.delete', { name: record.name })}
-      className="bin btn-icon -ml-3 mr-1.5 hover:text-bad"><Trash2 className="w-[1.125rem] h-[1.125rem]" /></button>
+      className="bin btn-icon hover:text-bad"><Trash2 className="w-[1.125rem] h-[1.125rem]" /></button>
   )
   if (to) return <li><Link to={to} className="row">{inside}</Link></li>
   if (onClick) return <li className="flex items-center"><button type="button" onClick={onClick} aria-label={label} className="row flex-1 min-w-0">{inside}</button>{end}{bin}</li>

@@ -45,7 +45,7 @@ export function TopicCard({ topic, card, currency, change, pulse, still }) {
     <Box to={still ? undefined : to} ref={box} data-topic={topic}
       className={`card group flex flex-col p-3.5 sm:p-4 min-w-0 transition duration-150 ${still ? '' : 'active:scale-[.98]'}`}>
       <span className="flex items-center gap-1.5 text-sm font-semibold text-topic">
-        <Icon className="w-[1.125rem] h-[1.125rem] shrink-0" strokeWidth={2.4} aria-hidden="true" />
+        <Icon className={`w-[1.125rem] h-[1.125rem] shrink-0 ${change ? 'max-sm:hidden' : ''}`} strokeWidth={2.4} aria-hidden="true" />
         <span className="flex-1 min-w-0 truncate" title={t(`nav.${topic}`)}>{t(`nav.${topic}`)}</span>
         {change ? <span className="fade-in px-1.5 rounded-full bg-topic-solid text-white text-xs font-bold tabular-nums whitespace-nowrap">{change > 0 ? '+' : '−'}{added}</span>
           : <ChevronRight className="w-4 h-4 -mr-1 shrink-0 text-dim opacity-50 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />}
@@ -91,19 +91,21 @@ export function Highlights({ items, currency, icons, title }) {
   )
 }
 
+const up = (text) => text.replace(/^./, (c) => c.toUpperCase())
+
 /* A record as a row: { topic, title, sub, value, valueSub } */
 export function useDescribe() {
   const { t } = useTranslation()
   return (type, record) => {
     const what = t(`record.${type}`)
     switch (type) {
-      case 'Transaction': return { topic: 'money', title: record.description || catName(t, record.category), sub: record.description ? catName(t, record.category) : '', value: `${number(record.amount, 2)} ${record.currency}` }
+      case 'Transaction': return { topic: 'money', title: up(record.description || catName(t, record.category)), sub: record.description ? catName(t, record.category) : '', value: `${number(record.amount, 2)} ${record.currency}` }
       case 'CheckIn': {
         const rested = record.sleep_hours != null
         const feels = [record.mood != null && t('record.mood', { n: record.mood }), record.energy != null && t('record.energy', { n: record.energy })].filter(Boolean)
         return { topic: rested ? 'sleep' : 'health', title: what, sub: [...feels, record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
       }
-      case 'FoodEntry': return { topic: 'health', title: record.name.replace(/^./, (c) => c.toUpperCase()), sub: what, value: words('calories', record.calories) }
+      case 'FoodEntry': return { topic: 'health', title: up(record.name), sub: what, value: words('calories', record.calories) }
       case 'LearningSession': return { topic: 'learning', title: record.topic_id || what, sub: record.topic_id ? what : '', value: words('study', record.duration) }
       case 'WorkoutSession': return { topic: 'workout', title: what, sub: [record.rating > 0 && t('record.rating', { n: record.rating }), record.notes].filter(Boolean).join(', '), value: record.duration ? words('workout', record.duration) : '' }
       case 'PomodoroSession': return { topic: 'tasks', title: what, sub: '', value: words('focus', record.duration) }
@@ -132,7 +134,8 @@ export function DayList({ title, rows, action, note, lead }) {
             <h3 className="px-4 pb-1.5 text-sm font-semibold text-dim">{dayName(day)}</h3>
             <Rows>
               {shown.filter((r) => r.day === day).map((r) => {
-                const { topic, sub, ...rest } = describe(r.type, r) // no icon: every row of the page has the same topic
+                const { topic, sub: about, ...rest } = describe(r.type, r) // no icon and no name of the kind: every row of the page is of one kind
+                const sub = about === t(`record.${r.type}`) ? '' : about
                 return <Row key={r.id} {...rest} lead={lead?.(r)} sub={[clock(r.at), lead?.(r) ? '' : sub].filter(Boolean).join(', ')} record={{ id: r.id, name: rest.title }} />
               })}
             </Rows>
@@ -178,7 +181,7 @@ export function ChartCard({ data, metric, metrics = [metric], units = ['week', '
       <Chart points={points} line={line} max={max} time={time} picked={picked} onPick={setPicked} label={t(`metric.${metric}`)}
         average={how !== 'sum' && now.value} short={(v) => number(v)}
         say={(i) => `${when(points[i])}: ${words(metric, points[i].value, data.currency)}`}
-        axis={(v) => (time ? words(metric, v) : number(v))}
+        axis={(v) => (time && v ? words(metric, v) : number(v))}
         tick={(p => (i) => {
           if (unit === 'day') return p[i].hour % 6 === 0 && when(p[i])
           if (unit === 'week') return weekday(p[i].day, 'short')

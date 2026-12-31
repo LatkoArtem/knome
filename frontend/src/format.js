@@ -24,6 +24,8 @@ export const dayName = (day) => {
 
 export const weekday = (day, weekdayStyle = 'long') => shortDate(day, { weekday: weekdayStyle })
 export const clock = (iso) => (iso?.length > 10 ? new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '')
+export const inDays = (n) => (n > 1 ? i18n.t('time.in_days', { n }) : i18n.t(n ? 'time.tomorrow' : 'time.today'))
+
 export const span = (first, last) => (first === last ? dayName(first) : `${shortDate(first, { day: 'numeric', month: 'short' })} – ${shortDate(last, { day: 'numeric', month: 'short' })}`)
 
 /* A value as [number, unit] pairs, because the unit is smaller: [["7", "h"], ["12", "min"]] */

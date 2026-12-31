@@ -74,6 +74,7 @@ def test_english_answers_to_the_questionnaire_give_an_english_plan(person):
 def test_a_talk_is_saved_when_the_contact_is_there(person):
     assert "in touch with Maria" in person.ask("add contact Maria", "talked to Maria", lang="en")[1]
     [contact] = q.get_contacts(person.id)
+    assert contact["last_talk"] == q.days_ago(0)
     assert len(q.get_interactions(person.id, contact["id"])) == 1
 
 

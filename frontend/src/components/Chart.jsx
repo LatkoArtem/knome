@@ -29,7 +29,7 @@ export default function Chart({ points, line, mini, height = 220, max, label, sa
   const scale = mini ? Math.max(max ?? top, 1) : line ? max : Math.max(Math.ceil((cut ? top / 1.3 : top) / step) * step * (cut ? 1.2 : 1), step)
   const lines = mini ? [] : Array.from({ length: Math.floor(scale / step + 0.001) + 1 }, (_, i) => i * step)
 
-  const right = mini ? 0 : 44
+  const right = mini ? 0 : Math.max(44, ...lines.map((value) => String(axis(value)).length * 6.2 + 8)) // room for the longest text of the axis
   const head = mini ? 2 : 22
   const floor = height - (mini ? 1 : 24)
   const plot = Math.max(width - right, 0)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isoDay, localDate } from '../dates'
-import { number, shortDate } from '../format'
+import { inDays, number, shortDate } from '../format'
 import { change, useAnswer, useChoice } from '../records'
 import { FormSheet } from '../components/Sheet'
 import { AddButton, Editable, Empty, Failed, Page, Row, Rows, Segmented, Skeleton } from '../components/ui'
@@ -19,7 +19,7 @@ function Ahead({ trip }) {
       <p className="mt-1 text-3xl font-bold break-words">{trip.destination}</p>
       <p className="mt-3 flex items-end justify-between gap-4">
         <span>{[shortDate(trip.date_start), trip.date_end && shortDate(trip.date_end)].filter(Boolean).join(' – ')}</span>
-        <b className="text-xl font-bold tabular-nums">{left ? t('time.in_days', { n: left }) : t('time.today')}</b>
+        <b className="text-xl font-bold tabular-nums">{inDays(left)}</b>
       </p>
     </section>
   )

@@ -1,13 +1,16 @@
 /* Every colour is a variable from src/index.css: there each topic and both themes have their values */
+// bg-fill/60 is a mix with nothing: Tailwind cannot take a variable apart into red, green and blue
+const of = (name) => ({ opacityValue: part }) => (part > 0 ? `color-mix(in srgb, var(--${name}) ${part * 100}%, transparent)` : `var(--${name})`)
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     colors: {
       transparent: 'transparent', current: 'currentColor', white: '#fff',
-      page: 'var(--page)', card: 'var(--card)', fill: 'var(--fill)', press: 'var(--press)', line: 'var(--line)',
-      ink: 'var(--ink)', dim: 'var(--dim)', bad: 'var(--bad)',
-      topic: { DEFAULT: 'var(--topic)', solid: 'var(--solid)', icon: 'var(--icon)', mark: 'var(--mark)', soft: 'var(--soft)' },
+      page: of('page'), card: of('card'), fill: of('fill'), press: of('press'), line: of('line'),
+      ink: of('ink'), dim: of('dim'), bad: of('bad'),
+      topic: { DEFAULT: of('topic'), solid: of('solid'), icon: of('icon'), mark: of('mark'), soft: of('soft') },
     },
     fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
     fontSize: {
