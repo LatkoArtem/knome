@@ -121,7 +121,7 @@
     "monobank_btn_connect": "Підключити",
     "monobank_btn_sync": "Синхронізувати (30 дн.)",
     "monobank_btn_syncing": "Синхронізація...",
-    "budget_title": "Ліміти цього місяця",
+    "budget_title": "Ліміти місяця",
     "budget_add": "Новий ліміт",
     "budget_empty": "Постав ліміт для категорії, щоб бачити, скільки лишилося.",
     "no_transactions_title": "Витрат ще немає",
