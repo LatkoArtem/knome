@@ -132,7 +132,7 @@ export function FormSheet({ title, topic, fields, start = {}, saveText, onSave, 
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 min-h-14 px-2">
         <button type="button" onClick={close} className="btn-text justify-self-start font-normal">{t('settings.cancel')}</button>
         <h2 id={titleId} className="text-lg font-semibold text-center">{title}</h2>
-        <button type="submit" form={formId} disabled={!ready || busy} className="btn-text justify-self-end font-bold">{saveText ?? t('ui.save')}</button>
+        <button type="submit" form={formId} disabled={!ready} aria-busy={busy} className={`btn-text justify-self-end font-bold ${busy ? 'opacity-45' : ''}`}>{saveText ?? t('ui.save')}</button>
       </div>
     )}>
       {(close) => (

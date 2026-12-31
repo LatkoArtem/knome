@@ -31,7 +31,7 @@ function Preview() {
   }, [])
   const cards = step === 2 ? AFTER : CARDS
   return (
-    <div role="img" aria-label={t('login.preview')} className="w-full max-w-md mx-auto">
+    <div role="img" aria-label={t('login.preview')} className="w-full max-w-md sm:max-w-lg lg:max-w-md mx-auto">
       <div aria-hidden="true" className="space-y-3">
         <div className="card p-3.5">
           <div className="flex items-center rounded-[1.375rem] bg-fill/70 p-1 pl-4">

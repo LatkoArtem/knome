@@ -41,8 +41,9 @@ MONTHLY = [("Оренда кімнати", "Room rent", "комунальні", 
 
 
 def _at(days_ago: int, hour: int) -> str:
-    moment = datetime.now().astimezone().replace(hour=hour, minute=0, second=0, microsecond=0)
-    return (moment - timedelta(days=days_ago)).isoformat()
+    now = datetime.now().astimezone()
+    moment = now.replace(hour=hour, minute=0, second=0, microsecond=0) - timedelta(days=days_ago)
+    return min(moment, now).isoformat()  # early in the morning the breakfast of today is not in the future
 
 
 def _fill(uid: str) -> None:

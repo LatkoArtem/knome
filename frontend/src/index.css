@@ -42,7 +42,7 @@
     --page: #000000; --card: #1C1C1E; --fill: #2C2C2E; --press: #3A3A3C; --line: rgb(84 84 88 / .6);
     --ink: #FFFFFF; --dim: #A1A1A8; --bad: #FF6961; --thumb: #636366; --veil: rgb(0 0 0 / .6); --glow: 34%;
   }
-  :root, [data-topic] { --topic: var(--bright); --mark: var(--bright); --soft: color-mix(in srgb, var(--mark) 15%, transparent); }
+  :root, [data-topic] { --topic: var(--bright); --mark: var(--bright); --soft: color-mix(in srgb, var(--mark) 12%, transparent); }
 }
 
 @layer base {
@@ -83,6 +83,7 @@
   .btn-solid { @apply btn bg-topic-solid text-white hover:brightness-110; }
   .btn-soft { @apply btn bg-fill text-ink hover:bg-press; }
   .btn-text { @apply btn px-3 text-topic hover:bg-topic-soft; }
+  .btn-text:hover { color: color-mix(in srgb, var(--topic) 72%, var(--ink)); } /* readable on the tinted ground too */
   .btn-icon { @apply btn w-10 px-0 text-dim hover:bg-fill hover:text-ink; }
 
   /* A row of a list: the line between rows starts where the text starts */
