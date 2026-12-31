@@ -31,8 +31,8 @@ async def main():
 
     status, guest = await ask("POST", "/api/auth/demo")
     assert status == 200, guest
-    today = f"/api/today/{guest['user_id']}"
-    before = (await ask("GET", today, guest["token"]))[1]["money"]["month"]
+    records = f"/api/records/{guest['user_id']}"
+    before = len((await ask("GET", records, guest["token"]))[1]["records"]["Transaction"])
     bridge.socket(1, f"/ws/chat/{guest['user_id']}", None)
     bridge.socket(1, "", json.dumps({"auth": guest["token"], "lang": "en"}))
     bridge.socket(1, "", json.dumps({"text": "spent 250 on groceries"}))
@@ -42,10 +42,10 @@ async def main():
         if {"done": True} in texts:
             break
     assert "".join(t.get("token", "") for t in texts) == "Saved: 250 UAH, food.", sent
-    assert round((await ask("GET", today, guest["token"]))[1]["money"]["month"] - before, 2) == 250
+    assert len((await ask("GET", records, guest["token"]))[1]["records"]["Transaction"]) == before + 1
     assert await bridge.integrations.food.search_food("kohlrabi") is None  # no request to Open Food Facts
     assert (await ask("POST", "/api/auth/refresh"))[0] == 200  # the cookie stays in the client
-    assert (await ask("GET", today))[0] == 401
+    assert (await ask("GET", records))[0] == 401
     bridge.socket(1, "", None)
     await asyncio.sleep(0.1)
     assert not bridge._sockets

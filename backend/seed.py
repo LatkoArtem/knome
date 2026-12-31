@@ -1,4 +1,4 @@
-"""Invented data for the demo: about four months of spending, 45 days of sleep, study and workouts.
+"""Invented data for the demo: about four months of spending, 45 days of sleep, study and workouts, three weeks of food.
 
     python seed.py            one account with an email and a password, in Ukrainian
     python seed.py en         the same in English
@@ -78,8 +78,6 @@ def _fill(uid: str) -> None:
     q.add_goal(uid, "learning", say("Пройти курс із SQL", "Finish the SQL course"))
     q.add_goal(uid, "learning", say("Читати технічні статті англійською", "Read one technical article a week"))
     q.add_goal(uid, "finance", say("Відкласти на відпустку", "Save for a holiday"))
-    q.add_food_entry(uid, say("вівсянка", "oatmeal"), 180, 6, 3.5, 30)
-    q.add_food_entry(uid, say("борщ", "borscht"), 150, 6, 6, 18)
     for category, limit in (("їжа", 12000), ("транспорт", 2000), ("розваги", 1000)):
         q.set_budget(uid, category, limit)
 
@@ -87,29 +85,72 @@ def _fill(uid: str) -> None:
     work = say("Робота", "Work")
     q.add_task(uid, say("Підготувати презентацію", "Prepare the slides"), priority=5, due_date=q.days_ago(-2), project=work)
     q.add_task(uid, say("Записатися до стоматолога", "Book a dentist"), priority=3)
+    q.add_task(uid, say("Оплатити інтернет", "Pay for the internet"), priority=3, due_date=q.days_ago(-5))
+    _fill_habits(uid)
     q.add_project(uid, work, say("Квартальний звіт", "Quarterly report"), q.days_ago(-20))
-    q.add_journal_entry(uid, say("Спокійний день, усе заплановане зроблено.", "A calm day, everything planned is done."), mood=8, energy=7)
+    for day, uk, en, mood, energy in (
+        (6, "Важкий тиждень позаду. Нарешті виспалася.", "The hard week is over. I finally slept enough.", 7, 6),
+        (3, "Презентація рухається, лишилися два слайди.", "The slides are moving, two are left.", 7, 7),
+        (0, "Спокійний день, усе заплановане зроблено.", "A calm day, everything planned is done.", 8, 7),
+    ):
+        q.add_journal_entry(uid, say(uk, en), mood=mood, energy=energy, date=_at(day, 8))
+    q.add_gratitude_entry(uid, say("Тепла погода", "Warm weather"), say("Довгий сон", "A long sleep"), date=_at(4, 21))
     q.add_gratitude_entry(
-        uid, say("Прогулянка в парку", "A walk in the park"), say("Розмова з другом", "A talk with a friend"), say("Добра кава", "Good coffee")
+        uid, say("Прогулянка в парку", "A walk in the park"), say("Розмова з другом", "A talk with a friend"),
+        say("Добра кава", "Good coffee"), date=_at(1, 21),
     )
-    q.add_contact(
+    maria = q.add_contact(
         uid, say("Марія", "Maria"), "friend", birthday=f"1996-{q.days_ago(-9)[5:]}", notes=say("Любить настільні ігри", "Likes board games")
     )
-    q.add_contact(uid, say("Андрій", "Andrii"), "colleague")
+    andrii = q.add_contact(uid, say("Андрій", "Andrii"), "colleague")
+    q.add_contact(uid, say("Мама", "Mum"), "family", birthday=f"1968-{q.days_ago(-70)[5:]}")
+    q.add_interaction(uid, maria, say("Домовилися зіграти в суботу", "We agreed to play on Saturday"), "call", date=q.days_ago(2))
+    q.add_interaction(uid, andrii, say("Обговорили звіт", "We talked about the report"), "meeting", date=q.days_ago(5))
     q.add_career_skill(uid, "SQL", 6, "technical")
+    q.add_career_skill(uid, "Python", 5, "technical")
     q.add_career_skill(uid, say("Презентації", "Presentations"), 7, "soft")
     q.add_achievement(uid, say("Звіт збирається сам", "The report builds itself"), say("Раніше на це йшла година", "It used to take an hour"))
     q.add_job_application(uid, say("Приклад Софт", "Example Soft"), say("Аналітик даних", "Data analyst"))
     q.add_subscription(uid, say("Музика", "Music"), 149, next_billing=q.days_ago(-6))
     q.add_subscription(uid, say("Хмарне сховище", "Cloud storage"), 99, category="cloud", next_billing=q.days_ago(-14))
+    q.add_subscription(uid, say("Мовний застосунок", "Language app"), 1800, billing_cycle="yearly", category="education", next_billing=q.days_ago(-80))
     q.add_life_goal(uid, say("Пробігти півмарафон", "Run a half marathon"), category="health", target_date=q.days_ago(-200))
+    q.add_life_goal(uid, say("Перейти в команду аналітики", "Move to the analytics team"), category="career", target_date=q.days_ago(-120))
     q.add_bucket_item(uid, say("Побачити фіорди Норвегії", "See the fjords of Norway"))
+    q.add_bucket_item(uid, say("Навчитися кататися на сноуборді", "Learn to snowboard"), "health")
     q.add_asset(uid, say("Заощадження", "Savings"), "cash", 84000)
-    q.add_debt(uid, say("Розстрочка за ноутбук", "Laptop instalments"), "installment", 18000, due_date=q.days_ago(-90))
-    q.add_home_task(uid, say("Полити квіти", "Water the plants"), "cleaning", "weekly")
-    q.add_shopping_item(uid, say("Молоко", "Milk"), "dairy")
-    q.add_shopping_item(uid, say("Хліб", "Bread"), "bakery")
+    q.add_asset(uid, say("Облігації", "Bonds"), "investment", 25000)
+    q.add_debt(uid, say("Розстрочка за ноутбук", "Laptop instalments"), "loan", 18000, due_date=q.days_ago(-90))
+    q.add_home_task(uid, say("Полити квіти", "Water the plants"), "garden", "weekly")
+    q.add_home_task(uid, say("Помити вікна", "Clean the windows"), "cleaning", "quarterly")
+    for uk, en, category in (("Молоко", "Milk", "dairy"), ("Хліб", "Bread", "bakery"), ("Яблука", "Apples", "produce")):
+        q.add_shopping_item(uid, say(uk, en), category)
     q.add_trip(uid, say("Львів", "Lviv"), q.days_ago(-27), q.days_ago(-30), 12000)
+
+
+def _fill_habits(uid: str) -> None:
+    """Food of three weeks, tasks that are done and focus sessions."""
+    rnd = random.Random(8)  # not the one above: its numbers, and the forecast with them, stay as they were
+    breakfast = [("вівсянка", "oatmeal", 320), ("омлет", "omelette", 280), ("сирники", "cottage cheese pancakes", 410)]
+    lunch = [("борщ", "borscht", 420), ("рис із куркою", "chicken with rice", 610), ("паста", "pasta", 680)]
+    dinner = [("салат із тунцем", "tuna salad", 380), ("запечена риба", "baked fish", 450), ("гречка з грибами", "buckwheat with mushrooms", 430)]
+    for day in range(20, -1, -1):
+        for hour, dishes in ((8, breakfast), (13, lunch), (19, dinner)):
+            if day or hour == 8:
+                uk, en, calories = rnd.choice(dishes)
+                q.add_food_entry(uid, say(uk, en), calories + rnd.randint(-40, 60), date=_at(day, hour))
+        if day:
+            for block in range(rnd.randint(0, 3)):
+                q.add_pomodoro(uid, date=_at(day, 10 + block))
+
+    for day, uk, en in (
+        (1, "Надіслати рахунок", "Send the invoice"), (2, "Забрати посилку", "Pick up the parcel"),
+        (2, "Відповісти орендодавцю", "Answer the landlord"), (4, "Оновити резюме", "Update the CV"),
+        (5, "Купити подарунок", "Buy a present"), (6, "Перевірити квартальні цифри", "Check the quarterly numbers"),
+        (9, "Поміняти лампу", "Change the lamp"), (11, "Записати витрати за місяць", "Write down the monthly spending"),
+        (15, "Здати взуття в ремонт", "Take the shoes to repair"), (22, "Подати документи", "Hand in the documents"),
+    ):
+        q.update_task_status(q.add_task(uid, say(uk, en)), "done", _at(day, 17))
 
 
 def create_demo_user() -> str:

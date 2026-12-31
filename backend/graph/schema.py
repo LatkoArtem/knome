@@ -276,6 +276,8 @@ def init_schema() -> None:
         )
     """)
 
+    conn.execute("ALTER TABLE Task ADD IF NOT EXISTS done_at STRING")  # came later than the table
+
     conn.execute("""
         CREATE NODE TABLE IF NOT EXISTS Project (
             id STRING,

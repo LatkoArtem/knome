@@ -51,6 +51,14 @@ def owns_node(user_id: str, node_id: str) -> bool:
     return rows[0][0] > 0
 
 
+def _by_type(rows: list) -> dict[str, list[dict]]:
+    records: dict[str, list[dict]] = {}
+    for (node,) in rows:
+        fields = {k: v for k, v in node.items() if not k.startswith("_") and v is not None}
+        records.setdefault(node["_label"], []).append(fields)
+    return records
+
+
 def export_user(user_id: str) -> dict[str, list[dict]]:
     """Every record of the user, grouped by type."""
     conn = get_connection()
@@ -60,11 +68,23 @@ def export_user(user_id: str) -> dict[str, list[dict]]:
         "MATCH (u:User {id: $uid})-[:DID_SESSION]->(:WorkoutSession)-[:LOGGED_EXERCISE]->(n:ExerciseLog) RETURN n",
         {"uid": user_id},
     )
-    records: dict[str, list[dict]] = {}
-    for (node,) in rows:
-        fields = {k: v for k, v in node.items() if not k.startswith("_") and v is not None}
-        records.setdefault(node["_label"], []).append(fields)
-    return records
+    return _by_type(rows)
+
+
+def get_records(user_id: str, since: str) -> dict[str, list[dict]]:
+    """The records that were made or finished since a day, grouped by type."""
+    return _by_type(_query_all(
+        get_connection(),
+        "MATCH (u:User {id: $uid})-[]->(n) WHERE n.date >= $since OR n.created_at >= $since OR n.done_at >= $since RETURN n",
+        {"uid": user_id, "since": since},
+    ))
+
+
+def delete_record(record_id: str) -> None:
+    """Any record, whatever its type. A workout takes its exercises with it."""
+    conn = get_connection()
+    conn.execute("MATCH (:WorkoutSession {id: $id})-[:LOGGED_EXERCISE]->(e:ExerciseLog) DETACH DELETE e", {"id": record_id})
+    conn.execute("MATCH (u:User)-[]->(n) WHERE n.id = $id DETACH DELETE n", {"id": record_id})
 
 
 def delete_user(user_id: str) -> None:
@@ -755,9 +775,12 @@ def get_tasks(user_id: str, status: str = "active") -> list[dict]:
     ]
 
 
-def update_task_status(task_id: str, status: str) -> None:
+def update_task_status(task_id: str, status: str, done_at: str = "") -> None:
     conn = get_connection()
-    conn.execute("MATCH (t:Task {id: $id}) SET t.status = $status", {"id": task_id, "status": status})
+    conn.execute(
+        "MATCH (t:Task {id: $id}) SET t.status = $status, t.done_at = $done",
+        {"id": task_id, "status": status, "done": (done_at or _now()) if status == "done" else None},
+    )
 
 
 def add_project(user_id: str, name: str, description: str = "", deadline: str = "") -> str:
@@ -786,12 +809,12 @@ def get_projects(user_id: str) -> list[dict]:
             for r in rows]
 
 
-def add_pomodoro(user_id: str, task_id: str = "", duration: int = 25, completed: bool = True) -> str:
+def add_pomodoro(user_id: str, task_id: str = "", duration: int = 25, completed: bool = True, date: str = "") -> str:
     conn = get_connection()
     pid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:PomodoroSession {id: $id, date: $date, task_id: $tid, duration: $dur, completed: $done})",
-        {"id": pid, "date": _now(), "tid": task_id, "dur": duration, "done": completed},
+        {"id": pid, "date": date or _now(), "tid": task_id, "dur": duration, "done": completed},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (ps:PomodoroSession {id: $pid}) CREATE (u)-[:DID_POMODORO]->(ps)",
@@ -815,13 +838,13 @@ def get_pomodoros_today(user_id: str) -> list[dict]:
 # --- Reflection ---
 
 def add_journal_entry(
-    user_id: str, text: str, mood: int | None = None, energy: int | None = None, tags: str = ""
+    user_id: str, text: str, mood: int | None = None, energy: int | None = None, tags: str = "", date: str = ""
 ) -> str:
     conn = get_connection()
     eid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:JournalEntry {id: $id, date: $date, text: $text, mood: $mood, energy: $energy, tags: $tags})",
-        {"id": eid, "date": _now(), "text": text, "mood": mood, "energy": energy, "tags": tags},
+        {"id": eid, "date": date or _now(), "text": text, "mood": mood, "energy": energy, "tags": tags},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (j:JournalEntry {id: $eid}) CREATE (u)-[:WROTE]->(j)",
@@ -840,12 +863,12 @@ def get_journal_entries(user_id: str, limit: int = 10) -> list[dict]:
     return [{"id": r[0], "date": r[1], "text": r[2], "mood": r[3], "energy": r[4], "tags": r[5]} for r in rows]
 
 
-def add_gratitude_entry(user_id: str, item1: str, item2: str = "", item3: str = "") -> str:
+def add_gratitude_entry(user_id: str, item1: str, item2: str = "", item3: str = "", date: str = "") -> str:
     conn = get_connection()
     gid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:GratitudeEntry {id: $id, date: $date, item1: $i1, item2: $i2, item3: $i3})",
-        {"id": gid, "date": _now(), "i1": item1, "i2": item2, "i3": item3},
+        {"id": gid, "date": date or _now(), "i1": item1, "i2": item2, "i3": item3},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (g:GratitudeEntry {id: $gid}) CREATE (u)-[:GRATEFUL]->(g)",
@@ -928,12 +951,12 @@ def delete_contact(contact_id: str) -> None:
     conn.execute("MATCH (c:Contact {id: $id}) DETACH DELETE c", {"id": contact_id})
 
 
-def add_interaction(user_id: str, contact_id: str, note: str, interaction_type: str = "general") -> str:
+def add_interaction(user_id: str, contact_id: str, note: str, interaction_type: str = "general", date: str = "") -> str:
     conn = get_connection()
     iid = str(uuid.uuid4())
     conn.execute(
         "CREATE (:Interaction {id: $id, contact_id: $cid, date: $date, note: $note, interaction_type: $itype})",
-        {"id": iid, "cid": contact_id, "date": _now()[:10], "note": note, "itype": interaction_type},
+        {"id": iid, "cid": contact_id, "date": date or _now()[:10], "note": note, "itype": interaction_type},
     )
     conn.execute(
         "MATCH (u:User {id: $uid}), (i:Interaction {id: $iid}) CREATE (u)-[:HAD_INTERACTION]->(i)",
