@@ -251,10 +251,10 @@ def get_learning_goals(user_id: str) -> list[dict]:
     conn = get_connection()
     rows = _query_all(
         conn,
-        "MATCH (u:User {id: $uid})-[:HAS_GOAL]->(g:Goal {domain: 'learning'}) RETURN g.description, g.status",
+        "MATCH (u:User {id: $uid})-[:HAS_GOAL]->(g:Goal {domain: 'learning'}) RETURN g.id, g.description, g.status",
         {"uid": user_id},
     )
-    return [{"description": r[0], "status": r[1]} for r in rows]
+    return [{"id": r[0], "description": r[1], "status": r[2]} for r in rows]
 
 
 def get_learning_sessions(user_id: str, limit: int = 10, since: str = "") -> list[dict]:
@@ -552,9 +552,9 @@ def set_budget(user_id: str, category: str, limit_amount: float, period: str = "
 def get_budgets(user_id: str) -> list[dict]:
     conn = get_connection()
     rows = _query_all(conn,
-        "MATCH (u:User {id: $uid})-[:HAS_BUDGET]->(b:Budget) RETURN b.category, b.limit_amount, b.period",
+        "MATCH (u:User {id: $uid})-[:HAS_BUDGET]->(b:Budget) RETURN b.id, b.category, b.limit_amount, b.period",
         {"uid": user_id})
-    return [{"category": r[0], "limit_amount": r[1], "period": r[2]} for r in rows]
+    return [{"id": r[0], "category": r[1], "limit_amount": r[2], "period": r[3]} for r in rows]
 
 
 def delete_budget(user_id: str, category: str) -> None:

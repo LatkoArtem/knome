@@ -14,7 +14,6 @@ globalThis.window = {
 const { useStore } = await import('./store/index.js')
 const { api, logout, sendChange } = await import('./api.js')
 const { weekDates } = await import('./dates.js')
-const { changes } = await import('./changes.js')
 
 let calls, valid, cookie
 const reply = (status, body) => new Response(JSON.stringify(body), { status })
@@ -109,19 +108,21 @@ test('a change that was not saved is an error for the page and for the person', 
   assert.deepEqual(await change(), [true, false])
 })
 
-test('no page clears a form without looking whether it was saved', () => {
-  const pages = new URL('./pages/', import.meta.url)
+test('a form is closed only after its record is saved', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  assert.match(read('./components/Sheet.jsx'), /if \(await onSave\(typed\)\) close\(\)/)
+  assert.match(read('./records.js'), /const ok = await sendChange\([\s\S]+?if \(ok\)[\s\S]+?return ok/)
   const own = ['/monobank/setup/', '/monobank/sync/', '/finance/classify', '/report/weekly/'] // these show their own errors or save nothing
   let changes = 0
-  for (const page of readdirSync(pages, { recursive: true }).filter((name) => name.endsWith(".jsx"))) {
-    const code = readFileSync(new URL(page, pages), 'utf8')
-    const calls = [...code.matchAll(/(.*)\bsendChange\('/g)]
-    changes += calls.length
-    for (const [, before] of calls) assert.match(before, /const ok = await $|if \(!?await $/, page)
-    assert.equal(code.match(/const ok = /g)?.length, code.match(/if \(!?ok\)/g)?.length, page)
+  for (const page of readdirSync(new URL('./pages/', import.meta.url)).filter((name) => name.endsWith('.jsx'))) {
+    const code = read(`./pages/${page}`)
+    changes += [...code.matchAll(/\bchange\('(POST|PUT|PATCH|DELETE)'/g)].length
+    // A form gives its answer to the sheet, nothing else sends a change past change()
+    for (const [, handler] of code.matchAll(/onSave=\{(.+)/g)) assert.match(handler, /=> (change|ask|enter)\(/, page)
+    if (page !== 'Settings.jsx') assert.doesNotMatch(code, /sendChange/, page)
     for (const [, path] of code.matchAll(/\bapi\([`'](.+?)[`'], \{\s*method:/g)) assert.ok(own.some((p) => path.startsWith(p)), path)
   }
-  assert.ok(changes > 40)
+  assert.ok(changes > 25, String(changes))
 })
 
 test('the token never reaches localStorage', async () => {
@@ -131,11 +132,4 @@ test('the token never reaches localStorage', async () => {
   assert.ok(!saved['knome-store'].includes('fresh'))
   await logout()
   assert.ok(!saved['knome-store'].includes('me@example.com'))
-})
-
-test('the panel names only the numbers that a message has changed', () => {
-  const day = (month, sleep, active) => ({ money: { month }, health: { sleep, mood: null }, learning: { minutes: 0 }, workouts: 2, tasks: { active } })
-  assert.deepEqual(changes(day(22109, null, 2), day(22359, 7, 2)), { money: 250, sleep: 7 })
-  assert.deepEqual(changes(day(0.1, 7, 2), day(0.3, 7, 1)), { money: 0.2, tasks: -1 })
-  assert.deepEqual(changes(day(5, 7, 1), day(5, 7, 1)), {})
 })

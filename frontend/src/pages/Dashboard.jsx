@@ -1,25 +1,60 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { api } from '../api'
 import { useStore } from '../store'
+import { number, words } from '../format'
+import { useAnswer, useData } from '../records'
+import { METRICS, period } from '../stats'
+import { TOPICS } from '../topics'
+import { Figure, Page, Row, Rows, Section, Skeleton, TopicIcon } from '../components/ui'
 
-const LEVELS = { low: 'bg-emerald-500', medium: 'bg-amber-500', high: 'bg-red-500' }
-const PAGE = { learning: 'nav.learning', finance: 'nav.finance', health: 'nav.health' }
+const LEVEL = { low: 'tasks', medium: 'learning', high: 'health' }
+const TOPIC = { finance: 'money', health: 'health', learning: 'learning', career: 'career', workout: 'workout', productivity: 'tasks', goals: 'goals' }
+const WEEK = ['spent', 'sleep', 'mood', 'study', 'workout', 'done']
+
+/* A half circle from 0 to 100 */
+function Gauge({ score }) {
+  return (
+    <svg viewBox="0 0 120 66" className="w-full max-w-56 mx-auto" aria-hidden="true">
+      {[['var(--fill)', 1], ['var(--mark)', score / 100]].map(([color, part]) => (
+        <path key={color} d="M10 60a50 50 0 0 1 100 0" fill="none" stroke={color} strokeWidth="11" strokeLinecap="round" pathLength="1" strokeDasharray={`${part} 2`} opacity={part ? 1 : 0} />
+      ))}
+    </svg>
+  )
+}
+
+/* The last 7 days next to the 7 days before them */
+function Week({ data }) {
+  const { t } = useTranslation()
+  return (
+    <Section title={t('dashboard.week')} note={t('dashboard.week_note')}>
+      <Rows>
+        {WEEK.map((metric) => {
+          const { value, before } = period(data, metric, 'week')
+          const { topic } = METRICS[metric]
+          const by = value !== null && before !== null ? value - before : 0
+          const Arrow = by > 0 ? ArrowUp : ArrowDown
+          const small = metric === 'mood' ? Math.abs(by) < 0.05 : Math.abs(by) < 1
+          return (
+            <Row key={metric} topic={topic} to={TOPICS[topic].to} title={t(`metric.${metric}`)} value={metric === 'done' ? number(value) : words(metric, value, data.currency)}
+              valueSub={before !== null && !small && <span className="inline-flex items-center gap-0.5"><Arrow className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" /><span className="sr-only">{t(by > 0 ? 'dashboard.up' : 'dashboard.down')}</span>{metric === 'done' || metric === 'mood' ? number(Math.abs(by), 1) : words(metric, Math.abs(by), data.currency)}</span>} />
+          )
+        })}
+      </Rows>
+    </Section>
+  )
+}
 
 export default function Dashboard() {
   const { t, i18n } = useTranslation()
   const userId = useStore((s) => s.userId)
-  const [burnout, setBurnout] = useState(null)
-  const [insights, setInsights] = useState(null)
+  const { data } = useData()
+  const burnout = useAnswer(`/ml/burnout/{u}?${i18n.language}`) // the advice comes in the language of the interface
+  const insights = useAnswer(`/insights/{u}?${i18n.language}`)
   const [report, setReport] = useState(null)
   const [writing, setWriting] = useState(false)
-
-  useEffect(() => {
-    const get = (path, use) => api(path).then((r) => (r.ok ? r.json() : null)).then(use).catch(() => use(null))
-    setReport(null)
-    get(`/ml/burnout/${userId}`, setBurnout)
-    get(`/insights/${userId}`, (d) => setInsights(d?.insights ?? []))
-  }, [userId, i18n.language])
+  useEffect(() => setReport(null), [i18n.language])
 
   const write = async () => {
     setWriting(true)
@@ -29,46 +64,38 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="page">
-      <h1 className="page-title">{t('nav.dashboard')}</h1>
-      <p className="mt-1 mb-6 text-sm text-zinc-400">{t('more.dashboard')}</p>
-
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <section className="card p-5">
-          <h2 className="section-label">{t('dashboard.burnout_title')}</h2>
-          {burnout ? (
-            <>
-              <p className="mt-2 stat-value-sm">{t(`dashboard.burnout_${burnout.level}`)}<span className="ml-2 text-sm font-normal text-zinc-400">{burnout.score}/100</span></p>
-              <div className="mt-3 h-2 rounded-full bg-zinc-700 overflow-hidden"><div className={`h-full rounded-full ${LEVELS[burnout.level]}`} style={{ width: `${burnout.score}%` }} /></div>
-              {burnout.recommendations?.[0] && <p className="mt-3 text-sm text-zinc-300">{burnout.recommendations[0]}</p>}
-            </>
-          ) : <p className="mt-2 text-sm text-zinc-400">{t('dashboard.burnout_no_data')}</p>}
-        </section>
-
-        <section className="card p-5">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="section-label">{t('dashboard.report_title')}</h2>
-            <button onClick={write} disabled={writing} className="btn-outline">{t(writing ? 'dashboard.report_generating' : report ? 'dashboard.report_refresh' : 'dashboard.report_generate')}</button>
-          </div>
-          <p role="status" className={`mt-2 text-sm whitespace-pre-wrap ${report ? 'text-zinc-200' : 'text-zinc-400'}`}>{report ?? t('dashboard.report_hint')}</p>
-        </section>
-
-        <section className="card p-5 lg:col-span-2">
-          <h2 className="section-label">{t('dashboard.insights_title')}</h2>
-          {insights === null ? <p className="mt-2 text-sm text-zinc-400">{t('dashboard.insights_loading')}</p>
-            : insights.length === 0 ? <p className="mt-2 text-sm text-zinc-400">{t('dashboard.insights_empty_title')} {t('dashboard.insights_empty_sub')}</p>
-              : (
-                <ul className="mt-1 divide-y divide-zinc-700">
-                  {insights.map((insight, i) => (
-                    <li key={i} className="py-3 flex flex-col sm:flex-row sm:items-start gap-x-4 gap-y-1">
-                      <span className="flex-1 text-zinc-100">{insight.text}</span>
-                      <span className="text-sm text-zinc-400">{(insight.domains ?? []).map((d) => t(PAGE[d] ?? d)).join(', ')}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-        </section>
-      </div>
-    </div>
+    <Page topic="overview" title={t('nav.overview')} sub={t('more.overview')} aside={<>
+      <section className="card p-5 text-center" data-topic={LEVEL[burnout?.level]}>
+        <h2 className="text-lg font-semibold">{t('dashboard.burnout_title')}</h2>
+        {burnout ? (
+          <>
+            <div className="relative mt-4">
+              <Gauge score={burnout.score} />
+              <p className="absolute inset-x-0 bottom-0"><Figure parts={[[number(burnout.score), t('unit.of_hundred')]]} size="text-3xl" /></p>
+            </div>
+            <p className="mt-2 font-semibold text-topic">{t(`dashboard.burnout_${burnout.level}`)}</p>
+            {burnout.recommendations?.[0] && <p className="mt-2 text-dim">{burnout.recommendations[0]}</p>}
+          </>
+        ) : <p className="mt-2 text-dim">{t(burnout === null ? 'ui.loading' : 'dashboard.burnout_no_data')}</p>}
+      </section>
+      <Section title={t('dashboard.report_title')}>
+        <div className="card p-4">
+          <p role="status" className={`whitespace-pre-wrap ${report ? '' : 'text-dim'}`}>{report ?? t('dashboard.report_hint')}</p>
+          <button type="button" onClick={write} disabled={writing} className="btn-soft w-full mt-4">{t(writing ? 'dashboard.report_generating' : report ? 'dashboard.report_refresh' : 'dashboard.report_generate')}</button>
+        </div>
+      </Section>
+    </>}>
+      {data ? <Week data={data} /> : <Skeleton heights={[380]} />}
+      <Section title={t('dashboard.insights_title')} className="order-3">
+        {insights === null ? <Skeleton heights={[160]} /> : insights?.insights?.length ? (
+          <Rows>
+            {insights.insights.map(({ text, domains = [] }) => {
+              const topics = domains.map((domain) => TOPIC[domain]).filter(Boolean)
+              return <Row key={text} title={text} lead={<span className="flex gap-1">{topics.slice(0, 2).map((topic) => <TopicIcon key={topic} topic={topic} small />)}</span>} />
+            })}
+          </Rows>
+        ) : <p className="card px-4 py-5 text-dim">{t('dashboard.insights_empty_title')} {t('dashboard.insights_empty_sub')}</p>}
+      </Section>
+    </Page>
   )
 }

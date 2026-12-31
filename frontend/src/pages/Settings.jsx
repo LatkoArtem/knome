@@ -4,157 +4,79 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, logout, sendChange } from '../api'
 import { useSignOut } from '../hooks/useSignOut'
-import Language from '../components/Language'
+import Sheet from '../components/Sheet'
+import { Page, Rows, Segmented } from '../components/ui'
 
-function Section({ title, children }) {
-  return (
-    <div className="card overflow-hidden">
-      <div className="px-5 py-3 border-b border-white/[0.06]">
-        <p className="section-label">{title}</p>
-      </div>
-      <div className="divide-y divide-white/[0.04]">{children}</div>
-    </div>
-  )
-}
-
-function Row({ label, description, action }) {
-  return (
-    <div className="flex items-center justify-between px-5 py-4">
-      <div>
-        <p className="text-sm font-medium text-zinc-200">{label}</p>
-        {description && <p className="text-xs text-zinc-500 mt-0.5">{description}</p>}
-      </div>
-      <div className="shrink-0 ml-4">{action}</div>
-    </div>
-  )
-}
+const Line = ({ title, sub, children }) => (
+  <li className="row py-3 flex-wrap sm:flex-nowrap">
+    <span className="flex-1 min-w-[12rem]"><span className="block font-medium">{title}</span>{sub && <span className="block text-sm text-dim">{sub}</span>}</span>
+    {children}
+  </li>
+)
 
 export default function Settings() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const signOut = useSignOut()
-  const userId = useStore((s) => s.userId)
-  const userName = useStore((s) => s.userName)
-  const userEmail = useStore((s) => s.userEmail)
-  const isDemo = useStore((s) => s.isDemo)
-
+  const { userId, userName, userEmail, isDemo, language, setLanguage } = useStore()
   const [exporting, setExporting] = useState(false)
+  const [confirm, setConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const name = userName || userEmail?.split('@')[0] || 'Knome'
 
-  const handleExport = async () => {
+  const download = async () => {
     setExporting(true)
-    try {
-      const res = await api(`/user/export/${userId}`)
-      if (!res.ok) return
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url; a.download = `knome_export_${userId.slice(0, 8)}.json`; a.click()
+    const res = await api(`/user/export/${userId}`).catch(() => null)
+    if (res?.ok) {
+      const url = URL.createObjectURL(await res.blob())
+      Object.assign(document.createElement('a'), { href: url, download: `knome_export_${userId.slice(0, 8)}.json` }).click()
       URL.revokeObjectURL(url)
-    } catch (e) { console.error(e) }
-    finally { setExporting(false) }
+    } else useStore.setState({ saveFailed: true })
+    setExporting(false)
   }
 
-  const handleDelete = async () => {
+  const erase = async () => {
     setDeleting(true)
     const ok = await sendChange('DELETE', `/user/delete/${userId}`)
     setDeleting(false)
     if (ok) { logout(); navigate('/login') }
   }
 
-  const initials = (userName || userEmail || 'K')[0].toUpperCase()
-  const displayName = userName || userEmail?.split('@')[0] || 'Knome'
-
   return (
-    <div className="page-narrow">
-      <div className="mb-6">
-        <h1 className="page-title">{t('settings.title')}</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">{t('settings.subtitle')}</p>
+    <Page narrow title={t('settings.title')}>
+      <div className="card flex items-center gap-4 p-4">
+        <span aria-hidden="true" className="shrink-0 w-14 h-14 rounded-full bg-topic-soft text-topic text-xl font-bold flex items-center justify-center">{name[0].toUpperCase()}</span>
+        <p className="min-w-0"><span className="block text-xl font-bold break-words">{name}</span><span className="block text-dim break-words">{userEmail || t(isDemo ? 'settings.demo' : 'settings.guest')}</span></p>
       </div>
-
-      <div className="space-y-4">
-        {/* Profile */}
-        <div className="card p-5">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-lg shrink-0">
-              {initials}
-            </div>
-            <div>
-              <p className="text-base font-semibold text-zinc-100">{displayName}</p>
-              <p className="text-sm text-zinc-500">{userEmail || t(isDemo ? 'settings.demo' : 'settings.guest')}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Appearance */}
-        <Section title={t('settings.appearance_title')}>
-          <Row
-            label={t('settings.lang_label')}
-            description={t('settings.lang_sub')}
-            action={
-              <Language className="btn-outline" />
-            }
-          />
-        </Section>
-
-        {/* Data */}
-        <Section title={t('settings.data_title')}>
-          <Row
-            label={t('settings.export_label')}
-            description={t('settings.export_sub')}
-            action={
-              <button onClick={handleExport} disabled={exporting} className="btn-outline">
-                {exporting ? t('settings.export_loading') : t('settings.export_btn')}
-              </button>
-            }
-          />
-        </Section>
-
-        {/* Account */}
-        <Section title={t('settings.account_title')}>
-          <Row
-            label={t('settings.logout_label')}
-            description={t(isDemo ? 'settings.logout_sub_demo' : userEmail ? 'settings.logout_sub' : 'settings.logout_sub_guest')}
-            action={
-              <button onClick={signOut} className="btn-outline">
-                {t('settings.logout_btn')}
-              </button>
-            }
-          />
-        </Section>
-
-        {/* Danger */}
-        <div className="card border-red-500/10 overflow-hidden">
-          <div className="px-5 py-3 border-b border-red-500/10">
-            <p className="section-label text-red-300">{t('settings.danger_title')}</p>
-          </div>
-          <div className="px-5 py-4">
-            {!confirmDelete ? (
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-zinc-300">{t('settings.delete_label')}</p>
-                  <p className="text-xs text-zinc-500 mt-0.5">{t('settings.delete_sub')}</p>
-                </div>
-                <button onClick={() => setConfirmDelete(true)} className="btn-danger text-xs ml-4">
-                  {t('settings.delete_btn')}
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm text-red-400 leading-relaxed">{t('settings.delete_confirm')}</p>
-                <div className="flex gap-2">
-                  <button onClick={handleDelete} disabled={deleting} className="btn-danger flex-1">
-                    {deleting ? t('settings.delete_loading') : t('settings.delete_confirm_btn')}
-                  </button>
-                  <button onClick={() => setConfirmDelete(false)} className="btn-outline flex-1">{t('settings.cancel')}</button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-      </div>
-    </div>
+      <Rows>
+        <Line title={t('settings.lang_label')} sub={t('settings.lang_sub')}>
+          <Segmented label={t('settings.lang_label')} options={[['en', 'English'], ['ua', 'Українська']]} value={language} onChange={setLanguage} className="w-full sm:w-64" />
+        </Line>
+      </Rows>
+      <Rows>
+        <Line title={t('settings.export_label')} sub={t('settings.export_sub')}>
+          <button type="button" onClick={download} disabled={exporting} className="btn-soft">{t(exporting ? 'settings.export_loading' : 'settings.export_btn')}</button>
+        </Line>
+        <Line title={t('settings.logout_label')} sub={t(isDemo ? 'settings.logout_sub_demo' : userEmail ? 'settings.logout_sub' : 'settings.logout_sub_guest')}>
+          <button type="button" onClick={signOut} className="btn-soft">{t('settings.logout_btn')}</button>
+        </Line>
+      </Rows>
+      <Rows>
+        <Line title={t('settings.delete_label')} sub={t('settings.delete_sub')}>
+          <button type="button" onClick={() => setConfirm(true)} className="btn-soft text-bad">{t('settings.delete_btn')}</button>
+        </Line>
+      </Rows>
+      {confirm && (
+        <Sheet title={t('settings.delete_label')} onClose={() => setConfirm(false)}>
+          {(close) => (
+            <>
+              <p className="px-1 pb-5">{t('settings.delete_confirm')}</p>
+              <button type="button" onClick={erase} disabled={deleting} className="btn w-full min-h-12 bg-card text-bad font-bold">{t(deleting ? 'settings.delete_loading' : 'settings.delete_confirm_btn')}</button>
+              <button type="button" onClick={close} className="btn w-full min-h-12 mt-2 bg-card">{t('settings.cancel')}</button>
+            </>
+          )}
+        </Sheet>
+      )}
+    </Page>
   )
 }

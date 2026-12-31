@@ -1,60 +1,43 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import {
-  BookOpen, Briefcase, CheckSquare, CreditCard, Dumbbell, Heart, House, LayoutDashboard, LogOut, MessageCircle,
-  MoreHorizontal, NotebookPen, Plane, Scale, Settings, Target, Users, Wallet,
-} from 'lucide-react'
+import { CalendarDays, ChevronLeft, Globe, LogOut, Settings } from 'lucide-react'
 import { useStore } from '../store'
+import { TOPICS, topicOf } from '../topics'
 import { useSignOut } from '../hooks/useSignOut'
 import Language from './Language'
 import Logo from './Logo'
 
-const MAIN = [
-  { to: '/', key: 'today', Icon: MessageCircle },
-  { to: '/finance', key: 'finance', Icon: Wallet },
-  { to: '/health', key: 'health', Icon: Heart },
-  { to: '/learning', key: 'learning', Icon: BookOpen },
-  { to: '/productivity', key: 'productivity', Icon: CheckSquare },
-]
+const SIDE = ['money', 'health', 'sleep', 'learning', 'workout', 'tasks', 'more']
+const BOTTOM = ['money', 'health', 'tasks', 'more']
 
-export const REST = [
-  { to: '/dashboard', key: 'dashboard', Icon: LayoutDashboard },
-  { to: '/workout', key: 'workout', Icon: Dumbbell },
-  { to: '/reflection', key: 'reflection', Icon: NotebookPen },
-  { to: '/goals', key: 'goals', Icon: Target },
-  { to: '/relationships', key: 'relationships', Icon: Users },
-  { to: '/career', key: 'career', Icon: Briefcase },
-  { to: '/subscriptions', key: 'subscriptions', Icon: CreditCard },
-  { to: '/net-worth', key: 'networth', Icon: Scale },
-  { to: '/home', key: 'home', Icon: House },
-  { to: '/trips', key: 'trips', Icon: Plane },
-]
+/* Which item of a menu a page belongs to: the pages that the menu does not name are under "More" */
+const activeIn = (menu, pathname) => (pathname === '/' ? 'today' : menu.includes(topicOf(pathname)) ? topicOf(pathname) : 'more')
 
-const inRest = (pathname) => pathname === '/more' || REST.some(({ to }) => to === pathname)
+const items = (menu) => [['today', { to: '/', Icon: CalendarDays }], ...menu.map((topic) => [topic, TOPICS[topic]])]
 
 export function Sidebar() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const name = useStore((s) => s.userName || s.userEmail)
   const signOut = useSignOut()
-  const item = ({ isActive }) => `nav-item ${isActive ? 'active' : ''}`
+  const active = pathname === '/settings' ? 'settings' : activeIn(SIDE, pathname)
+  const item = (on) => `flex items-center justify-start gap-3 w-full min-h-11 px-3 rounded-xl text-sm transition duration-150 ${on ? 'bg-card font-semibold text-ink' : 'font-medium text-dim hover:bg-fill hover:text-ink'}`
 
   return (
-    <aside className="hidden lg:flex flex-col w-56 shrink-0 h-full border-r border-zinc-700 px-3 py-4">
-      <Link to="/" className="px-3 mb-5 rounded-lg"><Logo /></Link>
-      <nav aria-label={t('nav.main')} className="flex-1 space-y-1 overflow-y-auto">
-        {MAIN.map(({ to, key, Icon }) => (
-          <NavLink key={to} to={to} end className={item}><Icon className="w-5 h-5 shrink-0" />{t(`nav.${key}`)}</NavLink>
+    <aside className="hidden lg:flex flex-col w-60 shrink-0 h-full px-3 py-5">
+      <Link to="/" className="px-3 mb-5 self-start rounded-lg"><Logo /></Link>
+      <nav aria-label={t('nav.main')} className="flex-1 min-h-0 -mx-1 px-1 space-y-0.5 overflow-y-auto">
+        {items(SIDE).map(([topic, { to, Icon }]) => (
+          <Link key={topic} to={to} data-topic={topic} aria-current={pathname === to ? 'page' : undefined} className={item(active === topic)}>
+            <Icon className={`w-5 h-5 shrink-0 ${active === topic ? 'text-topic' : ''}`} strokeWidth={2.2} aria-hidden="true" />{t(`nav.${topic}`)}
+          </Link>
         ))}
-        <NavLink to="/more" className={() => item({ isActive: inRest(pathname) })}>
-          <MoreHorizontal className="w-5 h-5 shrink-0" />{t('nav.more')}
-        </NavLink>
       </nav>
-      <div className="space-y-1 border-t border-zinc-700 pt-3">
-        <Language className="w-full !justify-start" />
-        <NavLink to="/settings" className={item}><Settings className="w-5 h-5 shrink-0" />{t('nav.settings')}</NavLink>
-        <button onClick={signOut} className="nav-item">
-          <LogOut className="w-5 h-5 shrink-0" /><span className="truncate">{t('nav.sign_out')}{name && `: ${name}`}</span>
+      <div className="pt-3 space-y-0.5">
+        <Language className={item(false)}><Globe className="w-5 h-5 shrink-0" strokeWidth={2.2} aria-hidden="true" /></Language>
+        <Link to="/settings" aria-current={active === 'settings' ? 'page' : undefined} className={item(active === 'settings')}><Settings className="w-5 h-5 shrink-0" strokeWidth={2.2} aria-hidden="true" />{t('nav.settings')}</Link>
+        <button type="button" onClick={signOut} className={item(false)}>
+          <LogOut className="w-5 h-5 shrink-0" strokeWidth={2.2} aria-hidden="true" /><span className="truncate" title={name}>{t('nav.sign_out')}{name && `: ${name}`}</span>
         </button>
       </div>
     </aside>
@@ -63,11 +46,14 @@ export function Sidebar() {
 
 export function TopBar() {
   const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const inner = activeIn(BOTTOM, pathname) === 'more' && pathname !== '/more'
   return (
-    <header className="lg:hidden flex items-center h-14 shrink-0 px-4 border-b border-zinc-700">
-      <Link to="/" className="mr-auto rounded-lg"><Logo /></Link>
+    <header className="lg:hidden flex items-center h-12 shrink-0 pl-4 pr-2">
+      {inner ? <Link to="/more" className="btn-text -ml-3 pl-1 mr-auto text-base font-medium gap-0.5 text-topic"><ChevronLeft className="w-6 h-6" aria-hidden="true" />{t('nav.more')}</Link>
+        : <Link to="/" className="mr-auto rounded-lg min-h-10 inline-flex items-center"><Logo /></Link>}
       <Language />
-      <Link to="/settings" aria-label={t('nav.settings')} className="btn-icon"><Settings className="w-5 h-5" /></Link>
+      <Link to="/settings" aria-label={t('nav.settings')} className="btn-icon"><Settings className="w-[1.375rem] h-[1.375rem]" /></Link>
     </header>
   )
 }
@@ -75,17 +61,15 @@ export function TopBar() {
 export function BottomNav() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
+  const active = activeIn(BOTTOM, pathname)
   return (
-    <nav aria-label={t('nav.main')} className="lg:hidden grid grid-cols-6 h-16 shrink-0 border-t border-zinc-700 bg-zinc-950">
-      {[...MAIN, { to: '/more', key: 'more', Icon: MoreHorizontal }].map(({ to, key, Icon }) => {
-        const active = to === '/more' ? inRest(pathname) : pathname === to
-        return (
-          <Link key={to} to={to} aria-current={active ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-1 text-[12px] leading-4 font-medium ${active ? 'text-blue-400' : 'text-zinc-400'}`}>
-            <Icon className="w-5 h-5" />{t(`nav.${key}`)}
-          </Link>
-        )
-      })}
+    <nav aria-label={t('nav.main')} className="lg:hidden grid grid-cols-5 shrink-0 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-.5px_0_var(--line)]">
+      {items(BOTTOM).map(([topic, { to, Icon }]) => (
+        <Link key={topic} to={to} data-topic={topic} aria-current={pathname === to ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center gap-0.5 h-14 text-[12px] leading-4 font-semibold transition duration-150 active:scale-95 ${active === topic ? 'text-topic' : 'text-dim'}`}>
+          <Icon className="w-6 h-6" strokeWidth={active === topic ? 2.5 : 2} aria-hidden="true" />{t(`nav.${topic}`)}
+        </Link>
+      ))}
     </nav>
   )
 }

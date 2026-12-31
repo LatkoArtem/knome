@@ -1,12 +1,11 @@
 import { useStore } from '../store'
 
-export default function Language({ className = '' }) {
+export default function Language({ className = 'btn-text font-medium', children }) {
   const language = useStore((s) => s.language)
   const setLanguage = useStore((s) => s.setLanguage)
   return (
-    <button onClick={() => setLanguage(language === 'ua' ? 'en' : 'ua')} className={`btn-ghost ${className}`}
-      lang={language === 'ua' ? 'en' : 'uk'}>
-      {language === 'ua' ? 'English' : 'Українська'}
+    <button type="button" onClick={() => setLanguage(language === 'ua' ? 'en' : 'ua')} className={className} lang={language === 'ua' ? 'en' : 'uk'}>
+      {children}{language === 'ua' ? 'English' : 'Українська'}
     </button>
   )
 }

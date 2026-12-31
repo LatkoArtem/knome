@@ -1,17 +1,92 @@
-import Chat from '../components/Chat'
-import { Panel, Strip } from '../components/Today'
-import { useToday } from '../hooks/useToday'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { addDays, isoDay } from '../dates'
+import { clock, dayName, shortDate } from '../format'
+import { cards, changes, dayHighlights, feed } from '../stats'
+import { loadRecords, useData } from '../records'
+import Composer, { DemoNote } from '../components/Composer'
+import { Highlights, TopicCard, useDescribe } from '../components/Topic'
+import { Editable, Failed, Row, Rows } from '../components/ui'
 
-/* The main screen: what is written on the left changes the numbers on the right */
-export default function Today() {
-  const today = useToday()
+const WIDE = '(min-width: 1024px)'
+function useWide() {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
+  useEffect(() => {
+    const query = matchMedia(WIDE)
+    const follow = () => setWide(query.matches)
+    query.addEventListener('change', follow)
+    return () => query.removeEventListener('change', follow)
+  }, [])
+  return wide
+}
+
+/* What was written today, and yesterday under it */
+function Feed({ data }) {
+  const { t } = useTranslation()
+  const describe = useDescribe()
+  const today = isoDay()
+  const days = [today, addDays(today, -1)].map((day) => [day, feed(data, day)])
   return (
-    <div className="flex flex-col lg:flex-row h-full">
-      <Strip today={today} />
-      <Chat />
-      <aside className="hidden lg:block w-[22rem] xl:w-[26rem] shrink-0 border-l border-zinc-700 overflow-y-auto p-4">
-        <Panel today={today} />
-      </aside>
+    <Editable title={t('today.feed')} className="min-w-0">
+      <div className="space-y-4">
+        {days.map(([day, rows]) => (
+          <section key={day} aria-label={dayName(day)}>
+            {day !== today && rows.length > 0 && <h3 className="px-4 pb-1.5 text-sm font-semibold text-dim">{dayName(day)}</h3>}
+            {day === today && !rows.length && <p className="card px-4 py-5 text-dim">{t('today.feed_empty')}</p>}
+            <Rows limit={day === today ? 8 : 5}>
+              {rows.map(({ id, type, at, record }) => {
+                const { sub, ...rest } = describe(type, record)
+                return <Row key={id} {...rest} sub={[clock(at), sub].filter(Boolean).join(', ')} record={{ id, name: rest.title }} />
+              })}
+            </Rows>
+          </section>
+        ))}
+      </div>
+    </Editable>
+  )
+}
+
+export default function Today() {
+  const { t } = useTranslation()
+  const wide = useWide()
+  const { data, failed } = useData()
+  const now = useMemo(() => data && cards(data), [data])
+  const said = useMemo(() => (data ? dayHighlights(data) : []), [data])
+  const before = useRef(null)
+  const [change, setChange] = useState({ by: {}, pulse: 0 }) // what the last message has changed
+
+  useEffect(() => {
+    if (!now) return
+    const by = before.current ? changes(before.current, now) : {}
+    before.current = now
+    if (Object.keys(by).length) setChange(({ pulse }) => ({ by, pulse: pulse + 1 }))
+  }, [now])
+
+  const title = shortDate(isoDay(), { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase())
+  return (
+    <div className="h-full flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-1 lg:pt-8 pb-6">
+          <h1 className="mb-3 lg:mb-5 text-2xl sm:text-3xl font-bold">{title}</h1>
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
+            <div className="space-y-6 min-w-0">
+              {wide && <Composer />}
+              {!data && failed && <Failed onAgain={loadRecords} />}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
+                {now ? Object.keys(now).map((topic) => <TopicCard key={topic} topic={topic} card={now[topic]} currency={data.currency} change={change.by[topic]} pulse={change.pulse} />)
+                  : !failed && Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden="true" className="skeleton h-[9.75rem] sm:h-[11.5rem]" />)}
+              </div>
+              {data && <Highlights icons title={t('today.highlights')} items={said} currency={data.currency} />}
+              <div className="hidden xl:block"><DemoNote /></div>
+            </div>
+            <div className="space-y-6 min-w-0">
+              {data ? <Feed data={data} /> : !failed && <div aria-hidden="true" className="skeleton h-80 xl:mt-11" />}
+              <div className="xl:hidden"><DemoNote /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {!wide && <Composer docked />}
     </div>
   )
 }

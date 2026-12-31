@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { SendHorizontal } from 'lucide-react'
+import { ArrowUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { languageHeader, openChatSocket } from '../api'
@@ -73,23 +73,24 @@ export default function Onboarding() {
 
   return (
     <div className="h-dvh flex flex-col max-w-2xl mx-auto px-4">
-      <header className="flex items-center gap-3 h-16 shrink-0"><Logo className="mr-auto" /><Language /></header>
-      <h1 className="text-xl font-bold tracking-tight">{t('onboarding.title')}</h1>
-      <p role="status" className="text-sm text-zinc-400">{failed ? t('login.error_connection') : connected || done ? t('onboarding.subtitle') : t('chat.connecting')}</p>
+      <header className="flex items-center h-14 shrink-0"><Logo className="mr-auto" /><Language /></header>
+      <h1 className="mt-2 text-3xl font-bold">{t('onboarding.title')}</h1>
+      <p role="status" className="mt-0.5 text-dim">{failed ? t('login.error_connection') : connected || done ? t('onboarding.subtitle') : t('chat.connecting')}</p>
 
-      <div role="log" className="flex-1 min-h-0 overflow-y-auto py-4 space-y-3">
+      <div role="log" tabIndex={0} aria-label={t('chat.title')} className="flex-1 min-h-0 overflow-y-auto py-4 space-y-2">
         {[...messages, ...(streaming ? [{ role: 'assistant', content: streaming }] : [])].map((msg, i) => (
-          <p key={i} className={`w-fit max-w-[85%] px-4 py-2.5 rounded-2xl whitespace-pre-wrap ${
-            msg.role === 'user' ? 'ml-auto bg-blue-600 text-white rounded-br-md' : 'bg-zinc-900 border border-zinc-700 rounded-bl-md'}`}>{msg.content}</p>
+          <p key={i} className={`w-fit max-w-[85%] px-4 py-2.5 rounded-[1.25rem] whitespace-pre-wrap break-words ${msg.role === 'user' ? 'ml-auto bg-topic-solid text-white rounded-br-md' : 'bg-card rounded-bl-md'}`}>{msg.content}</p>
         ))}
-        {done && <p className="text-center text-sm text-zinc-400">{t('onboarding.done')}</p>}
+        {done && <p className="pt-2 text-center text-sm text-dim">{t('onboarding.done')}</p>}
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); handleSend() }} className="flex gap-2 pb-4">
-        <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} disabled={!connected || done} autoFocus
-          aria-label={t('onboarding.answer')} placeholder={t('onboarding.answer')} className="input" />
-        <button type="submit" aria-label={t('chat.send')} disabled={!connected || !input.trim() || done} className="btn-primary"><SendHorizontal className="w-5 h-5" /></button>
+      <form onSubmit={(e) => { e.preventDefault(); handleSend() }} className="pb-4">
+        <div className="flex items-center gap-1 rounded-full bg-card p-1 pl-4 focus-within:shadow-[0_0_0_2px_var(--topic)]">
+          <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} disabled={!connected || done} autoFocus
+            aria-label={t('onboarding.answer')} placeholder={t('onboarding.answer')} className="flex-1 min-w-0 focus:outline-none" />
+          <button type="submit" aria-label={t('chat.send')} disabled={!connected || !input.trim() || done} className="btn-solid w-10 h-10 px-0"><ArrowUp className="w-5 h-5" strokeWidth={2.75} /></button>
+        </div>
       </form>
     </div>
   )
