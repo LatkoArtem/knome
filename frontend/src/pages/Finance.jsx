@@ -131,7 +131,7 @@ function Forecast() {
               </>
             )}
             <p className="mt-3 text-sm text-dim">
-              {data.checks > 0 ? t('forecast.checked', { count: data.checks, error: data.error_pct, simple: data.simple_error_pct }) : t('forecast.unchecked')}
+              {data.checks > 0 ? t('forecast.checked', { count: data.checks, error: number(data.error_pct, 1), simple: number(data.simple_error_pct, 1) }) : t('forecast.unchecked')}
             </p>
           </>
         )}

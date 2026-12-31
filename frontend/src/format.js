@@ -40,4 +40,5 @@ export function parts(metric, value, currency) {
   return [hours && [number(hours), i18n.t('unit.h')], (minutes % 60 || !hours) && [String(minutes % 60), i18n.t('unit.min')]].filter(Boolean)
 }
 
-export const words = (metric, value, currency) => parts(metric, value, currency).flat().join(' ').trim()
+// The spaces do not break, so a number never leaves its unit on the line above
+export const words = (metric, value, currency) => parts(metric, value, currency).flat().join('\u00a0').trim()

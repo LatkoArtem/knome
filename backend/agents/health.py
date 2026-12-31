@@ -106,14 +106,10 @@ async def _log_food(user_id: str, food_name: str, user_message: str, when: str) 
     )
     return (
         say(
-            f"Записав: {food_name} (~{portion}г) — "
-            f"{macros['calories']} ккал | "
-            f"Б: {macros['protein']}г | "
-            f"Ж: {macros['fat']}г | "
-            f"В: {macros['carbs']}г{day_note(when) and '.' + day_note(when)}",
-            f"Saved: {food_name} (~{portion} g), {macros['calories']} kcal | "
-            f"protein {macros['protein']} g | fat {macros['fat']} g | "
-            f"carbs {macros['carbs']} g{day_note(when) and '.' + day_note(when)}",
+            f"Записав: {food_name} (~{portion} г), {macros['calories']} ккал.{day_note(when)}\n"
+            f"Білки {macros['protein']} г, жири {macros['fat']} г, вуглеводи {macros['carbs']} г.",
+            f"Saved: {food_name} (~{portion} g), {macros['calories']} kcal.{day_note(when)}\n"
+            f"Protein {macros['protein']} g, fat {macros['fat']} g, carbs {macros['carbs']} g.",
         ),
         f"Logged food: «{food_name}» (~{portion}g portion). "
         f"Nutrition: {macros['calories']} kcal, "
@@ -142,7 +138,7 @@ def _log_checkin(
         facts.append(f"mood {mood}/10")
     if energy is not None:
         facts.append(f"energy {energy}/10")
-    return say("Записано.", "Saved.") + f"{day_note(when)}\n" + " | ".join(parts), f"Logged health check-in: {', '.join(facts)}. Saved."
+    return say("Записано.", "Saved.") + f"{day_note(when)}\n" + ". ".join(parts) + ".", f"Logged health check-in: {', '.join(facts)}. Saved."
 
 
 async def process(user_message: str, user_id: str, context: dict | None = None) -> tuple[str, list]:

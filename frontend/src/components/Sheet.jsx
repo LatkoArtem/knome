@@ -80,11 +80,11 @@ function Field({ field, value, set }) {
   }
   if (type === 'range') {
     return (
-      <div className="px-4 pt-2.5 pb-1.5">
-        <div className="flex justify-between gap-3"><label htmlFor={id}>{label}</label><output htmlFor={id} className="font-semibold tabular-nums">{say(value)}</output></div>
-        <input {...common} type="range" min={min} max={max} step={step} aria-valuetext={say(value)} onChange={(e) => set(Number(e.target.value))}
+      <label className="block px-4 pt-2.5 pb-1.5">
+        <span className="flex justify-between gap-3">{label}<span aria-hidden="true" className="font-semibold tabular-nums">{say(value)}</span></span>
+        <input {...common} type="range" aria-label={label} min={min} max={max} step={step} aria-valuetext={say(value)} onChange={(e) => set(Number(e.target.value))}
           style={{ '--part': `${((value - min) / (max - min)) * 100}%` }} />
-      </div>
+      </label>
     )
   }
   if (type === 'long') {
