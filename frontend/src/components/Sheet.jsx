@@ -12,7 +12,12 @@ export default function Sheet({ title, topic, wide, onClose, head, children }) {
   const titleId = useId()
   const close = () => dialog.current?.close()
 
-  useEffect(() => { if (!dialog.current.open) dialog.current.showModal() }, [])
+  useEffect(() => {
+    if (dialog.current.open) return
+    dialog.current.showModal()
+    // With a mouse the first field is ready for typing; on a phone the keyboard would cover the form
+    if (matchMedia('(hover: hover)').matches) dialog.current.querySelector('input, textarea')?.focus()
+  }, [])
 
   // The header can be pulled down with a finger
   const pull = {
@@ -57,10 +62,10 @@ export default function Sheet({ title, topic, wide, onClose, head, children }) {
 const HIDE = 'flex-1 min-w-0 text-right bg-transparent focus:outline-none'
 
 /* One field of a form as a row: the name on the left, the value on the right */
-function Field({ field, value, set, first }) {
+function Field({ field, value, set }) {
   const id = useId()
   const { type = 'text', label, options, required, min, max, step, placeholder, unit, say = String } = field
-  const common = { id, required, value: value ?? '', autoFocus: first, onChange: (e) => set(e.target.value) }
+  const common = { id, required, value: value ?? '', onChange: (e) => set(e.target.value) }
 
   if (type === 'switch') {
     return (
@@ -84,14 +89,14 @@ function Field({ field, value, set, first }) {
   }
   if (type === 'long') {
     return (
-      <div className="px-4 py-2.5">
+      <div className="px-4 py-2.5 focus-within:bg-fill/50">
         <label htmlFor={id} className="block text-sm text-dim">{label}</label>
         <textarea {...common} rows={field.rows ?? 3} placeholder={placeholder} className="block w-full mt-0.5 resize-none focus:outline-none" />
       </div>
     )
   }
   if (type === 'title') { // the main text of the form: no name on the left, the hint is inside
-    return <div className="px-4 py-1"><input {...common} type="text" aria-label={label} placeholder={placeholder ?? label} autoComplete="off" className="block w-full min-h-11 text-lg font-medium focus:outline-none" /></div>
+    return <div className="px-4 py-1 focus-within:bg-fill/50"><input {...common} type="text" aria-label={label} placeholder={placeholder ?? label} autoComplete="off" className="block w-full min-h-11 text-lg font-medium focus:outline-none" /></div>
   }
   return (
     <div className="row focus-within:bg-fill/50">
@@ -139,7 +144,7 @@ export function FormSheet({ title, topic, fields, start = {}, saveText, onSave, 
         <form id={formId} onSubmit={(e) => submit(e, close)} className="space-y-4 pt-1">
           {(Array.isArray(fields[0]) ? fields : [fields]).map((group, g) => (
             <div key={g} className="card rows overflow-hidden">
-              {group.filter(Boolean).map((field, i) => <Field key={field.name} field={field} value={values[field.name]} first={!g && !i} set={(value) => setValues((v) => ({ ...v, [field.name]: value }))} />)}
+              {group.filter(Boolean).map((field) => <Field key={field.name} field={field} value={values[field.name]} set={(value) => setValues((v) => ({ ...v, [field.name]: value }))} />)}
             </div>
           ))}
           {children?.(values, setValues)}
