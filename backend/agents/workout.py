@@ -232,8 +232,26 @@ def _build_program(message: str) -> str:
 # A finished workout: the past tense, or "gym 40 min" and nothing else
 _WORKOUT = r"workout(?!\s+(?:plan|program))"
 _KIND = r"(?:morning|evening|short|quick|long|home|leg|full)"
+# A run, a walk, a swim or a ride. With kilometres, minutes or steps next to it: "ran out of milk" is not a run
+_MUCH = (
+    r"(?=(?:[^.,;!?\n]|,(?=\s*\d))*?(?<![\d.,])(?:\d{1,3}(?:[.,]\d+)?\s*(?:км|km|k|mi|miles?|год\w*|хв\w*|h|hours?|hrs?|min\w*)|"
+    r"\d[\d ]*(?:крок\w*|steps))(?![^\W\d_]))"
+)
+_CARDIO = (
+    rf"(?:(?:про|по)?біга(?:в|ла)|пробіг(?:ла)?)\b(?!\s+(?:від|до|за|по\s+(?:магаз|справ|крамн))){_MUCH}|"
+    rf"(?:(?:про|по)?плава(?:в|ла)|пропли(?:в|вла)|(?:по)?гуля(?:в|ла)|ходи(?:в|ла)\s+пішки|пройш(?:ов|ла)(?=\s+(?:пішки\s+)?\d)|"
+    rf"(?:по)?ката(?:в|ла)с[яь]\s+на\s+(?:вел|лиж|ковз|ролик|сноуб|самок)\w+|проїха(?:в|ла)(?=\s.*\bвел))\b{_MUCH}|"
+    rf"(?:ran|jogged|walked|swam|cycled|biked|hiked)\b(?!\s+(?:out|into|over|away|late|through|errands|an?\s+(?!marathon|half|\d)|the\s)){_MUCH}|"
+    r"ran\s+(?:an?\s+)?(?:half[\s-])?marathon|"
+    r"went\s+(?:(?:for|on)\s+(?:an?|my|another)\s+(?:[\w-]+\s+)?(?:run|jog|swim|walk|hike|(?:bike|bicycle)\s+ride)|running|jogging|swimming|hiking|cycling)"
+)
+_DRILLS = (  # "зробив вправи з англійської" is about studying
+    r"(?:з?роби(?:в|ла)|викона(?:в|ла))\s+(?:вправи|зарядку|розминку|розтяжку)\b(?!\s+(?:по\b|(?:з|із|зі)\s+(?!гантел|штанг|ваг|гум)))|"
+    r"did\s+(?:(?:some|my)\s+)?(?:exercises|stretching|yoga|pilates|cardio)\b(?!\s+(?:in|on|from)\b)"
+)
 _LOG = re.compile(
-    r"\b(?:(?:по)?тренува(?:в|ла)с[яь]|(?:по)?займа(?:в|ла)с[яь]\s+(?:спортом|фітнесом|[ву]\s+(?:спорт)?залі)|"
+    rf"\b(?:{_CARDIO}|{_DRILLS}|"
+    r"(?:по)?тренува(?:в|ла)с[яь]|(?:по)?займа(?:в|ла)с[яь]\s+(?:спортом|фітнесом|йогою|пілатесом|бігом|плаванням|танцями|[ву]\s+(?:спорт)?залі)|"
     r"(?:зроби(?:в|ла)|закінчи(?:в|ла)|прове(?:в|ла))\s+(?:(?:своє|сьогодні|вчора|нарешті|\w+[єе])\s+){0,2}тренування|"
     r"тренування\s+(?:готово|зроблено|закінчено)|"
     rf"(?:did|done|completed|finished|had)\s+(?:(?:an?|the|my|our|another)\s+(?:[\w-]+\s+){{0,2}}|{_KIND}\s+)?{_WORKOUT}|"
@@ -280,6 +298,10 @@ _WORKOUT_KW = _PROGRAM_KW + _PROGRESS_KW + [
 def is_finished(text: str) -> bool:
     """The message says that a workout took place."""
     return bool(_LOG.search(told(text, _LOG)))
+
+
+def is_record(text: str) -> bool:
+    return is_finished(text) or lists_exercises(text) and is_plain(text)
 
 
 def is_missed(text: str) -> bool:
@@ -352,6 +374,8 @@ def _save(user_id: str, message: str, fact: str) -> str:
     for ex in exercises:
         add_exercise_log(session_id, exercise_name=ex["name"],
                          sets=ex["sets"], reps=ex["reps"], weight=ex["weight"])
+    if not exercises and re.search(rf"\b(?:{_CARDIO})", fact, re.I):
+        return saved
     if not exercises:
         return f"{saved}\n" + say(
             "Хочеш записати вправи? Наприклад: «жим 80кг 4×5, присід 100кг 3×8»",

@@ -1,7 +1,7 @@
 """On-demand AI report generation."""
 from fastapi import APIRouter, HTTPException
 from graph.queries import user_exists, get_user_context
-from lang import count, counted, say
+from lang import count, counted, decimal, lasting, say
 from llm.client import llm_respond
 from llm.context import format_context
 
@@ -36,16 +36,16 @@ async def generate_weekly_report(user_id: str):
         name_part = f", {name}" if name else ""
         parts = [say(f"Привіт{name_part}! Ось твій тижневий підсумок.", f"Hi{name_part}! Here is your week.")]
         if "avg_mood" in h:
-            parts.append(say(f"Середній настрій: {h['avg_mood']}/10.", f"Average mood: {h['avg_mood']}/10."))
+            parts.append(say(f"Середній настрій: {decimal(h['avg_mood'])}/10.", f"Average mood: {decimal(h['avg_mood'])}/10."))
         if "avg_sleep" in h:
-            parts.append(say(f"Середній сон: {h['avg_sleep']} год.", f"Average sleep: {h['avg_sleep']} h."))
+            parts.append(say("Середній сон", "Average sleep") + f": {lasting(h['avg_sleep'] * 60)}.")
         if f.get("total_spent"):
             parts.append(say(f"Витрати за тиждень: {f['total_spent']}.", f"Spent this week: {f['total_spent']}."))
         if l.get("total_minutes"):
             sessions = l.get("session_count", 0)
             parts.append(say(
-                f"Навчання: {l['total_minutes']} хв за {count(sessions, 'сесію', 'сесії', 'сесій')}.",
-                f"Study: {l['total_minutes']} min in {counted(sessions, 'session')}.",
+                f"Навчання: {lasting(l['total_minutes'])} за {count(sessions, 'заняття', 'заняття', 'занять')}.",
+                f"Study: {lasting(l['total_minutes'])} in {counted(sessions, 'session')}.",
             ))
         report = " ".join(parts)
 

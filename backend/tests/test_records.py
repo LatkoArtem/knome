@@ -59,6 +59,29 @@ def test_a_task_remembers_when_it_was_done(person):
         assert _records(person)["records"]["Task"][0].get("done_at", "")[:10] == done_on
 
 
+def test_a_record_is_corrected_by_its_owner(person, stranger):
+    person.ask("витратив 250 на щось дивне, спав 7 годин")
+    def change(who, record, **fields):
+        return who.client.patch(f"/api/record/{record['id']}", json=fields, headers=who.headers).status_code
+
+    records = _records(person)["records"]
+    [expense], [night] = records["Transaction"], records["CheckIn"]
+    assert change(stranger, expense, amount=1) == 404
+    assert change(person, expense, category="одяг", amount=260.5) == 200
+    assert change(person, night, sleep_hours=6.5) == 200
+    wrong = (expense, {"sleep_hours": 7}), (expense, {"amount": 0}), (expense, {}), (night, {"amount": 5}), (night, {"mood": 11})
+    assert [change(person, record, **fields) for record, fields in wrong] == [422] * len(wrong)
+    after = _records(person)["records"]
+    assert after == {"Transaction": [{**expense, "category": "одяг", "amount": 260.5}], "CheckIn": [{**night, "sleep_hours": 6.5}]}
+
+
+def test_the_form_saves_only_what_was_named(person):
+    assert person.post("/api/health-domain/checkin/{id}", {"sleep_hours": 7.5}).status_code == 200
+    [night] = _records(person)["records"]["CheckIn"]
+    assert night["sleep_hours"] == 7.5 and "mood" not in night and "energy" not in night
+    assert person.post("/api/health-domain/checkin/{id}", {"notes": "x"}).status_code == 422
+
+
 def test_a_record_is_deleted_by_its_owner(person, stranger):
     workout = q.add_workout_session(person.id, duration=30)
     q.add_exercise_log(workout, "Присідання", 4, "8", "60")

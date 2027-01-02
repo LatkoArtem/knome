@@ -1,5 +1,6 @@
 """The records of the last two months in one answer. The pages count their numbers from it, and ask again after every message."""
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
 from graph import queries as q
 
@@ -16,6 +17,27 @@ async def records(user_id: str):
         "tasks": q.get_tasks(user_id),
         "due": [topic["topic_name"] for topic in q.get_due_reviews(user_id)],
     }
+
+
+class RecordChange(BaseModel):
+    """The fields that a person can correct. Each kind of record has its own, see queries.EDITABLE."""
+    amount: float | None = Field(None, gt=0)
+    currency: str | None = Field(None, pattern="^(UAH|USD|EUR)$")
+    category: str | None = Field(None, min_length=1, max_length=50)
+    description: str | None = Field(None, max_length=500)
+    sleep_hours: float | None = Field(None, ge=0, le=24)
+    mood: int | None = Field(None, ge=1, le=10)
+    energy: int | None = Field(None, ge=1, le=10)
+    name: str | None = Field(None, min_length=1, max_length=200)
+    calories: float | None = Field(None, ge=0)
+    duration: int | None = Field(None, ge=1, le=24 * 60)
+
+
+@router.patch("/record/{record_id}")
+async def change_record(record_id: str, body: RecordChange):
+    if not q.change_record(record_id, body.model_dump(exclude_none=True)):
+        raise HTTPException(status_code=422, detail="This record does not have such a field")
+    return {"ok": True}
 
 
 @router.delete("/record/{record_id}")

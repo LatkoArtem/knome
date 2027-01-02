@@ -24,7 +24,7 @@ _DENIED = re.compile(
 )
 # The agents look for the past, but English has another form after "didn't": "didn't buy" denies "bought"
 _PAST = {"buy": "bought", "pay": "paid", "spend": "spent", "study": "studied", "learn": "learned", "eat": "ate",
-         "train": "trained", "work out": "worked out"}
+         "train": "trained", "work out": "worked out", "run": "ran", "swim": "swam", "walk": "walked", "go": "went"}
 _DENIED_BASE = re.compile(rf"({_NOT})({'|'.join(_PAST)})\b", re.I)
 # Anywhere before the word in the same thought: a condition, a wish, a question
 _UNREAL = re.compile(
@@ -49,6 +49,10 @@ def not_saved() -> str:
     return say("Нічого не записано: я зберігаю лише те, що вже відбулося.", "Nothing was saved: I keep only what has already happened.")
 
 
+def not_understood() -> str:
+    return say("Не зрозумів повідомлення. Нічого не записано.", "I did not understand the message. Nothing was saved.")
+
+
 def _happened(clause: str, end: str, words: re.Pattern) -> bool:
     """False if the clause has the words and every one of them is denied, planned or asked about."""
     clause = _DENIED_BASE.sub(lambda m: m[1] + _PAST[m[2].lower()], clause)
@@ -64,6 +68,10 @@ def _happened(clause: str, end: str, words: re.Pattern) -> bool:
         )
 
     return not found or "?" not in end and any(map(happened, found))
+
+
+# The same for a message without plans and denials, where every conjunction may begin another event
+BOUNDARY = re.compile(r"([.;!?\n]+(?!\d)|,(?!\s*\d)|\b(?:and|then|і|й|та|потім)\b)", re.I)
 
 
 def clauses(text: str) -> list[tuple[str, str]]:

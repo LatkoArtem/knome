@@ -44,6 +44,8 @@ def test_phrase_without_a_record_and_without_a_hint_saves_nothing_either(person)
         "яку вагу на жим 4×5", "жим 80кг 4×5?", "посилка 30x40 см, 5 кг", "режим роботи 5х2",
         "завтра починаю 25 хв", "не подав заявку на вакансію аналітика", "не зателефонував мамі",
         "Didn't buy a laptop for $1000, bought a cable", "Didn't pay $20 for Spotify, bought tea",
+        "ran out of milk", "ran a meeting for 30 min", "walked home, worked 8 hours", "завтра біг 5 км", "didn't run 5 km",
+        "бігала по магазинах 3 години", "зробив вправи з англійської 30 хв", "не купив хліб за 42", "bought dinner for 2", "ate out",
         "didnt spend 100 UAH on coffee, bought tea", "витратив 0 грн на каву", "Didn't study SQL for 1 hour. Read a book", "Didn't learn SQL for 1 hour. Read a book",
     )
     assert _records(person) == {}
@@ -112,6 +114,39 @@ def test_only_the_first_sum_is_saved_and_the_answer_says_so(person):
     both, one = person.ask("spent 100 on coffee and 200 on a taxi", "spent 100 on coffee")
     assert "записано лише одну" in both and "записано лише одну" not in one
     assert [(t["amount"], t["description"]) for t in _records(person)["Transaction"]] == [(100, "coffee")] * 2
+
+
+# ── Several events in one message ────────────────────────────────────────────
+
+@pytest.mark.parametrize("message, saved", [
+    ("spent 250 on groceries, slept 8 hours, studied SQL for 40 min", {
+        "Transaction": {"amount": 250, "description": "groceries"}, "CheckIn": {"sleep_hours": 8}, "LearningSession": {"duration": 40, "topic_id": "SQL"}}),
+    ("вчив SQL і Python 2 години, спав 8 годин", {"LearningSession": {"duration": 120, "topic_id": "SQL і Python"}, "CheckIn": {"sleep_hours": 8}}),
+    ("не потренувався, спав 7 годин, витратив 40 грн на чай", {"CheckIn": {"sleep_hours": 7}, "Transaction": {"amount": 40, "description": "чай"}}),
+    ("потренувався 60 хв: жим 80кг 4×5, присід 100кг 3×8, їв борщ", {"WorkoutSession": {"duration": 60}, "FoodEntry": {"name": "борщ"}}),
+    ("slept 7 hours, ran 5 km in 30 minutes and ate oatmeal", {"CheckIn": {"sleep_hours": 7}, "WorkoutSession": {"duration": 30}, "FoodEntry": {"name": "oatmeal"}}),
+])
+def test_every_event_of_a_message_goes_to_its_area(person, message, saved):
+    person.ask(message)
+    records = _records(person)
+    for other in ("TopicReview", "ExerciseLog"):
+        records.pop(other, None)
+    assert {kind: len(rows) for kind, rows in records.items()} == dict.fromkeys(saved, 1)
+    assert {kind: {field: records[kind][0].get(field) for field in fields} for kind, fields in saved.items()} == saved
+
+
+def test_the_day_is_the_same_for_every_event_after_it(person):
+    person.ask("yesterday spent 250 on groceries and slept 8 hours", "вчора витратив 300 на таксі, сьогодні спав 6 годин")
+    today, yesterday = (date.today() - timedelta(days=days) for days in (0, 1))
+    records = _records(person)
+    assert {t["date"][:10] for t in records["Transaction"]} == {yesterday.isoformat()}
+    assert {c["sleep_hours"]: c["date"][:10] for c in records["CheckIn"]} == {8: yesterday.isoformat(), 6: today.isoformat()}
+
+
+def test_an_event_that_is_not_clear_is_named(person):
+    answer = person.ask("витратив 250 на продукти, спав погано")[0]
+    assert "Записав: 250 UAH" in answer and "Не записано: «спав погано»" in answer
+    assert [t["description"] for t in _records(person)["Transaction"]] == ["продукти"]
 
 
 # ── A finished task ──────────────────────────────────────────────────────────
