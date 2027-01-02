@@ -28,7 +28,7 @@ export default function Career() {
 
   return (
     <>
-      <PanelPage topic="career" title={t('career.title')} sub={t('career.subtitle')} panels={[
+      <PanelPage topic="career" panels={[
         { key: 'skills', title: t('career.tab_skills'), add: () => setForm('skill'), empty: [t('career.skills_empty_title'), t('career.skills_empty_sub')],
           body: listOf(skills, skills?.skills, (rows) => (
             <Rows>

@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import { ArrowUp, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { useChat } from '../hooks/useChat'
-import { clock, dayName } from '../format'
+import { clock, dayName, unbroken } from '../format'
 import { isoDay } from '../dates'
+import { useSignOut } from '../hooks/useSignOut'
 import Sheet from './Sheet'
+import Toast from './Toast'
 
 const MARKDOWN = {
   p: ({ children }) => <p className="mb-2 last:mb-0 whitespace-pre-line">{children}</p>,
@@ -15,7 +16,7 @@ const MARKDOWN = {
   ol: ({ children }) => <ol className="mb-2 last:mb-0 pl-5 space-y-0.5 list-decimal marker:text-dim">{children}</ol>,
   a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="text-topic underline underline-offset-2">{children}</a>,
 }
-const Answer = ({ children }) => <ReactMarkdown components={MARKDOWN}>{children}</ReactMarkdown>
+const Answer = ({ children }) => <ReactMarkdown components={MARKDOWN}>{unbroken(children)}</ReactMarkdown>
 const EXAMPLES = ['spent', 'slept', 'studied', 'task']
 
 const Dots = ({ label }) => (
@@ -94,7 +95,7 @@ export default function Composer({ docked }) {
       <div className="min-h-0 overflow-hidden">
         <div className={`flex items-end gap-3 rounded-2xl px-4 py-2.5 ${docked ? 'bg-card' : 'bg-fill/70'}`}>
           <div role="log" aria-label={t('chat.title')} tabIndex={0} className="flex-1 min-w-0 max-h-48 overflow-y-auto">
-            {said && <p className="text-sm text-dim break-words">{said.content}</p>}
+            {said && <p className="text-sm text-dim break-words line-clamp-2">{said.content}</p>}
             {answer ? <div className="font-medium break-words"><Answer>{answer}</Answer></div> : <Dots label={t('chat.writing')} />}
           </div>
           <button type="button" onClick={() => setOpen(true)} className="btn-text -mr-2 pl-3 pr-1.5 -my-1 gap-0.5">{t('chat.all')}<ChevronRight className="w-4 h-4" aria-hidden="true" /></button>
@@ -104,12 +105,13 @@ export default function Composer({ docked }) {
   )
 
   return (
-    <section aria-label={t('chat.title')} className={docked ? 'shrink-0 pt-2 pb-2.5 bg-page shadow-[0_-.5px_0_var(--line)]' : 'card'}>
+    <section aria-label={t('chat.title')} className={docked ? 'relative shrink-0 pt-2 pb-2.5 bg-page shadow-[0_-.5px_0_var(--line)]' : 'card'}>
+      {docked && <Toast place="absolute inset-x-4 bottom-[calc(100%+.5rem)]" />}
       {docked && exchange}
       {docked && examples}
       <form onSubmit={(e) => { e.preventDefault(); submit() }} className={docked ? 'px-4' : 'p-4'}>
         <div className={`flex items-end gap-1 rounded-[1.375rem] p-1 pl-4 transition-shadow duration-150 focus-within:shadow-[0_0_0_2px_var(--topic)] ${docked ? 'bg-card' : 'bg-fill/70'}`}>
-          <textarea ref={field} rows={1} value={input} aria-label={t('chat.placeholder')} placeholder={t(isConnected ? 'chat.placeholder' : 'chat.connecting')}
+          <textarea ref={field} rows={1} maxLength={4000} value={input} aria-label={t('chat.placeholder')} placeholder={t(isConnected ? 'chat.placeholder' : 'chat.connecting')}
             className={`flex-1 min-w-0 py-2 max-h-32 resize-none focus:outline-none ${docked ? '' : 'text-lg'}`}
             onChange={(e) => {
               setInput(e.target.value)
@@ -127,9 +129,15 @@ export default function Composer({ docked }) {
   )
 }
 
-/* What the reader of a demo must know */
+/* What the reader of a demo must know. On GitHub Pages the records live as long as the page */
 export function DemoNote() {
   const { t } = useTranslation()
+  const signOut = useSignOut()
   if (!useStore((s) => s.isDemo)) return null
-  return <p className="px-1 text-sm text-dim">{t('chat.demo')} <Link to="/settings" className="text-topic underline underline-offset-2">{t('chat.demo_leave')}</Link></p>
+  return (
+    <div className="px-1 text-sm text-dim">
+      <p>{t('chat.demo')} {import.meta.env.VITE_DEMO && t('chat.demo_reload')}</p>
+      <button type="button" onClick={signOut} className="text-topic underline underline-offset-2">{t('chat.demo_leave')}</button>
+    </div>
+  )
 }

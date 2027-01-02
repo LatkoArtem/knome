@@ -17,8 +17,8 @@ class CheckInRequest(BaseModel):
 
     @model_validator(mode="after")
     def says_something(self):
-        if self.sleep_hours is self.mood is self.energy is None:
-            raise ValueError("Name the sleep, the mood or the energy")
+        if self.sleep_hours is self.mood is self.energy is None and not self.notes.strip():
+            raise ValueError("Name the sleep, the mood or the energy, or write a note")
         return self
 
 

@@ -64,7 +64,7 @@ export default function Dashboard() {
   }
 
   return (
-    <Page topic="overview" title={t('nav.overview')} sub={t('more.overview')} aside={<>
+    <Page topic="overview" about aside={<>
       <section className="card p-5 text-center" data-topic={LEVEL[burnout?.level]}>
         <h2 className="text-lg font-semibold">{t('dashboard.burnout_title')}</h2>
         {burnout ? (

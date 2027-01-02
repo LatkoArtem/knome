@@ -66,7 +66,7 @@ export function BottomNav() {
     <nav aria-label={t('nav.main')} className="lg:hidden grid grid-cols-5 shrink-0 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-.5px_0_var(--line)]">
       {items(BOTTOM).map(([topic, { to, Icon }]) => (
         <Link key={topic} to={to} data-topic={topic} aria-current={pathname === to ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 h-14 text-[12px] leading-4 font-semibold transition duration-150 active:scale-95 ${active === topic ? 'text-topic' : 'text-dim'}`}>
+          className={`flex flex-col items-center justify-center gap-0.5 h-14 text-[12px] leading-4 font-semibold transition duration-150 active:scale-95 ${active !== topic ? 'text-dim' : topic === 'more' ? 'text-ink' : 'text-topic'}`}>
           <Icon className="w-6 h-6" strokeWidth={active === topic ? 2.5 : 2} aria-hidden="true" />{t(`nav.${topic}`)}
         </Link>
       ))}

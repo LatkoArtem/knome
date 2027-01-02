@@ -80,10 +80,10 @@ function Active({ tasks }) {
       <Rows limit={10}>
         {tasks.map((task) => {
           const late = task.due_date && task.due_date < isoDay()
-          const important = task.priority >= 4 && t(`productivity.priority_${task.priority === 5 ? 'critical' : 'high'}`)
+          const important = { 5: ['critical', 'text-bad'], 4: ['high', 'text-topic'] }[task.priority]
           return (
             <Row key={task.id} record={{ id: task.id, name: task.title }} lead={<Tick label={t('today.finish', { name: task.title })} onClick={() => mark(task, 'done')} />} title={task.title}
-              sub={(task.project || important) && <>{important && <span className="font-semibold text-topic">{important}</span>}{important && task.project && ', '}{task.project}</>}
+              sub={(task.project || important) && <>{important && <span data-topic="learning" className={`font-semibold ${important[1]}`}>{t(`productivity.priority_${important[0]}`)}</span>}{important && task.project && ', '}{task.project}</>}
               valueSub={task.due_date && <span className={late ? 'font-semibold text-bad' : ''}>{late ? t('productivity.late', { day: dayName(task.due_date) }) : dayName(task.due_date)}</span>} />
           )
         })}

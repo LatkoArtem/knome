@@ -17,14 +17,16 @@ export function TopicIcon({ topic, small }) {
   )
 }
 
-/* A page: a large title, its main button, and on a wide screen a second column */
-export function Page({ topic, title, sub, action, aside, narrow, children }) {
+/* A page: a large title, its main button, and on a wide screen a second column.
+   It has the same name as in the menus. `about`: the line that stands under this name on the page "More" */
+export function Page({ topic, about, action, aside, narrow, children }) {
+  const { t } = useTranslation()
   return (
     <div data-topic={topic} className="px-4 sm:px-6 lg:px-8 pt-3 lg:pt-8 pb-8 mx-auto max-w-6xl">
       <header className="flex items-start gap-3 mb-4 lg:mb-6">
         <div className="flex-1 min-w-0">
-          <h1 className="text-3xl font-bold">{title}</h1>
-          {sub && <p className="mt-0.5 text-dim">{sub}</p>}
+          <h1 className="text-3xl font-bold">{t(`nav.${topic}`)}</h1>
+          {about && <p className="mt-0.5 text-dim">{t(`more.${topic}`)}</p>}
         </div>
         {action}
       </header>
@@ -34,7 +36,7 @@ export function Page({ topic, title, sub, action, aside, narrow, children }) {
           <div className="contents xl:block xl:space-y-6">{children}</div>
           <div className="space-y-6 order-2 min-w-0">{aside}</div>
         </div>
-      ) : <div className={`space-y-6 ${narrow ? 'max-w-2xl' : ''}`}>{children}</div>}
+      ) : <div className={`space-y-6 ${narrow ? 'lg:max-w-2xl' : ''}`}>{children}</div>}
     </div>
   )
 }
@@ -43,12 +45,13 @@ export const AddButton = ({ children, ...props }) => (
   <button type="button" {...props} className="btn-solid pl-3"><Plus className="w-[1.125rem] h-[1.125rem]" strokeWidth={2.5} aria-hidden="true" />{children}</button>
 )
 
-/* A titled group. The title stands above the card, like in the settings of a phone */
-export function Section({ title, action, note, className = '', children }) {
+/* A titled group. The title stands above the card, like in the settings of a phone.
+   `quiet`: the page has already named the group, so until the wide screen the title is only for a screen reader */
+export function Section({ title, action, note, quiet, className = '', children }) {
   return (
     <section className={`min-w-0 ${className}`}>
       {(title || action) && (
-        <div className="flex items-center gap-2 min-h-10 mb-1 pl-1">
+        <div className={`flex items-center gap-2 min-h-10 mb-1 pl-1 ${quiet ? 'max-xl:sr-only' : ''}`}>
           <h2 className="flex-1 min-w-0 text-xl font-bold">{title}</h2>
           {action}
         </div>
@@ -74,7 +77,7 @@ export function Rows({ limit = Infinity, className = '', children }) {
   )
 }
 
-/* One row. It is a link with `to`, a button with `onClick`, and gets a bin with `record`: { id, name } */
+/* One row. It is a link with `to`, a button that opens a sheet with `onClick`, and gets a bin with `record`: { id, name } */
 export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, record, end, label }) {
   const { t } = useTranslation()
   const inside = (
@@ -90,7 +93,7 @@ export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, rec
           {valueSub && <span className="block text-sm text-dim">{valueSub}</span>}
         </span>
       )}
-      {(to || (onClick && !end)) && <ChevronRight className="w-4 h-4 -mr-1 shrink-0 text-dim opacity-60" aria-hidden="true" />}
+      {(to || (onClick && !end)) && <ChevronRight className="chevron w-4 h-4 -mr-1 shrink-0 text-dim opacity-60" aria-hidden="true" />}
     </>
   )
   const bin = record && (
@@ -98,19 +101,21 @@ export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, rec
       className="bin btn-icon hover:text-bad"><Trash2 className="w-[1.125rem] h-[1.125rem]" /></button>
   )
   if (to) return <li><Link to={to} className="row">{inside}</Link></li>
-  if (onClick) return <li className="flex items-center"><button type="button" onClick={onClick} aria-label={label} className="row flex-1 min-w-0">{inside}</button>{end}{bin}</li>
+  if (onClick) return <li className="flex items-center"><button type="button" onClick={onClick} aria-label={label} aria-haspopup="dialog" className="row flex-1 min-w-0">{inside}</button>{end}{bin}</li>
   return <li className="flex items-center"><div className="row flex-1 min-w-0">{inside}</div>{end}{bin}</li>
 }
 
-/* On a touch screen the bins are hidden until this button is pressed */
-export function Editable({ title, action, note, className, children }) {
+/* On a touch screen the bins are hidden until the button "Delete" is pressed. In a `quiet` list it stands under the rows */
+export function Editable({ title, action, note, quiet, className, children }) {
   const { t } = useTranslation()
   const [edit, setEdit] = useState(false)
+  const bins = (place) => <button type="button" onClick={() => setEdit(!edit)} aria-pressed={edit} className={`bin-switch btn-text ${place}`}>{t(edit ? 'ui.ready' : 'ui.delete')}</button>
   return (
     <div data-edit={edit} className={className}>
-      <Section title={title} note={note} action={<>{action}<button type="button" onClick={() => setEdit(!edit)} aria-pressed={edit} className="bin-switch btn-text">{t(edit ? 'ui.ready' : 'ui.edit')}</button></>}>
+      <Section quiet={quiet} title={title} note={note} action={<>{action}{bins(quiet ? 'max-xl:hidden' : '')}</>}>
         {children}
       </Section>
+      {quiet && bins('flex mt-2 mx-auto xl:hidden')}
     </div>
   )
 }
@@ -158,7 +163,7 @@ export function Figure({ parts, size = 'text-4xl', className = '' }) {
   return (
     <span className={`inline-flex flex-wrap items-baseline gap-x-1.5 font-bold tabular-nums ${size} ${className}`}>
       {parts.map(([value, unit]) => (
-        <span key={unit} className="whitespace-nowrap">{value}{unit && <span className="ml-1 text-[.5em] font-semibold text-dim tracking-normal">{unit}</span>}</span>
+        <span key={unit}>{value}<wbr />{unit && <span className="ml-1 whitespace-nowrap text-[.5em] font-semibold text-dim tracking-normal">{unit}</span>}</span>
       ))}
     </span>
   )

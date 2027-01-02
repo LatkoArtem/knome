@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from './store'
+import { code } from './i18n'
 import ErrorBoundary from './components/ErrorBoundary'
 import { BottomNav, Sidebar, TopBar } from './components/Nav'
 import Toast from './components/Toast'
@@ -46,17 +47,21 @@ function Shell({ children }) {
       <Sidebar />
       <main ref={main} className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain">{children}</main>
       <BottomNav />
-      <Toast />
+      {/* On the main screen of a phone the field for a message has its own one, above it */}
+      <div className={pathname === '/' ? 'max-lg:hidden' : 'contents'}><Toast /></div>
     </div>
   )
 }
+
+/* While a session is alive, "Back" from the first page leads here: the way in is the way home */
+const Entrance = () => (useStore((s) => s.userId) ? <Navigate to="/" replace /> : <Login />)
 
 function LanguageSync() {
   const { i18n } = useTranslation()
   const language = useStore((s) => s.language)
   useEffect(() => {
-    i18n.changeLanguage(language)
-    document.documentElement.lang = language === 'ua' ? 'uk' : 'en'
+    i18n.changeLanguage(code(language))
+    document.documentElement.lang = code(language)
   }, [language, i18n])
   return null
 }
@@ -68,7 +73,7 @@ export default function App() {
         <LanguageSync />
         <Suspense fallback={null}>
           <Routes>
-            <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<Entrance />} />
             <Route path="/onboarding" element={<Onboarding />} />
             {Object.entries(PAGES).map(([path, Page]) => (
               <Route key={path} path={path} element={<Shell><Suspense fallback={null}><Page /></Suspense></Shell>} />

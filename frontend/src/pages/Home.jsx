@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isoDay, monday, weekDates } from '../dates'
 import { dayName } from '../format'
+import { useStore } from '../store'
 import { change, useAnswer } from '../records'
 import PanelPage, { Later, listOf } from '../components/Panels'
 import { FormSheet } from '../components/Sheet'
@@ -14,7 +15,8 @@ const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
 
 /* The dishes of this week. The button appears after a change */
 function Meals() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
+  const language = useStore((s) => s.language)
   const week = monday(isoDay())
   const answer = useAnswer(`/household/meal-plan/{u}?week_start=${week}`)
   const [typed, setTyped] = useState({})
@@ -36,7 +38,7 @@ function Meals() {
       <div className="card rows overflow-hidden">
         {DAYS.map((day, i) => (
           <label key={day} className="row focus-within:bg-fill/50">
-            <span className="w-24 shrink-0"><span className="block text-sm font-semibold">{t(`home.day_${day}`)}</span><span className="block text-xs text-dim">{weekDates(week, i18n.language)[i]}</span></span>
+            <span className="w-24 shrink-0"><span className="block text-sm font-semibold">{t(`home.day_${day}`)}</span><span className="block text-xs text-dim">{weekDates(week, language)[i]}</span></span>
             <input {...field(day)} type="text" placeholder={t('home.meals_placeholder')} className="flex-1 min-w-0 focus:outline-none" />
           </label>
         ))}
@@ -92,7 +94,7 @@ export default function Home() {
 
   return (
     <>
-      <PanelPage topic="home" title={t('home.title')} sub={t('home.subtitle')} panels={[
+      <PanelPage topic="home" panels={[
         { key: 'chores', title: t('home.tab_tasks'), add: () => setForm('chore'), empty: [t('home.tasks_empty_title'), t('home.tasks_empty_sub')], body: choreList },
         { key: 'shopping', title: t('home.tab_shopping'), add: () => setForm('item'), empty: [t('home.shop_empty_title'), t('home.shop_empty_sub')], body: shoppingList },
         { key: 'meals', title: t('home.tab_meals'), body: <Meals /> },

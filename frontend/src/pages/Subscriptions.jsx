@@ -18,7 +18,7 @@ export default function Subscriptions() {
   for (const sub of list) totals[sub.currency] = (totals[sub.currency] ?? 0) + aMonth(sub)
 
   return (
-    <Page topic="subscriptions" title={t('subscriptions.title')} sub={t('subscriptions.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}>
+    <Page topic="subscriptions" about action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}>
       {answer === null ? <Skeleton heights={[120, 200]} /> : answer === false ? <Failed onAgain={() => window.location.reload()} /> : !list.length
         ? <Empty topic="subscriptions" title={t('subscriptions.list_empty_title')}>{t('subscriptions.list_empty_sub')}</Empty> : (
           <>

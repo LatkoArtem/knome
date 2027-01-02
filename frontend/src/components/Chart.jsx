@@ -11,7 +11,7 @@ export function ceiling(values) {
 }
 
 /* Bars or a line, one point a day.
-   points: { value, light } where null is a gap and `light` is the pale lower part of a bar.
+   points: { value, light, pale } where null is a gap, `light` is the pale lower part of a bar and a `pale` day is not over yet.
    say(i): a point in words for the keyboard and a screen reader. tick(i): the text under it. axis(value): the text of a line.
    mini: no axes and no choice, the last bar is today */
 export default function Chart({ points, line, mini, height = 220, max, label, say, tick, axis, time, short, picked = null, onPick, average }) {
@@ -80,8 +80,8 @@ export default function Chart({ points, line, mini, height = 220, max, label, sa
             </>
           ) : (
             <svg x={0} y={0} width={plot} height={floor}>
-              {points.map(({ value, light = 0 }, i) => {
-                const strength = mini ? (i === last ? 1 : 0.42) : picked === null || picked === i ? 1 : 0.35
+              {points.map(({ value, light = 0, pale }, i) => {
+                const strength = mini ? (i === last ? 1 : 0.42) : picked === i || (picked === null && !pale) ? 1 : 0.35
                 const from = value ? Math.min(y(value), floor - 3) : floor - 3
                 return (
                   <g key={i} opacity={value ? strength : 1} style={{ transition: 'opacity .15s' }}>

@@ -60,26 +60,34 @@ def test_a_task_remembers_when_it_was_done(person):
 
 
 def test_a_record_is_corrected_by_its_owner(person, stranger):
-    person.ask("витратив 250 на щось дивне, спав 7 годин")
+    person.ask("витратив 250 на щось дивне, спав 7 годин, настрій 8")
+    person.ask("з'їв щось дивне")
     def change(who, record, **fields):
         return who.client.patch(f"/api/record/{record['id']}", json=fields, headers=who.headers).status_code
 
     records = _records(person)["records"]
-    [expense], [night] = records["Transaction"], records["CheckIn"]
+    [expense], [night], [food] = (records[kind] for kind in ("Transaction", "CheckIn", "FoodEntry"))
+    assert "calories" not in food
     assert change(stranger, expense, amount=1) == 404
     assert change(person, expense, category="одяг", amount=260.5) == 200
-    assert change(person, night, sleep_hours=6.5) == 200
-    wrong = (expense, {"sleep_hours": 7}), (expense, {"amount": 0}), (expense, {}), (night, {"amount": 5}), (night, {"mood": 11})
+    assert change(person, night, sleep_hours=6.5, mood=None, notes="") == 200  # a value can be taken back
+    assert change(person, food, name="борщ 300 г", calories=None) == 200  # the calories come from the table
+    wrong = (
+        (expense, {"sleep_hours": 7}), (expense, {"amount": 0}), (expense, {"amount": None}), (expense, {}),
+        (night, {"amount": 5}), (night, {"mood": 11}), (food, {"name": None}),
+    )
     assert [change(person, record, **fields) for record, fields in wrong] == [422] * len(wrong)
     after = _records(person)["records"]
-    assert after == {"Transaction": [{**expense, "category": "одяг", "amount": 260.5}], "CheckIn": [{**night, "sleep_hours": 6.5}]}
+    assert after["Transaction"] == [{**expense, "category": "одяг", "amount": 260.5}]
+    assert after["CheckIn"] == [{key: value for key, value in night.items() if key != "mood"} | {"sleep_hours": 6.5, "notes": ""}]
+    assert (after["FoodEntry"][0]["name"], after["FoodEntry"][0]["calories"] > 50) == ("борщ 300 г", True)
 
 
 def test_the_form_saves_only_what_was_named(person):
     assert person.post("/api/health-domain/checkin/{id}", {"sleep_hours": 7.5}).status_code == 200
     [night] = _records(person)["records"]["CheckIn"]
     assert night["sleep_hours"] == 7.5 and "mood" not in night and "energy" not in night
-    assert person.post("/api/health-domain/checkin/{id}", {"notes": "x"}).status_code == 422
+    assert person.post("/api/health-domain/checkin/{id}", {"notes": "  "}).status_code == 422
 
 
 def test_a_record_is_deleted_by_its_owner(person, stranger):

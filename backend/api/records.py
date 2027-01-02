@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from graph import queries as q
+from integrations.food import nutrition_of
 
 router = APIRouter()
 
@@ -31,11 +32,19 @@ class RecordChange(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=200)
     calories: float | None = Field(None, ge=0)
     duration: int | None = Field(None, ge=1, le=24 * 60)
+    notes: str | None = Field(None, max_length=4000)
+
+
+CAN_BE_UNKNOWN = {"sleep_hours", "mood", "energy", "calories"}
 
 
 @router.patch("/record/{record_id}")
 async def change_record(record_id: str, body: RecordChange):
-    if not q.change_record(record_id, body.model_dump(exclude_none=True)):
+    fields = body.model_dump(exclude_unset=True)
+    if "calories" in fields and fields["calories"] is None and "name" in fields:  # like a new record without calories
+        fields["calories"] = (await nutrition_of(fields["name"], fields["name"]) or {}).get("calories")
+    unknown = {field for field, value in fields.items() if value is None}
+    if not unknown <= CAN_BE_UNKNOWN or not q.change_record(record_id, fields):
         raise HTTPException(status_code=422, detail="This record does not have such a field")
     return {"ok": True}
 

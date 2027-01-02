@@ -84,10 +84,10 @@ def get_records(user_id: str, since: str) -> dict[str, list[dict]]:
 # What a person can correct in a saved record
 EDITABLE = {
     "Transaction": {"amount", "currency", "category", "description"},
-    "CheckIn": {"sleep_hours", "mood", "energy"},
+    "CheckIn": {"sleep_hours", "mood", "energy", "notes"},
     "FoodEntry": {"name", "calories"},
     "LearningSession": {"duration"},
-    "WorkoutSession": {"duration"},
+    "WorkoutSession": {"duration", "notes"},
 }
 
 

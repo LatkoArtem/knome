@@ -5,8 +5,9 @@ import { CircleAlert, X } from 'lucide-react'
 import { useStore } from '../store'
 import { undo } from '../records'
 
-/* What happened to the last change: it was not saved, or a record is deleted and can be returned */
-export default function Toast() {
+/* What happened to the last change: it was not saved, or a record is deleted and can be returned.
+   A sheet has its own line about a failure, above the form, and then the toast of the page is hidden. `place`: where it stands, above the menu of a phone by default */
+export default function Toast({ inSheet, place = 'fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6' }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const { saveFailed, toast } = useStore()
@@ -14,8 +15,8 @@ export default function Toast() {
   useEffect(hide, [pathname])
 
   return (
-    <div className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6 z-40 flex justify-center pointer-events-none">
-      {saveFailed ? (
+    <div className={`${place} ${inSheet ? '' : '[body:has(.sheet[open])_&]:hidden'} z-40 flex justify-center pointer-events-none`}>
+      {saveFailed && !inSheet ? (
         <div role="alert" className="fade-in pointer-events-auto flex items-center gap-3 max-w-md pl-4 pr-1.5 py-1.5 rounded-2xl bg-ink text-page shadow-xl">
           <CircleAlert className="w-5 h-5 shrink-0" aria-hidden="true" />
           <p className="flex-1 py-1.5 text-sm">{t('error.not_saved')}</p>

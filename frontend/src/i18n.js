@@ -1,16 +1,19 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { useStore } from './store'
-import ua from './locales/ua.json'
-import en from './locales/en.json'
+import { useStore } from './store/index.js'
+import ua from './locales/ua.json' with { type: 'json' }
+import en from './locales/en.json' with { type: 'json' }
+
+/* The store and the server say "ua". The plural forms and the dates need the real code of the language */
+export const code = (language) => (language === 'ua' ? 'uk' : 'en')
 
 i18n.use(initReactI18next).init({
   resources: {
-    ua: { translation: ua },
+    uk: { translation: ua },
     en: { translation: en },
   },
-  lng: useStore.getState().language, // from the start: a later change does not reach components that are mounting
-  fallbackLng: 'ua',
+  lng: code(useStore.getState().language), // from the start: a later change does not reach components that are mounting
+  fallbackLng: 'uk',
   interpolation: { escapeValue: false },
 })
 

@@ -29,7 +29,7 @@ export default function Goals() {
 
   return (
     <>
-      <PanelPage topic="goals" title={t('goals.title')} sub={t('goals.subtitle')} panels={[
+      <PanelPage topic="goals" panels={[
         { key: 'life', title: t('goals.tab_life'), add: () => setForm('life'), empty: [t('goals.goals_empty_title'), t('goals.goals_empty_sub')],
           body: list(life, life?.goals, (goal) => change('PATCH', `/goals/life/${goal.id}/status`, { status: 'done' })) },
         { key: 'bucket', title: t('goals.tab_bucket'), add: () => setForm('bucket'), empty: [t('goals.bucket_empty_title'), t('goals.bucket_empty_sub')],

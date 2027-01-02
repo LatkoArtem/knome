@@ -57,7 +57,7 @@
     "error_email": "This email address is not valid",
     "error_password": "The password must have at least 6 characters",
     "error_connection": "The server does not answer",
-    "subtitle": "Write “spent 250 on groceries” or “slept 7 hours, mood 8”. Knome saves it as a record and counts money, sleep, mood, study and tasks.",
+    "subtitle": "Write “spent 250 on groceries” or “slept 7 hours, mood 8”. Knome saves it as a record and counts money, sleep, mood, study and tasks.",
     "tab_login": "Sign in",
     "tab_register": "Register",
     "name_label": "Name",
@@ -70,11 +70,15 @@
     "demo": "Try the demo",
     "demo_note": "A new account with invented records. No email needed.",
     "demo_browser": "Invented records. The whole server runs inside this tab, nothing you write leaves it.",
-    "demo_starting": "Starting the server in the tab...",
     "preview": "The main screen: a line about 250 for groceries is written, and the money card changes from 14,230 to 14,480 UAH",
     "preview_answer": "Saved: 250 UAH, food.",
     "go_login": "Sign in",
-    "go_register": "Create"
+    "go_register": "Create",
+    "boot_1": "Loading Python",
+    "boot_2": "Starting the server",
+    "boot_3": "Preparing the records",
+    "boot_note": "The first time it takes up to 15 seconds.",
+    "error_boot": "The server did not load. Check the internet and try again."
   },
   "chat": {
     "send": "Send",
@@ -94,7 +98,8 @@
     "demo_leave": "Leave the demo",
     "trigger_morning_checkin": "Morning reminder",
     "trigger_weekly_report": "Weekly report",
-    "all": "All"
+    "all": "All",
+    "demo_reload": "Reloading the page starts the demo again."
   },
   "categories": {
     "їжа": "food",
@@ -132,7 +137,7 @@
     "monobank_err_connection": "Connection error",
     "monobank_err_sync": "Sync error",
     "monobank_msg_connected": "Connected: {{name}}",
-    "monobank_msg_synced": "Imported {{count}} new transactions",
+    "monobank_msg_synced": "New transactions: {{count}}",
     "monobank_disconnected": "Disconnected",
     "monobank_btn_disconnect": "Disconnect",
     "by_category": "By category",
@@ -151,7 +156,11 @@
     "mood_label": "Mood",
     "energy_label": "Energy",
     "empty_title": "No records yet",
-    "empty_sub": "Press “Add” or write “slept 7 hours, mood 8” on the main screen."
+    "empty_sub": "Press “Add” or write “slept 7 hours, mood 8” on the main screen.",
+    "food_title": "What did you eat?",
+    "food_name": "Borscht 300 g, an apple...",
+    "food_calories": "Calories",
+    "food_note": "Leave the calories empty, and Knome takes them from its own table if it knows this food."
   },
   "learning": {
     "btn_session": "Add",
@@ -171,7 +180,7 @@
     "review_easy": "Easy",
     "goals_title": "My goals",
     "flash_first": "First review",
-    "flash_stats": "Reviews: {{reps}}, interval: {{days}} d.",
+    "flash_stats": "Reviews: {{reps}}, interval: {{days}}",
     "goals_empty_sub": "Write what you want to learn.",
     "sessions_empty_title": "No study yet",
     "sessions_empty_sub": "Press “Add” or write “studied SQL for 40 min” on the main screen.",
@@ -181,7 +190,6 @@
     "due_now": "Today"
   },
   "settings": {
-    "title": "Settings",
     "lang_label": "Interface language",
     "lang_sub": "Knome answers in the same language",
     "export_label": "Download data",
@@ -202,10 +210,10 @@
     "cancel": "Cancel",
     "guest": "Guest, without an email",
     "demo": "Demo account with invented records",
-    "logout_sub_demo": "The invented records are left behind. You can start with your own."
+    "logout_sub_demo": "You cannot come back to these invented records."
   },
   "workout": {
-    "days_per_week": "{{n}} days a week",
+    "days_per_week": "{{days}} a week",
     "btn_log": "Add",
     "form_title": "New workout",
     "duration_label": "Duration",
@@ -252,8 +260,6 @@
     "done_empty_sub": "Finish a task or a focus session, and the chart appears here."
   },
   "reflection": {
-    "title": "Journal",
-    "subtitle": "Notes, gratitude and the week in review",
     "tab_journal": "Entries",
     "tab_gratitude": "Gratitude",
     "tab_weekly": "Week",
@@ -280,8 +286,6 @@
     "gratitude_n": "{{n}}. What are you grateful for?"
   },
   "relationships": {
-    "title": "Contacts",
-    "subtitle": "Whom you know and when you last talked",
     "form_name_placeholder": "Name",
     "form_birthday": "Birthday",
     "form_notes": "Notes",
@@ -313,8 +317,6 @@
     "cat_design": "Design",
     "cat_data": "Data",
     "cat_general": "General",
-    "title": "Career",
-    "subtitle": "Skills and achievements",
     "tab_skills": "Skills",
     "tab_achievements": "Achievements",
     "skill_name_placeholder": "React, Python, negotiation...",
@@ -334,8 +336,6 @@
     "new_achievement": "New achievement"
   },
   "networth": {
-    "title": "Net worth",
-    "subtitle": "Assets and debts",
     "tab_assets": "Assets",
     "tab_debts": "Debts",
     "net_worth_label": "Assets minus debts",
@@ -351,7 +351,7 @@
     "debt_name_placeholder": "Mortgage, loan, debt to a friend...",
     "debt_amount": "Amount owed",
     "debt_interest": "Interest rate a year",
-    "debt_btn_paid": "Paid off",
+    "debt_btn_paid": "Mark as paid",
     "debt_empty_title": "No debts",
     "debt_empty_sub": "Loans and instalments will appear here.",
     "cat_cash": "Cash, deposit",
@@ -366,8 +366,6 @@
     "cat_other_debt": "Other debt"
   },
   "home": {
-    "title": "Home",
-    "subtitle": "Chores, shopping and meals of the week",
     "tab_tasks": "Chores",
     "tab_shopping": "Shopping",
     "tab_meals": "Meals",
@@ -420,8 +418,6 @@
     "buy": "Bought: {{name}}"
   },
   "trips": {
-    "title": "Trips",
-    "subtitle": "Dates, budgets and plans",
     "form_title": "New trip",
     "dest_placeholder": "Where to: Odesa, Paris...",
     "date_start": "Departure",
@@ -453,8 +449,6 @@
     "done": "Opening the main screen..."
   },
   "goals": {
-    "title": "Goals and dreams",
-    "subtitle": "What you go for and what you dream of",
     "tab_life": "Goals",
     "tab_bucket": "Dreams",
     "goal_title_placeholder": "What do you want to achieve?",
@@ -479,8 +473,6 @@
     "new_dream": "New dream"
   },
   "subscriptions": {
-    "title": "Subscriptions",
-    "subtitle": "What is paid regularly",
     "form_name_placeholder": "Music, cloud storage...",
     "form_amount": "Amount",
     "cycle_monthly": "Monthly",
@@ -505,7 +497,7 @@
     "workout": "Training log and your programme",
     "goals": "What you go for and what you dream of",
     "career": "Skills and achievements",
-    "subscriptions": "What is paid every month",
+    "subscriptions": "What is paid regularly",
     "networth": "What you own and what you owe",
     "home": "Chores, shopping and meals",
     "trips": "Plans, dates and budgets",
@@ -526,7 +518,7 @@
   },
   "action": {
     "delete": "Delete: {{name}}",
-    "paid": "Paid off: {{name}}",
+    "paid": "Mark as paid: {{name}}",
     "category": "Category",
     "currency": "Currency",
     "due": "Due date",
@@ -542,14 +534,13 @@
     "everyday": "Everyday",
     "regular": "Monthly payments",
     "wait": "The forecast needs {{count}} days of records. There are {{days}} so far.",
-    "checked": "Tried on your past 30-day periods, {{count}} in all: wrong by {{error}}% on average. A plain daily average is wrong by {{simple}}%.",
+    "checked": "On your past records this forecast for 30 days was wrong by {{error}}% on average. A plain daily average is wrong by {{simple}}%.",
     "unchecked": "There are not enough past months yet to check how wrong it is.",
     "about": "Expected spending"
   },
   "ui": {
     "save": "Save",
     "add": "Add",
-    "edit": "Edit",
     "ready": "Done",
     "undo": "Undo",
     "deleted": "Deleted: {{name}}",
@@ -558,18 +549,23 @@
     "records": "Records",
     "metric": "What the chart shows",
     "period": "Period",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "delete": "Delete",
+    "edit_record": "Edit the record",
+    "not_set": "Not set"
   },
   "time": {
     "today": "Today",
     "yesterday": "Yesterday",
     "tomorrow": "Tomorrow",
-    "in_days": "in {{n}} days",
     "day": "Day",
     "week": "Week",
     "month": "Month",
     "before_week": "the 7 days before",
-    "before_month": "the 30 days before"
+    "before_month": "the 30 days before",
+    "in_days": "in {{days}}",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
   },
   "unit": {
     "h": "h",
@@ -577,7 +573,9 @@
     "kcal": "kcal",
     "of_ten": "/ 10",
     "of_hundred": "/ 100",
-    "done": "done"
+    "done": "done",
+    "point_one": "{{n}} point",
+    "point_other": "{{n}} points"
   },
   "metric": {
     "spent": "Spending",
@@ -594,23 +592,24 @@
     "sum": "Total",
     "mean": "Average",
     "daily": "Average a day",
-    "one": "This point",
     "earlier": "Earlier",
-    "later": "Later"
+    "later": "Later",
+    "daily_over": "Average a day, without today"
   },
   "cards": {
     "money": "30 days, {{sum}} today",
     "sleep_today": "last night, usually {{usual}}",
     "sleep_earlier": "on {{day}}, usually {{usual}}",
     "sleep_none": "no nights this week",
-    "health_today": "mood today, usually {{usual}}",
-    "health_earlier": "mood on {{day}}, usually {{usual}}",
+    "health_today": "mood today, usually {{usual}}",
+    "health_earlier": "mood on {{day}}, usually {{usual}}",
     "health_none": "no mood this week",
     "learning": "7 days, {{time}} today",
     "workout": "7 days, {{time}}",
     "tasks": "done in 7 days: {{n}}",
-    "unit_workout": "sessions",
-    "unit_tasks": "to do"
+    "unit_tasks": "to do",
+    "unit_workout_one": "session",
+    "unit_workout_other": "sessions"
   },
   "highlight": {
     "due": "To repeat today: {{name}}.",
@@ -628,13 +627,13 @@
     "sleep_same": "You slept as much as in {{before}}.",
     "sleep_enough": "Nights of 7 hours or more: {{n}} of {{of}}.",
     "sleep_shortest": "The shortest night: {{day}}, {{by}}.",
-    "mood_after_sleep": "After 7 hours of sleep or more your mood is {{by}} points higher.",
-    "mood_more": "Your mood is {{by}} points higher than in {{before}}.",
-    "mood_less": "Your mood is {{by}} points lower than in {{before}}.",
+    "mood_after_sleep": "After 7 hours of sleep or more your mood is {{by}} higher.",
+    "mood_more": "Your mood is {{by}} higher than in {{before}}.",
+    "mood_less": "Your mood is {{by}} lower than in {{before}}.",
     "mood_same": "Your mood is the same as in {{before}}.",
     "mood_best": "The best day: {{day}}, {{by}} of 10.",
-    "energy_more": "You have {{by}} points more energy than in {{before}}.",
-    "energy_less": "You have {{by}} points less energy than in {{before}}.",
+    "energy_more": "You have {{by}} more energy than in {{before}}.",
+    "energy_less": "You have {{by}} less energy than in {{before}}.",
     "energy_same": "Your energy is the same as in {{before}}.",
     "calories_more": "You ate {{by}} a day more than in {{before}}.",
     "calories_less": "You ate {{by}} a day less than in {{before}}.",
