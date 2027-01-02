@@ -1,253 +1,66 @@
-import { useEffect, useState } from 'react'
-import { CreditCard, Plus, X } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useStore } from '../store'
-import { api, sendChange } from '../api'
-import { shortDate } from '../format'
+import { dayName, number } from '../format'
+import { change, useAnswer } from '../records'
+import { FormSheet } from '../components/Sheet'
+import { AddButton, Bar, Editable, Empty, Failed, Figure, Page, Row, Rows, Skeleton } from '../components/ui'
 
 const CYCLES = ['monthly', 'yearly', 'weekly']
 const CATEGORIES = ['entertainment', 'productivity', 'health', 'education', 'cloud', 'other']
-
-const CAT_COLORS = {
-  entertainment: 'text-violet-400 border-violet-500/20 bg-violet-500/8',
-  productivity:  'text-blue-400 border-blue-500/20 bg-blue-500/8',
-  health:        'text-rose-400 border-rose-500/20 bg-rose-500/8',
-  education:     'text-amber-400 border-amber-500/20 bg-amber-500/8',
-  cloud:         'text-cyan-400 border-cyan-500/20 bg-cyan-500/8',
-  other:         'text-zinc-500 border-zinc-700 bg-zinc-800',
-}
+const aMonth = ({ amount, billing_cycle: cycle }) => (cycle === 'yearly' ? amount / 12 : cycle === 'weekly' ? amount * 4.33 : amount)
 
 export default function Subscriptions() {
   const { t } = useTranslation()
-  const userId = useStore(s => s.userId)
-
-  const [subs, setSubs]         = useState([])
-  const [monthlyTotals, setTotals] = useState({})
-  const [showForm, setShowForm] = useState(false)
-  const [name, setName]         = useState('')
-  const [amount, setAmount]     = useState('')
-  const [cycle, setCycle]       = useState('monthly')
-  const [category, setCategory] = useState('other')
-  const [nextBilling, setNextBilling] = useState('')
-  const [saving, setSaving]     = useState(false)
-  const [deactivating, setDeactivating] = useState(null)
-
-  const load = () => {
-    if (!userId) return
-    api(`/subscriptions/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        setSubs(d?.subscriptions || [])
-        setTotals(d?.monthly_totals || {})
-      }).catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const addSub = async () => {
-    if (!name.trim() || !(amount > 0) || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/subscriptions/${userId}`, {
-      name: name.trim(), amount: parseFloat(amount),
-      billing_cycle: cycle, category, next_billing: nextBilling
-    })
-    setSaving(false)
-    if (!ok) return
-    setName(''); setAmount(''); setCycle('monthly'); setCategory('other'); setNextBilling('')
-    setShowForm(false)
-    load()
-  }
-
-  const deactivate = async (subId) => {
-    setDeactivating(subId)
-    const ok = await sendChange('PATCH', `/subscriptions/${subId}/deactivate`)
-    setDeactivating(null)
-    if (ok) load()
-  }
-
-  const cycleLabel = c => ({
-    monthly: t('subscriptions.cycle_monthly'),
-    yearly: t('subscriptions.cycle_yearly'),
-    weekly: t('subscriptions.cycle_weekly'),
-  }[c] || c)
-
-  const catLabel = c => ({
-    entertainment: t('subscriptions.cat_entertainment'),
-    productivity: t('subscriptions.cat_productivity'),
-    health: t('subscriptions.cat_health'),
-    education: t('subscriptions.cat_education'),
-    cloud: t('subscriptions.cat_cloud'),
-    other: t('subscriptions.cat_other'),
-  }[c] || c)
-
-  const monthlyAmount = (sub) => {
-    const a = sub.amount || 0
-    if (sub.billing_cycle === 'yearly') return a / 12
-    if (sub.billing_cycle === 'weekly') return a * 4.33
-    return a
-  }
-
-  const totals = Object.entries(monthlyTotals)
+  const [form, setForm] = useState(false)
+  const answer = useAnswer('/subscriptions/{u}')
+  const list = [...(answer?.subscriptions ?? [])].sort((a, b) => (a.next_billing < b.next_billing ? -1 : 1))
+  const totals = {} // from the rows, so that a deleted one leaves the sum at once
+  for (const sub of list) totals[sub.currency] = (totals[sub.currency] ?? 0) + aMonth(sub)
 
   return (
-    <div className="page-narrow">
-      {/* Header */}
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="page-title">{t('subscriptions.title')}</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">{t('subscriptions.subtitle')}</p>
-        </div>
-        <button
-          onClick={() => setShowForm(v => !v)}
-          className="btn-primary flex items-center gap-1.5 shrink-0"
-        >
-          {showForm
-            ? <><X className="w-3.5 h-3.5" />{t('subscriptions.btn_cancel')}</>
-            : <><Plus className="w-3.5 h-3.5" />{t('subscriptions.btn_add')}</>
-          }
-        </button>
-      </div>
-
-      <div className="space-y-4">
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="card p-4 text-center">
-            <p className="text-3xl font-bold text-zinc-50">{subs.length}</p>
-            <p className="text-2xs text-zinc-600 mt-1">{t('subscriptions.stat_count')}</p>
-          </div>
-          <div className="card p-4 text-center">
-            {(totals.length ? totals : [['UAH', 0]]).map(([currency, total]) => (
-              <p key={currency} className="text-3xl font-bold text-zinc-100">
-                {total.toFixed(0)}
-                <span className="text-sm text-zinc-500 ml-1">{currency}</span>
-              </p>
-            ))}
-            <p className="text-2xs text-zinc-600 mt-1">{t('subscriptions.monthly_total')}</p>
-          </div>
-        </div>
-
-        {/* Add form */}
-        {showForm && (
-          <div className="card p-5 animate-fade-in">
-            <div className="space-y-3">
-              <input aria-label={t('subscriptions.form_name_placeholder')}
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder={t('subscriptions.form_name_placeholder')}
-                className="input w-full"
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <input aria-label={t('subscriptions.form_amount')}
-                  type="number"
-                  value={amount}
-                  onChange={e => setAmount(e.target.value)}
-                  placeholder={t('subscriptions.form_amount')}
-                  className="input flex-1"
-                  min={0}
-                  step={0.01}
-                />
-                <input
-                  type="date" aria-label={t('action.next_payment')}
-                  value={nextBilling}
-                  onChange={e => setNextBilling(e.target.value)}
-                  className="input flex-1 text-zinc-400"
-                />
+    <Page topic="subscriptions" title={t('subscriptions.title')} sub={t('subscriptions.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}>
+      {answer === null ? <Skeleton heights={[120, 200]} /> : answer === false ? <Failed onAgain={() => window.location.reload()} /> : !list.length
+        ? <Empty topic="subscriptions" title={t('subscriptions.list_empty_title')}>{t('subscriptions.list_empty_sub')}</Empty> : (
+          <>
+            <section className="card p-4 sm:p-5 grid gap-x-10 gap-y-4 lg:grid-cols-[14rem_1fr] items-center">
+              <div>
+                <h2 className="text-sm font-medium text-dim">{t('subscriptions.monthly_total')}</h2>
+                <p className="flex flex-wrap gap-x-6">{Object.entries(totals).map(([code, sum]) => <Figure key={code} parts={[[number(sum), code]]} />)}</p>
+                <p className="text-sm text-dim">{t('subscriptions.yearly_total', { sum: Object.entries(totals).map(([code, sum]) => `${number(sum * 12)} ${code}`).join(', ') })}</p>
               </div>
-              {/* Billing cycle */}
-              <div className="flex gap-2">
-                {CYCLES.map(c => (
-                  <button
-                    key={c}
-                    onClick={() => setCycle(c)}
-                    className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
-                      cycle === c
-                        ? 'border-emerald-500/50 bg-emerald-600/20 text-emerald-300'
-                        : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
-                    }`}
-                  >
-                    {cycleLabel(c)}
-                  </button>
+              <ul aria-label={t('subscriptions.share')} className="space-y-3">
+                {[...list].sort((a, b) => aMonth(b) - aMonth(a)).map((sub) => (
+                  <li key={sub.id}>
+                    <p className="flex gap-3 mb-1"><span className="flex-1 min-w-0">{sub.name}</span><span className="font-semibold tabular-nums">{number(aMonth(sub))} <span className="text-sm font-normal text-dim">{sub.currency}</span></span></p>
+                    <Bar part={aMonth(sub) / totals[sub.currency]} label={`${sub.name}: ${number((aMonth(sub) / totals[sub.currency]) * 100)}%`} />
+                  </li>
                 ))}
-              </div>
-              {/* Category */}
-              <div className="flex gap-2 flex-wrap">
-                {CATEGORIES.map(cat => (
-                  <button
-                    key={cat}
-                    onClick={() => setCategory(cat)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border ${
-                      category === cat
-                        ? 'border-violet-500/50 bg-violet-600/20 text-violet-300'
-                        : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
-                    }`}
-                  >
-                    {catLabel(cat)}
-                  </button>
+              </ul>
+            </section>
+            <Editable title={t('subscriptions.next')} className="order-3 min-w-0">
+              <Rows>
+                {list.map((sub) => (
+                  <Row key={sub.id} record={{ id: sub.id, name: sub.name }} title={sub.name} sub={[t(`subscriptions.cat_${sub.category}`, sub.category), sub.next_billing && dayName(sub.next_billing)].filter(Boolean).join(', ')}
+                    value={`${number(sub.amount, 2)} ${sub.currency}`} valueSub={t(`subscriptions.cycle_${sub.billing_cycle}`, sub.billing_cycle)} />
                 ))}
-              </div>
-              <div className="flex gap-2">
-                <button onClick={addSub} disabled={saving || !name.trim() || !(amount > 0)} className="btn-primary flex-1 py-2">
-                  {saving ? t('subscriptions.form_btn_saving') : t('subscriptions.form_btn_save')}
-                </button>
-                <button onClick={() => setShowForm(false)} className="btn-ghost px-4">
-                  {t('subscriptions.btn_cancel')}
-                </button>
-              </div>
-            </div>
-          </div>
+              </Rows>
+            </Editable>
+          </>
         )}
-
-        {/* List */}
-        <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-white/[0.06] flex items-center justify-between">
-            <p className="section-label">{t('subscriptions.list_title')}</p>
-            <span className="text-2xs text-zinc-600 tabular-nums">{subs.length}</span>
-          </div>
-
-          {subs.length > 0 ? (
-            <ul className="divide-y divide-white/[0.04]">
-              {subs.map((sub, i) => (
-                <li key={sub.id || i} className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-5 py-3.5 hover:bg-zinc-800/20 transition-colors group">
-                  <div className="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center shrink-0 text-sm font-bold text-zinc-400">
-                    {sub.name?.charAt(0)?.toUpperCase() || '?'}
-                  </div>
-                  <div className="flex-1 min-w-[9rem]">
-                    <p className="text-sm font-medium text-zinc-200">{sub.name}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className={`text-2xs px-1.5 py-0.5 rounded border ${CAT_COLORS[sub.category] || CAT_COLORS.other}`}>
-                        {catLabel(sub.category)}
-                      </span>
-                      <span className="text-2xs text-zinc-600">{cycleLabel(sub.billing_cycle)}</span>
-                      {sub.next_billing && <span className="text-2xs text-zinc-700 tabular-nums hidden sm:block">{shortDate(sub.next_billing)}</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0 ml-auto">
-                    <div className="text-right">
-                      <p className="text-sm font-semibold text-zinc-200 tabular-nums">{sub.amount} {sub.currency}</p>
-                      {sub.billing_cycle !== 'monthly' && (
-                        <p className="text-2xs text-zinc-600 tabular-nums">{monthlyAmount(sub).toFixed(0)}{t('subscriptions.per_month')}</p>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => deactivate(sub.id)}
-                      disabled={deactivating === sub.id}
-                      className="btn-outline !px-3"
-                    >
-                      {deactivating === sub.id ? '...' : t('subscriptions.btn_deactivate')}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="empty-state">
-              <CreditCard className="w-10 h-10 text-zinc-700" />
-              <p className="empty-state-title">{t('subscriptions.list_empty_title')}</p>
-              <p className="empty-state-sub">{t('subscriptions.list_empty_sub')}</p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+      {form && (
+        <FormSheet topic="subscriptions" title={t('subscriptions.new')} onClose={() => setForm(false)} onSave={(v) => change('POST', '/subscriptions/{u}', v)} fields={[
+          [{ name: 'name', type: 'title', label: t('subscriptions.form_name_placeholder'), required: true }],
+          [
+            { name: 'amount', type: 'number', label: t('subscriptions.form_amount'), min: 0.01, required: true, placeholder: '0' },
+            { name: 'currency', label: t('action.currency'), options: ['UAH', 'USD', 'EUR'].map((c) => [c, c]) },
+            { name: 'billing_cycle', label: t('subscriptions.cycle'), options: CYCLES.map((c) => [c, t(`subscriptions.cycle_${c}`)]) },
+          ],
+          [
+            { name: 'next_billing', type: 'date', label: t('action.next_payment') },
+            { name: 'category', label: t('action.category'), options: CATEGORIES.map((c) => [c, t(`subscriptions.cat_${c}`)]) },
+          ],
+        ]} />
+      )}
+    </Page>
   )
 }

@@ -1,22 +1,24 @@
 import { useEffect, useState } from 'react'
-import { CheckSquare, Plus, X, Play, Pause, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useStore } from '../store'
-import { api, sendChange } from '../api'
-import { shortDate } from '../format'
-import Tick from '../components/Tick'
+import { Pause, Play, RotateCcw } from 'lucide-react'
+import { isoDay } from '../dates'
+import { dayName } from '../format'
+import { change } from '../records'
+import { FormSheet } from '../components/Sheet'
+import TopicPage from '../components/Topic'
+import { AddButton, Editable, Row, Rows, Section, Segmented, Tick } from '../components/ui'
 
-const PRIORITY_COLORS = { 5: 'text-red-400', 4: 'text-orange-400', 3: 'text-yellow-500', 2: 'text-blue-400', 1: 'text-zinc-500' }
-const PRIORITY_BG     = { 5: 'bg-red-500/8 border-red-500/20', 4: 'bg-orange-500/8 border-orange-500/20', 3: 'bg-yellow-500/8 border-yellow-500/20', 2: 'bg-blue-500/8 border-blue-500/20', 1: 'bg-zinc-800 border-zinc-700' }
+const MINUTES = { focus: 25, break: 5 }
+const PRIORITIES = [[3, 'medium'], [2, 'low'], [4, 'high'], [5, 'critical']]
+const mark = (task, status) => change('PATCH', `/productivity/task/${task.id}/status`, { status })
 
-/* ─── Pomodoro timer ────────────────────────────────────────── */
-function PomodoroTimer({ onComplete, tasks = [], selectedTaskId, onSelectTask }) {
+function Timer({ tasks }) {
   const { t } = useTranslation()
-  const [mode, setMode]       = useState('work')
-  const [seconds, setSeconds] = useState(25 * 60)
+  const [mode, setMode] = useState('focus')
+  const [seconds, setSeconds] = useState(MINUTES.focus * 60)
   const [running, setRunning] = useState(false)
-
-  const DURATIONS = { work: 25 * 60, break: 5 * 60 }
+  const [task, setTask] = useState('')
+  const total = MINUTES[mode] * 60
 
   useEffect(() => {
     if (!running) return
@@ -27,347 +29,86 @@ function PomodoroTimer({ onComplete, tasks = [], selectedTaskId, onSelectTask })
       if (left > 0) return
       clearInterval(timer)
       setRunning(false)
-      const isFocus = mode === 'work'
-      onComplete(isFocus ? 25 : 5, isFocus)
+      change('POST', '/productivity/pomodoro/{u}', { duration: MINUTES[mode], completed: mode === 'focus', task_id: task })
     }, 1000)
     return () => clearInterval(timer)
-  }, [running, mode])
+  }, [running, mode, task])
 
-  const reset = () => { setRunning(false); setSeconds(DURATIONS[mode]) }
-
-  const switchMode = (m) => {
-    setRunning(false)
-    setMode(m)
-    setSeconds(DURATIONS[m])
+  const start = (next) => { setRunning(false); setMode(next); setSeconds(MINUTES[next] * 60) }
+  const play = () => {
+    if (!seconds) setSeconds(total) // the last one is over: a new one from the start
+    setRunning(!running)
   }
-
-  const handlePlay = () => {
-    if (!seconds) setSeconds(DURATIONS[mode]) // the last one is over: a new one from the start
-    setRunning(v => !v)
-  }
-
-  const total  = DURATIONS[mode]
-  const pct    = ((total - seconds) / total) * 100
-  const circle = 2 * Math.PI * 44
-  const offset = circle * (1 - pct / 100)
-  const mins   = Math.floor(seconds / 60).toString().padStart(2, '0')
-  const secs   = (seconds % 60).toString().padStart(2, '0')
-  const color  = mode === 'work' ? '#2660F0' : '#0E7FA0'
 
   return (
-    <div className="card p-5 text-center">
-      {/* Mode tabs */}
-      <div className="flex gap-2 mb-4 justify-center">
-        {(['work', 'break']).map(m => (
-          <button
-            key={m}
-            onClick={() => switchMode(m)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-              mode === m
-                ? m === 'work' ? 'bg-blue-600 text-white' : 'bg-emerald-600 text-white'
-                : 'text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            {m === 'work' ? t('productivity.timer_work') : t('productivity.timer_break')}
-          </button>
-        ))}
-      </div>
-
-      {/* Task selector */}
-      {tasks.length > 0 && (
-        <select
-          aria-label={t('productivity.timer_task')}
-          value={selectedTaskId}
-          onChange={e => onSelectTask(e.target.value)}
-          className="w-full mb-4 bg-zinc-800 border border-zinc-700 text-zinc-400 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-violet-500 truncate"
-        >
-          <option value="">{t('productivity.timer_no_task')}</option>
-          {tasks.map(task => (
-            <option key={task.id} value={task.id}>{task.title}</option>
-          ))}
-        </select>
-      )}
-
-      {/* Circular progress ring */}
-      <div className="relative w-32 h-32 mx-auto mb-4">
-        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-          <circle cx="50" cy="50" r="44" fill="none" stroke="#262B3D" strokeWidth="6" />
-          <circle
-            cx="50" cy="50" r="44" fill="none"
-            stroke={color} strokeWidth="6" strokeLinecap="round"
-            strokeDasharray={circle}
-            strokeDashoffset={offset}
-            style={{ transition: 'stroke-dashoffset 1s linear' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-mono font-bold text-zinc-100">{mins}:{secs}</span>
-          <span className="text-2xs text-zinc-600 mt-0.5">{t(mode === 'work' ? 'productivity.mode_focus' : 'productivity.mode_break')}</span>
+    <Section title={t('productivity.timer')}>
+      <div className="card p-4">
+        <Segmented label={t('productivity.timer')} options={[['focus', t('productivity.timer_work')], ['break', t('productivity.timer_break')]]} value={mode} onChange={start} />
+        <div className="relative w-40 h-40 mx-auto mt-5">
+          <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90" aria-hidden="true">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="var(--fill)" strokeWidth="6" />
+            <circle cx="50" cy="50" r="45" fill="none" stroke="var(--mark)" strokeWidth="6" strokeLinecap="round" pathLength="1" strokeDasharray="1"
+              strokeDashoffset={seconds / total} opacity={seconds < total ? 1 : 0} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+          </svg>
+          <p role="timer" className="absolute inset-0 flex items-center justify-center text-3xl font-bold tabular-nums">
+            {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+          </p>
         </div>
+        <div className="flex justify-center items-center gap-3 mt-4">
+          <button type="button" onClick={() => start(mode)} aria-label={t('action.reset')} className="btn-icon"><RotateCcw className="w-5 h-5" /></button>
+          <button type="button" onClick={play} className="btn-solid min-w-32 min-h-11">
+            {running ? <Pause className="w-4 h-4" fill="currentColor" aria-hidden="true" /> : <Play className="w-4 h-4" fill="currentColor" aria-hidden="true" />}{t(running ? 'action.pause' : 'action.start')}
+          </button>
+          <span className="w-10" />
+        </div>
+        {tasks.length > 0 && (
+          <select aria-label={t('productivity.timer_task')} value={task} onChange={(e) => setTask(e.target.value)} className="block w-full mt-4 px-3 rounded-xl bg-fill text-sm truncate cursor-pointer">
+            <option value="">{t('productivity.timer_no_task')}</option>
+            {tasks.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+          </select>
+        )}
       </div>
-
-      {/* Controls */}
-      <div className="flex items-center gap-3 justify-center">
-        <button onClick={reset} aria-label={t('action.reset')} className="btn-icon">
-          <RotateCcw className="w-4 h-4" />
-        </button>
-        <button
-          onClick={handlePlay}
-          aria-label={t(running ? 'action.pause' : 'action.start')}
-          style={{ background: running ? '#3a4159' : color }}
-          className="w-12 h-12 rounded-full flex items-center justify-center text-white hover:opacity-90 transition-opacity"
-        >
-          {running ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-        </button>
-        <div className="w-10" />
-      </div>
-    </div>
+    </Section>
   )
 }
 
-/* ─── Main page ─────────────────────────────────────────────── */
+function Active({ tasks }) {
+  const { t } = useTranslation()
+  if (!tasks.length) return <Section title={t('productivity.tasks_title')}><p className="card px-4 py-5 text-dim">{t('productivity.tasks_empty_sub')}</p></Section>
+  return (
+    <Editable title={t('productivity.tasks_title')} className="min-w-0">
+      <Rows limit={10}>
+        {tasks.map((task) => {
+          const late = task.due_date && task.due_date < isoDay()
+          const important = task.priority >= 4 && t(`productivity.priority_${task.priority === 5 ? 'critical' : 'high'}`)
+          return (
+            <Row key={task.id} record={{ id: task.id, name: task.title }} lead={<Tick label={t('today.finish', { name: task.title })} onClick={() => mark(task, 'done')} />} title={task.title}
+              sub={(task.project || important) && <>{important && <span className="font-semibold text-topic">{important}</span>}{important && task.project && ', '}{task.project}</>}
+              valueSub={task.due_date && <span className={late ? 'font-semibold text-bad' : ''}>{late ? t('productivity.late', { day: dayName(task.due_date) }) : dayName(task.due_date)}</span>} />
+          )
+        })}
+      </Rows>
+    </Editable>
+  )
+}
+
 export default function Productivity() {
   const { t } = useTranslation()
-  const userId = useStore((s) => s.userId)
-
-  const [summary, setSummary]             = useState(null)
-  const [tasks, setTasks]                 = useState([])
-  const [doneTasks, setDoneTasks]         = useState([])
-  const [showForm, setShowForm]           = useState(false)
-  const [showDone, setShowDone]           = useState(false)
-  const [title, setTitle]                 = useState('')
-  const [priority, setPriority]           = useState(3)
-  const [dueDate, setDueDate]             = useState('')
-  const [saving, setSaving]               = useState(false)
-  const [completing, setCompleting]       = useState(null)
-  const [deleting, setDeleting]           = useState(null)
-  const [selectedTaskId, setSelectedTaskId] = useState('')
-
-  const PRIORITY_LABELS = {
-    5: t('productivity.priority_critical'),
-    4: t('productivity.priority_high'),
-    3: t('productivity.priority_medium'),
-    2: t('productivity.priority_low'),
-  }
-
-  const load = () => {
-    if (!userId) return
-    api(`/productivity/summary/${userId}`)
-      .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-    api(`/productivity/tasks/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => setTasks(d?.tasks || [])).catch(() => {})
-    api(`/productivity/tasks/${userId}?status=done`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => setDoneTasks(d?.tasks || [])).catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const addTask = async () => {
-    if (!title.trim() || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/productivity/task/${userId}`, { title: title.trim(), priority, due_date: dueDate })
-    setSaving(false)
-    if (!ok) return
-    setTitle('')
-    setPriority(3)
-    setDueDate('')
-    setShowForm(false)
-    load()
-  }
-
-  const completeTask = async (taskId) => {
-    setCompleting(taskId)
-    const ok = await sendChange('PATCH', `/productivity/task/${taskId}/status`, { status: 'done' })
-    setCompleting(null)
-    if (!ok) return
-    if (selectedTaskId === taskId) setSelectedTaskId('')
-    load()
-  }
-
-  const deleteTask = async (taskId) => {
-    setDeleting(taskId)
-    const ok = await sendChange('PATCH', `/productivity/task/${taskId}/status`, { status: 'cancelled' })
-    setDeleting(null)
-    if (!ok) return
-    if (selectedTaskId === taskId) setSelectedTaskId('')
-    load()
-  }
-
-  const logPomodoro = async (duration, completed) => {
-    if (await sendChange('POST', `/productivity/pomodoro/${userId}`, { duration, completed, task_id: selectedTaskId })) load()
-  }
-
+  const [form, setForm] = useState(false)
   return (
-    <div className="page">
-      {/* Header */}
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="page-title">{t('productivity.title')}</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">{t('productivity.subtitle')}</p>
-        </div>
-        <button
-          onClick={() => setShowForm(v => !v)}
-          className="btn-primary flex items-center gap-1.5 shrink-0"
-        >
-          {showForm
-            ? <><X className="w-3.5 h-3.5" />{t('productivity.btn_cancel')}</>
-            : <><Plus className="w-3.5 h-3.5" />{t('productivity.btn_add')}</>
-          }
-        </button>
-      </div>
-
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
-
-        <div className="space-y-4 min-w-0">
-          {/* Add task form */}
-          {showForm && (
-            <div className="card p-5 animate-fade-in">
-              <h2 className="text-sm font-semibold text-zinc-200 mb-4">{t('productivity.form_title')}</h2>
-              <div className="space-y-3">
-                <input aria-label={t('productivity.task_placeholder')}
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && addTask()}
-                  placeholder={t('productivity.task_placeholder')}
-                  className="input"
-                  autoFocus
-                />
-                <div className="flex gap-2 flex-wrap">
-                  {[2, 3, 4, 5].map(p => (
-                    <button
-                      key={p}
-                      onClick={() => setPriority(p)}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors border ${
-                        priority === p
-                          ? 'border-violet-500/50 bg-violet-600/20 text-violet-300'
-                          : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
-                      }`}
-                    >
-                      {PRIORITY_LABELS[p]}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="date"
-                  aria-label={t('action.due')}
-                  value={dueDate}
-                  onChange={e => setDueDate(e.target.value)}
-                  className="input text-zinc-400"
-                />
-                <div className="flex gap-2">
-                  <button onClick={addTask} disabled={saving || !title.trim()} className="btn-primary flex-1 py-2">
-                    {saving ? t('productivity.btn_saving') : t('productivity.btn_save')}
-                  </button>
-                  <button onClick={() => setShowForm(false)} className="btn-ghost px-4">
-                    {t('productivity.btn_cancel')}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Active task list */}
-          <div className="card overflow-hidden">
-            <div className="px-5 py-3 border-b border-white/[0.06] flex items-center justify-between">
-              <p className="section-label">{t('productivity.tasks_title')}</p>
-              <span className="text-2xs text-zinc-600 tabular-nums">{tasks.length}</span>
-            </div>
-
-            {tasks.length > 0 ? (
-              <ul className="divide-y divide-white/[0.04]">
-                {tasks.map((task, i) => (
-                  <li
-                    key={task.id || i}
-                    className="flex items-center gap-3 px-5 py-3 hover:bg-zinc-800/20 transition-colors group"
-                  >
-                    {/* Complete checkbox */}
-                    <Tick label={task.title} disabled={completing === task.id} onClick={() => completeTask(task.id)} />
-
-                    <span className={`flex-1 text-sm min-w-0 ${selectedTaskId === task.id ? 'text-violet-300' : 'text-zinc-300'}`}>
-                      {task.title}
-                    
-                    </span>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {task.due_date && (
-                        <span className="text-2xs text-zinc-600 tabular-nums hidden sm:block">{shortDate(task.due_date)}</span>
-                      )}
-                      <span className={`text-2xs font-semibold px-1.5 py-0.5 rounded border ${PRIORITY_BG[task.priority]} ${PRIORITY_COLORS[task.priority]}`}>
-                        {PRIORITY_LABELS[task.priority]}
-                      </span>
-                      <button onClick={() => deleteTask(task.id)} disabled={deleting === task.id} className="btn-icon shrink-0" aria-label={t('action.delete', { name: task.title })}><X className="w-4 h-4" /></button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="empty-state">
-                <CheckSquare className="w-10 h-10 text-zinc-700" />
-                <p className="empty-state-title">{t('productivity.tasks_empty_title')}</p>
-                <p className="empty-state-sub">{t('productivity.tasks_empty_sub')}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Done tasks (collapsible) */}
-          {doneTasks.length > 0 && (
-            <div className="card overflow-hidden">
-              <button
-                onClick={() => setShowDone(v => !v)}
-                className="w-full px-5 py-3 border-b border-white/[0.06] flex items-center justify-between hover:bg-zinc-800/20 transition-colors"
-              >
-                <p className="section-label">{t('productivity.tasks_done_title')}</p>
-                <div className="flex items-center gap-2">
-                  <span className="text-2xs text-zinc-600 tabular-nums">{doneTasks.length}</span>
-                  {showDone
-                    ? <ChevronUp className="w-3.5 h-3.5 text-zinc-600" />
-                    : <ChevronDown className="w-3.5 h-3.5 text-zinc-600" />
-                  }
-                </div>
-              </button>
-              {showDone && (
-                <ul className="divide-y divide-white/[0.04]">
-                  {doneTasks.slice(0, 10).map((task, i) => (
-                    <li key={task.id || i} className="flex items-center gap-3 px-5 py-3 opacity-50">
-                      <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span className="flex-1 text-sm text-zinc-500 line-through min-w-0">{task.title}</span>
-                      <span className="text-2xs text-zinc-700 tabular-nums hidden sm:block">{shortDate(task.created_at)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-4">
-          {/* Pomodoro */}
-          <PomodoroTimer
-            onComplete={logPomodoro}
-            tasks={tasks}
-            selectedTaskId={selectedTaskId}
-            onSelectTask={setSelectedTaskId}
-          />
-
-          {/* Stats */}
-          <div className="card p-5">
-            <p className="section-label mb-4">{t('productivity.stats_title')}</p>
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { label: t('productivity.stat_active'), value: summary?.active_tasks,        color: 'text-zinc-50' },
-                { label: t('productivity.stat_done'),   value: summary?.done_tasks,          color: 'text-zinc-50' },
-                { label: t('productivity.stat_focus'),  value: summary?.focus_minutes_today, color: 'text-zinc-50' },
-              ].map(({ label, value, color }) => (
-                <div key={label} className="text-center">
-                  <p className={`text-2xl font-bold leading-none ${color}`}>{value ?? '—'}</p>
-                  <p className="text-2xs text-zinc-600 mt-1">{label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <>
+      <TopicPage topic="tasks" metrics={['done', 'focus']} empty="productivity.done_empty" action={<AddButton onClick={() => setForm(true)}>{t('productivity.btn_add')}</AddButton>}
+        before={(data) => <Active tasks={data.tasks} />} extras={(data) => <Timer tasks={data.tasks} />}
+        lead={(r) => r.type === 'Task' && <Tick done label={t('productivity.return', { name: r.title })} onClick={() => mark(r, 'active')} />} />
+      {form && (
+        <FormSheet topic="tasks" title={t('productivity.form_title')} onClose={() => setForm(false)} onSave={(v) => change('POST', '/productivity/task/{u}', { ...v, priority: Number(v.priority) })} fields={[
+          [{ name: 'title', type: 'title', label: t('productivity.task_placeholder'), required: true }],
+          [
+            { name: 'due_date', type: 'date', label: t('action.due') },
+            { name: 'priority', label: t('productivity.priority'), options: PRIORITIES.map(([value, key]) => [value, t(`productivity.priority_${key}`)]) },
+          ],
+        ]} />
+      )}
+    </>
   )
 }

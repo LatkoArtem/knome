@@ -21,7 +21,7 @@ EXAMPLES = [
     ("Paid $20 for Spotify", "Saved: 20 USD, fun", q.get_recent_transactions, "Spotify"),
     ("Bought a book for 300 UAH", "Saved: 300 UAH, learning", q.get_recent_transactions, "book"),
     ("How much did I spend?", "No spending is saved this month yet", None, ""),
-    ("Slept 7 hours, mood 8, energy 7", "Sleep: 7 h | Mood: 8/10 | Energy: 7/10", q.get_recent_checkins, 7.0),
+    ("Slept 7 hours, mood 8, energy 7", "Sleep: 7 h. Mood: 8/10. Energy: 7/10.", q.get_recent_checkins, 7.0),
     ("Ate buckwheat with chicken", "Saved", q.get_recent_food_entries, "buckwheat"),
     ("How is my health?", "There are no notes about sleep and mood this week yet", None, ""),
     ("Studied Python for 45 minutes", "45 min of study. Topic: Python", q.get_learning_sessions, 45),
@@ -74,6 +74,7 @@ def test_english_answers_to_the_questionnaire_give_an_english_plan(person):
 def test_a_talk_is_saved_when_the_contact_is_there(person):
     assert "in touch with Maria" in person.ask("add contact Maria", "talked to Maria", lang="en")[1]
     [contact] = q.get_contacts(person.id)
+    assert contact["last_talk"] == q.days_ago(0)
     assert len(q.get_interactions(person.id, contact["id"])) == 1
 
 

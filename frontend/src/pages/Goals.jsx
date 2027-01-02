@@ -1,328 +1,52 @@
-import { useEffect, useState } from 'react'
-import { Target, ListChecks, Plus, X } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useStore } from '../store'
-import { api, sendChange } from '../api'
 import { shortDate } from '../format'
-import Tick from '../components/Tick'
+import { change, useAnswer } from '../records'
+import PanelPage, { Later, listOf } from '../components/Panels'
+import { FormSheet } from '../components/Sheet'
+import { Row, Rows, Tick } from '../components/ui'
 
-const GOAL_CATEGORIES = ['personal', 'career', 'health', 'finance', 'learning', 'relationships']
-const BUCKET_CATEGORIES = ['adventure', 'travel', 'personal', 'career', 'health', 'learning']
+const LIFE = ['personal', 'career', 'health', 'finance', 'travel', 'learning', 'relationships']
+const DREAMS = ['adventure', 'travel', 'learning', 'health', 'career', 'relationships', 'personal']
 
-const STATUS_STYLES = {
-  active: 'text-blue-400 border-blue-500/20 bg-blue-500/8',
-  done:   'text-emerald-400 border-emerald-500/20 bg-emerald-500/8',
-  paused: 'text-zinc-500 border-zinc-700 bg-zinc-800',
-}
-
-/* ─── Life Goals Tab ───────────────────────────────────────────── */
-function LifeGoalsTab({ userId, onLoad }) {
-  const { t } = useTranslation()
-  const [goals, setGoals]       = useState([])
-  const [showForm, setShowForm] = useState(false)
-  const [title, setTitle]       = useState('')
-  const [desc, setDesc]         = useState('')
-  const [category, setCategory] = useState('personal')
-  const [deadline, setDeadline] = useState('')
-  const [saving, setSaving]     = useState(false)
-
-  const load = () => {
-    onLoad()
-    api(`/goals/life/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => setGoals(d?.goals || [])).catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const addGoal = async () => {
-    if (!title.trim() || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/goals/life/${userId}`, { title: title.trim(), description: desc, category, target_date: deadline })
-    setSaving(false)
-    if (!ok) return
-    setTitle(''); setDesc(''); setDeadline(''); setCategory('personal')
-    setShowForm(false)
-    load()
-  }
-
-  const markDone = async (goalId) => {
-    if (await sendChange('PATCH', `/goals/life/${goalId}/status`, { status: 'done' })) load()
-  }
-
-  const catLabel = cat => ({
-    personal: t('goals.cat_personal'), career: t('goals.cat_career'),
-    health: t('goals.cat_health'), finance: t('goals.cat_finance'),
-    learning: t('goals.cat_learning'), relationships: t('goals.cat_relationships'),
-  }[cat] || cat)
-
-  return (
-    <div className="space-y-4">
-      <button
-        onClick={() => setShowForm(v => !v)}
-        className="btn-primary flex items-center gap-1.5 w-full justify-center"
-      >
-        {showForm ? <><X className="w-3.5 h-3.5" />{t('goals.btn_cancel')}</> : <><Plus className="w-3.5 h-3.5" />{t('goals.btn_add_goal')}</>}
-      </button>
-
-      {showForm && (
-        <div className="card p-5 animate-fade-in">
-          <div className="space-y-3">
-            <input aria-label={t('goals.goal_title_placeholder')}
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && addGoal()}
-              placeholder={t('goals.goal_title_placeholder')}
-              className="input w-full"
-              autoFocus
-            />
-            <textarea aria-label={t('goals.goal_desc')}
-              value={desc}
-              onChange={e => setDesc(e.target.value)}
-              placeholder={t('goals.goal_desc')}
-              className="input resize-none w-full"
-              rows={2}
-            />
-            <div className="flex gap-2 flex-wrap">
-              {GOAL_CATEGORIES.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setCategory(cat)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border ${
-                    category === cat
-                      ? 'border-blue-500/50 bg-blue-600/20 text-blue-300'
-                      : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
-                  }`}
-                >
-                  {catLabel(cat)}
-                </button>
-              ))}
-            </div>
-            <input
-              type="date"
-              value={deadline}
-              onChange={e => setDeadline(e.target.value)}
-              className="input w-full text-zinc-400"
-              aria-label={t('goals.goal_deadline')}
-            />
-            <button onClick={addGoal} disabled={saving || !title.trim()} className="btn-primary w-full py-2">
-              {saving ? t('goals.goal_btn_saving') : t('goals.goal_btn_save')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {goals.length > 0 ? (
-        <div className="space-y-2">
-          {goals.map((g, i) => (
-            <div key={g.id || i} className="card p-4 group">
-              <div className="flex items-start gap-3">
-                <Tick label={g.title} done={g.status === 'done'} disabled={g.status === 'done'} onClick={() => markDone(g.id)} />
-                <div className="flex-1 min-w-0">
-                  <p className={`text-sm font-semibold ${g.status === 'done' ? 'text-zinc-500 line-through' : 'text-zinc-200'}`}>
-                    {g.title}
-                  </p>
-                  {g.description && <p className="text-xs text-zinc-600 mt-0.5">{g.description}</p>}
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <span className={`text-2xs px-1.5 py-0.5 rounded border ${STATUS_STYLES[g.status] || STATUS_STYLES.active}`}>
-                      {t(`goals.status_${g.status}`) || g.status}
-                    </span>
-                    <span className="text-2xs text-zinc-600">{catLabel(g.category)}</span>
-                    {g.target_date && <span className="text-2xs text-zinc-700 tabular-nums">{shortDate(g.target_date)}</span>}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="empty-state">
-          <Target className="w-10 h-10 text-zinc-700" />
-          <p className="empty-state-title">{t('goals.goals_empty_title')}</p>
-          <p className="empty-state-sub">{t('goals.goals_empty_sub')}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ─── Bucket List Tab ──────────────────────────────────────────── */
-function BucketTab({ userId, onLoad }) {
-  const { t } = useTranslation()
-  const [items, setItems]       = useState([])
-  const [showForm, setShowForm] = useState(false)
-  const [title, setTitle]       = useState('')
-  const [category, setCategory] = useState('adventure')
-  const [saving, setSaving]     = useState(false)
-  const [completing, setCompleting] = useState(null)
-
-  const load = () => {
-    onLoad()
-    api(`/goals/bucket/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => setItems(d?.items || [])).catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const addItem = async () => {
-    if (!title.trim() || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/goals/bucket/${userId}`, { title: title.trim(), category })
-    setSaving(false)
-    if (!ok) return
-    setTitle(''); setCategory('adventure')
-    setShowForm(false)
-    load()
-  }
-
-  const complete = async (itemId) => {
-    setCompleting(itemId)
-    const ok = await sendChange('PATCH', `/goals/bucket/${itemId}/complete`)
-    setCompleting(null)
-    if (ok) load()
-  }
-
-  const catLabel = cat => ({
-    adventure: t('goals.cat_adventure'), travel: t('goals.cat_travel'),
-    personal: t('goals.cat_personal'), career: t('goals.cat_career'),
-    health: t('goals.cat_health'), learning: t('goals.cat_learning'),
-  }[cat] || cat)
-
-  const pending = items.filter(i => i.status !== 'done')
-  const done    = items.filter(i => i.status === 'done')
-
-  return (
-    <div className="space-y-4">
-      <button
-        onClick={() => setShowForm(v => !v)}
-        className="btn-primary flex items-center gap-1.5 w-full justify-center"
-      >
-        {showForm ? <><X className="w-3.5 h-3.5" />{t('goals.btn_cancel')}</> : <><Plus className="w-3.5 h-3.5" />{t('goals.btn_add_bucket')}</>}
-      </button>
-
-      {showForm && (
-        <div className="card p-5 animate-fade-in">
-          <div className="space-y-3">
-            <input aria-label={t('goals.bucket_placeholder')}
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && addItem()}
-              placeholder={t('goals.bucket_placeholder')}
-              className="input w-full"
-              autoFocus
-            />
-            <div className="flex gap-2 flex-wrap">
-              {BUCKET_CATEGORIES.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setCategory(cat)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border ${
-                    category === cat
-                      ? 'border-amber-500/50 bg-amber-600/20 text-amber-300'
-                      : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
-                  }`}
-                >
-                  {catLabel(cat)}
-                </button>
-              ))}
-            </div>
-            <button onClick={addItem} disabled={saving || !title.trim()} className="btn-primary w-full py-2">
-              {saving ? t('goals.bucket_btn_saving') : t('goals.bucket_btn_save')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {items.length > 0 ? (
-        <div className="space-y-2">
-          {[...pending, ...done].map((item, i) => (
-            <div key={item.id || i} className={`card p-4 group transition-opacity ${item.status === 'done' ? 'opacity-60' : ''}`}>
-              <div className="flex items-center gap-3">
-                <Tick label={item.title} done={item.status === 'done'} disabled={completing === item.id || item.status === 'done'} onClick={() => complete(item.id)} />
-                <span className={`flex-1 text-sm min-w-0 ${item.status === 'done' ? 'text-zinc-600 line-through' : 'text-zinc-200'}`}>
-                  {item.title}
-                </span>
-                <span className="text-2xs text-zinc-600 shrink-0">{catLabel(item.category)}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="empty-state">
-          <ListChecks className="w-10 h-10 text-zinc-700" />
-          <p className="empty-state-title">{t('goals.bucket_empty_title')}</p>
-          <p className="empty-state-sub">{t('goals.bucket_empty_sub')}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ─── Main page ─────────────────────────────────────────────────── */
 export default function Goals() {
   const { t } = useTranslation()
-  const userId = useStore(s => s.userId)
-  const [tab, setTab]       = useState('life')
-  const [summary, setSummary] = useState(null)
+  const [form, setForm] = useState(null)
+  const life = useAnswer('/goals/life/{u}')
+  const bucket = useAnswer('/goals/bucket/{u}')
+  const category = (key) => t(`goals.cat_${key}`, key)
 
-  // The open tab calls it with every load of its list, so the numbers above always match the list
-  const loadSummary = () => {
-    if (!userId) return
-    api(`/goals/summary/${userId}`)
-      .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }
+  // Two groups of rows: what is ahead and what is done
+  const list = (answer, all, finish) => listOf(answer, all, (rows) => {
+    const [ahead, done] = [false, true].map((is) => rows.filter((row) => (row.status === 'done') === is))
+    const row = (goal) => (
+      <Row key={goal.id} record={{ id: goal.id, name: goal.title }} title={goal.title} valueSub={goal.target_date && t('goals.until', { day: shortDate(goal.target_date) })}
+        sub={[category(goal.category), goal.description].filter(Boolean).join('. ')}
+        lead={<Tick label={t('today.finish', { name: goal.title })} done={goal.status === 'done'} disabled={goal.status === 'done'} onClick={() => finish(goal)} />} />
+    )
+    return <><Rows>{ahead.map(row)}</Rows>{done.length > 0 && <Later title={t('goals.status_done')}><Rows>{done.map(row)}</Rows></Later>}</>
+  })
 
   return (
-    <div className="page-narrow">
-      <div className="mb-6">
-        <h1 className="page-title">{t('goals.title')}</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">{t('goals.subtitle')}</p>
-      </div>
-
-      {/* Stats */}
-      <div className="card p-5 mb-4">
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: t('goals.stat_active'), value: summary?.active_goals,  color: 'text-zinc-50'    },
-            { label: t('goals.stat_done'),   value: summary?.done_goals,    color: 'text-zinc-50' },
-            { label: t('goals.stat_bucket'), value: summary?.bucket_total,  color: 'text-zinc-50'   },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="text-center">
-              <p className={`text-2xl font-bold leading-none ${color}`}>{value ?? '—'}</p>
-              <p className="text-2xs text-zinc-600 mt-1">{label}</p>
-            </div>
-          ))}
-        </div>
-        {summary?.bucket_total > 0 && (
-          <div className="mt-3 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full bg-emerald-500 rounded-full transition-all"
-              style={{ width: `${Math.round((summary.bucket_done / summary.bucket_total) * 100)}%` }}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Tabs */}
-      <div className="flex gap-1 mb-4 bg-zinc-900 p-1 rounded-xl border border-white/[0.06]">
-        {[
-          { id: 'life',   label: t('goals.tab_life'),   Icon: Target     },
-          { id: 'bucket', label: t('goals.tab_bucket'), Icon: ListChecks },
-        ].map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-              tab === id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'life'   && <LifeGoalsTab userId={userId} onLoad={loadSummary} />}
-      {tab === 'bucket' && <BucketTab   userId={userId} onLoad={loadSummary} />}
-    </div>
+    <>
+      <PanelPage topic="goals" title={t('goals.title')} sub={t('goals.subtitle')} panels={[
+        { key: 'life', title: t('goals.tab_life'), add: () => setForm('life'), empty: [t('goals.goals_empty_title'), t('goals.goals_empty_sub')],
+          body: list(life, life?.goals, (goal) => change('PATCH', `/goals/life/${goal.id}/status`, { status: 'done' })) },
+        { key: 'bucket', title: t('goals.tab_bucket'), add: () => setForm('bucket'), empty: [t('goals.bucket_empty_title'), t('goals.bucket_empty_sub')],
+          body: list(bucket, bucket?.items, (item) => change('PATCH', `/goals/bucket/${item.id}/complete`)) },
+      ]} />
+      {form === 'life' && (
+        <FormSheet topic="goals" title={t('goals.new_goal')} onClose={() => setForm(null)} onSave={(v) => change('POST', '/goals/life/{u}', v)} fields={[
+          [{ name: 'title', type: 'title', label: t('goals.goal_title_placeholder'), required: true }, { name: 'description', type: 'long', rows: 2, label: t('goals.goal_desc') }],
+          [{ name: 'category', label: t('action.category'), options: LIFE.map((c) => [c, category(c)]) }, { name: 'target_date', type: 'date', label: t('goals.goal_deadline') }],
+        ]} />
+      )}
+      {form === 'bucket' && (
+        <FormSheet topic="goals" title={t('goals.new_dream')} onClose={() => setForm(null)} onSave={(v) => change('POST', '/goals/bucket/{u}', v)} fields={[
+          [{ name: 'title', type: 'title', label: t('goals.bucket_placeholder'), required: true }],
+          [{ name: 'category', label: t('action.category'), options: DREAMS.map((c) => [c, category(c)]) }],
+        ]} />
+      )}
+    </>
   )
 }

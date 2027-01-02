@@ -1,350 +1,93 @@
-import { useEffect, useState } from 'react'
-import { Users, Plus, X, Trash2, Cake, ChevronDown, ChevronUp, Phone, MessageSquare, Coffee, MoreHorizontal } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useStore } from '../store'
-import { api, sendChange } from '../api'
-import { shortDate } from '../format'
+import { dayName, inDays, shortDate } from '../format'
+import { addDays, isoDay } from '../dates'
+import { change, remove, useAnswer } from '../records'
+import Sheet, { FormSheet } from '../components/Sheet'
+import { AddButton, Editable, Empty, Failed, Page, Row, Rows, Section, Skeleton } from '../components/ui'
 
-const REL_TYPES = ['friend', 'family', 'colleague', 'mentor']
+const TYPES = ['friend', 'family', 'colleague', 'mentor']
+const TALKS = ['call', 'message', 'meeting', 'general']
 
-const TYPE_COLORS = {
-  friend:   'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  family:   'bg-rose-500/10 text-rose-400 border-rose-500/20',
-  colleague:'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  mentor:   'bg-violet-500/10 text-violet-400 border-violet-500/20',
-}
+/* The first letters instead of a photo */
+const Face = ({ name }) => (
+  <span aria-hidden="true" className="shrink-0 w-10 h-10 rounded-full bg-topic-soft text-topic font-bold flex items-center justify-center">{name.trim()[0]?.toUpperCase()}</span>
+)
 
-const ITYPE_ICONS = {
-  call:    <Phone className="w-3 h-3" />,
-  message: <MessageSquare className="w-3 h-3" />,
-  meeting: <Coffee className="w-3 h-3" />,
-  other:   <MoreHorizontal className="w-3 h-3" />,
-  general: <MoreHorizontal className="w-3 h-3" />,
+/* A person: what is known about them and when you last talked */
+function Contact({ contact, onClose }) {
+  const { t } = useTranslation()
+  const [form, setForm] = useState(false)
+  const talks = useAnswer(`/relationships/interactions/{u}/${contact.id}?limit=5`)
+  const about = [[t('relationships.form_birthday'), shortDate(contact.birthday, { day: 'numeric', month: 'long' })], [t('relationships.form_notes'), contact.notes]].filter(([, value]) => value)
+  return (
+    <Sheet topic="contacts" title={contact.name} onClose={onClose}>
+      {(close) => (
+        <div className="space-y-5">
+          <div className="card rows overflow-hidden">
+            <Row title={t('relationships.type')} value={<span className="font-normal">{t(`relationships.type_${contact.relationship_type}`, contact.relationship_type)}</span>} />
+            {about.map(([label, value]) => <Row key={label} title={<span className="flex gap-4"><span className="shrink-0">{label}</span><span className="flex-1 min-w-0 text-right text-dim">{value}</span></span>} />)}
+          </div>
+          <Editable title={t('relationships.talks')} action={<button type="button" onClick={() => setForm(true)} className="btn-text">{t('ui.add')}</button>}>
+            {talks?.interactions?.length ? (
+              <Rows>
+                {talks.interactions.map((talk) => (
+                  <Row key={talk.id} record={{ id: talk.id, name: talk.note }} title={talk.note} sub={t([`relationships.interaction_type_${talk.interaction_type}`, 'relationships.interaction_type_other'])} valueSub={dayName(talk.date)} />
+                ))}
+              </Rows>
+            ) : <p className="card px-4 py-4 text-dim">{t(talks === false ? 'today.failed' : talks ? 'relationships.interactions_empty' : 'ui.loading')}</p>}
+          </Editable>
+          <button type="button" onClick={() => { close(); remove(contact.id, contact.name) }} className="card row justify-center font-semibold text-bad">{t('relationships.delete')}</button>
+          {form && (
+            <FormSheet topic="contacts" title={t('relationships.new_talk')} onClose={() => setForm(false)} onSave={(v) => change('POST', '/relationships/interaction/{u}', { ...v, contact_id: contact.id })} fields={[
+              [{ name: 'note', type: 'title', label: t('relationships.interaction_placeholder'), required: true }],
+              [{ name: 'interaction_type', label: t('relationships.how'), options: TALKS.map((key) => [key, t([`relationships.interaction_type_${key}`, 'relationships.interaction_type_other'])]) }],
+            ]} />
+          )}
+        </div>
+      )}
+    </Sheet>
+  )
 }
 
 export default function Relationships() {
   const { t } = useTranslation()
-  const userId = useStore(s => s.userId)
-
-  const [contacts, setContacts]         = useState([])
-  const [summary, setSummary]           = useState(null)
-  const [showForm, setShowForm]         = useState(false)
-  const [name, setName]                 = useState('')
-  const [relType, setRelType]           = useState('friend')
-  const [birthday, setBirthday]         = useState('')
-  const [notes, setNotes]               = useState('')
-  const [saving, setSaving]             = useState(false)
-  const [deleting, setDeleting]         = useState(null)
-
-  // Interaction state
-  const [expandedId, setExpandedId]     = useState(null)
-  const [interactions, setInteractions] = useState({}) // contactId → []
-  const [iNote, setINote]               = useState('')
-  const [iType, setIType]               = useState('general')
-  const [iSaving, setISaving]           = useState(false)
-  const [iLoading, setILoading]         = useState(null)
-
-  const load = () => {
-    if (!userId) return
-    api(`/relationships/contacts/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => setContacts(d?.contacts || [])).catch(() => {})
-    api(`/relationships/summary/${userId}`)
-      .then(r => r.ok ? r.json() : null).then(setSummary).catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const addContact = async () => {
-    if (!name.trim() || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/relationships/contact/${userId}`, { name: name.trim(), relationship_type: relType, birthday, notes })
-    setSaving(false)
-    if (!ok) return
-    setName(''); setBirthday(''); setNotes(''); setRelType('friend')
-    setShowForm(false)
-    load()
-  }
-
-  const deleteContact = async (id) => {
-    setDeleting(id)
-    const ok = await sendChange('DELETE', `/relationships/contact/${id}`)
-    setDeleting(null)
-    if (!ok) return
-    if (expandedId === id) setExpandedId(null)
-    load()
-  }
-
-  const loadInteractions = async (contactId) => {
-    setILoading(contactId)
-    const data = await api(`/relationships/interactions/${userId}/${contactId}?limit=5`)
-      .then(r => r.ok ? r.json() : null).catch(() => null)
-    setInteractions(prev => ({ ...prev, [contactId]: data?.interactions || [] }))
-    setILoading(null)
-  }
-
-  const toggleExpand = (contactId) => {
-    if (expandedId === contactId) {
-      setExpandedId(null)
-    } else {
-      setExpandedId(contactId)
-      setINote('')
-      setIType('general')
-      if (!interactions[contactId]) loadInteractions(contactId)
-    }
-  }
-
-  const saveInteraction = async (contactId) => {
-    if (!iNote.trim() || iSaving) return
-    setISaving(true)
-    const ok = await sendChange('POST', `/relationships/interaction/${userId}`, { contact_id: contactId, note: iNote.trim(), interaction_type: iType })
-    setISaving(false)
-    if (!ok) return
-    setINote('')
-    setIType('general')
-    loadInteractions(contactId)
-  }
-
-  const upcomingBDs = contacts
-    .filter(c => c.days_until_birthday !== null && c.days_until_birthday <= 30)
-    .sort((a, b) => a.days_until_birthday - b.days_until_birthday)
-
-  const typeLabel = (type) => {
-    const map = {
-      friend:   t('relationships.type_friend'),
-      family:   t('relationships.type_family'),
-      colleague:t('relationships.type_colleague'),
-      mentor:   t('relationships.type_mentor'),
-    }
-    return map[type] || type
-  }
-
-  const itypeLabel = (itype) => {
-    const map = {
-      call:    t('relationships.interaction_type_call'),
-      message: t('relationships.interaction_type_message'),
-      meeting: t('relationships.interaction_type_meeting'),
-      other:   t('relationships.interaction_type_other'),
-      general: t('relationships.interaction_type_other'),
-    }
-    return map[itype] || itype
-  }
+  const [form, setForm] = useState(false)
+  const [open, setOpen] = useState(null)
+  const answer = useAnswer('/relationships/contacts/{u}')
+  const contacts = answer?.contacts ?? []
+  const soon = contacts.filter((c) => c.days_until_birthday !== null && c.days_until_birthday <= 30).sort((a, b) => a.days_until_birthday - b.days_until_birthday)
 
   return (
-    <div className="page-narrow">
-      {/* Header */}
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="page-title">{t('relationships.title')}</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">{t('relationships.subtitle')}</p>
-        </div>
-        <button
-          onClick={() => setShowForm(v => !v)}
-          className="btn-primary flex items-center gap-1.5 shrink-0"
-        >
-          {showForm
-            ? <><X className="w-3.5 h-3.5" />{t('relationships.btn_cancel')}</>
-            : <><Plus className="w-3.5 h-3.5" />{t('relationships.btn_add')}</>
-          }
-        </button>
-      </div>
-
-      <div className="space-y-4">
-        {/* Stats row */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="card p-4 text-center">
-            <p className="text-3xl font-bold text-zinc-50">{summary?.total_contacts ?? '—'}</p>
-            <p className="text-2xs text-zinc-600 mt-1">{t('relationships.stat_total')}</p>
-          </div>
-          <div className="card p-4 text-center">
-            <p className="text-3xl font-bold text-zinc-50">{upcomingBDs.length}</p>
-            <p className="text-2xs text-zinc-600 mt-1">{t('relationships.stat_birthdays')}</p>
-          </div>
-        </div>
-
-        {/* Add form */}
-        {showForm && (
-          <div className="card p-5 animate-fade-in">
-            <div className="space-y-3">
-              <input aria-label={t('relationships.form_name_placeholder')}
-                value={name}
-                onChange={e => setName(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && addContact()}
-                placeholder={t('relationships.form_name_placeholder')}
-                className="input w-full"
-                autoFocus
-              />
-              <div className="flex gap-2 flex-wrap">
-                {REL_TYPES.map(type => (
-                  <button
-                    key={type}
-                    onClick={() => setRelType(type)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors border ${
-                      relType === type
-                        ? 'border-violet-500/50 bg-violet-600/20 text-violet-300'
-                        : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'
-                    }`}
-                  >
-                    {typeLabel(type)}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="date"
-                value={birthday}
-                onChange={e => setBirthday(e.target.value)}
-                className="input w-full text-zinc-400"
-                aria-label={t('relationships.form_birthday')}
-              />
-              <input aria-label={t('relationships.form_notes')}
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder={t('relationships.form_notes')}
-                className="input w-full"
-              />
-              <div className="flex gap-2">
-                <button onClick={addContact} disabled={saving || !name.trim()} className="btn-primary flex-1 py-2">
-                  {saving ? t('relationships.form_btn_saving') : t('relationships.form_btn_save')}
-                </button>
-                <button onClick={() => setShowForm(false)} className="btn-ghost px-4">
-                  {t('relationships.btn_cancel')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Upcoming birthdays */}
-        {upcomingBDs.length > 0 && (
-          <div className="card overflow-hidden">
-            <div className="px-5 py-3 border-b border-white/[0.06]">
-              <p className="section-label">{t('relationships.birthdays_title')}</p>
-            </div>
-            <ul className="divide-y divide-white/[0.04]">
-              {upcomingBDs.map((c, i) => (
-                <li key={c.id || i} className="flex items-center gap-3 px-5 py-3">
-                  <Cake className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span className="flex-1 text-sm text-zinc-300">{c.name}</span>
-                  <span className="text-2xs text-rose-400 font-semibold">
-                    {c.days_until_birthday === 0
-                      ? t('relationships.today')
-                      : t('relationships.days_until', { days: c.days_until_birthday })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Contacts list */}
-        <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-white/[0.06] flex items-center justify-between">
-            <p className="section-label">{t('relationships.contacts_title')}</p>
-            <span className="text-2xs text-zinc-600 tabular-nums">{contacts.length}</span>
-          </div>
-
-          {contacts.length > 0 ? (
-            <ul className="divide-y divide-white/[0.04]">
-              {contacts.map((c, i) => {
-                const isExpanded = expandedId === c.id
-                const contactInteractions = interactions[c.id] || []
-
-                return (
-                  <li key={c.id || i} className="divide-y divide-white/[0.04]">
-                    {/* Contact row */}
-                    <div className="flex items-center gap-1 pl-5 pr-3">
-                      <button onClick={() => toggleExpand(c.id)} aria-expanded={isExpanded}
-                        className="flex-1 min-w-0 !justify-start gap-3 py-3 text-left">
-                        <span className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 text-sm font-semibold text-zinc-400">
-                          {c.name?.charAt(0)?.toUpperCase() || '?'}
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-sm text-zinc-200 font-medium">{c.name}</span>
-                          {c.notes && <span className="block text-2xs text-zinc-600">{c.notes}</span>}
-                        </span>
-                        <span className={`text-2xs px-1.5 py-0.5 rounded border ${TYPE_COLORS[c.relationship_type] || 'bg-zinc-800 text-zinc-500 border-zinc-700'}`}>
-                          {typeLabel(c.relationship_type)}
-                        </span>
-                        {isExpanded ? <ChevronUp className="w-4 h-4 text-zinc-600 shrink-0" /> : <ChevronDown className="w-4 h-4 text-zinc-600 shrink-0" />}
-                      </button>
-                      <button onClick={() => deleteContact(c.id)} disabled={deleting === c.id} className="btn-icon shrink-0" aria-label={t('action.delete', { name: c.name })}><Trash2 className="w-4 h-4" /></button>
-                    </div>
-
-                    {/* Expanded panel */}
-                    {isExpanded && (
-                      <div className="px-5 py-4 bg-zinc-900/40 space-y-4 animate-fade-in">
-                        {/* Interaction history */}
-                        <div>
-                          <p className="text-2xs text-zinc-500 uppercase tracking-wider mb-2">
-                            {t('relationships.last_contact')}
-                          </p>
-                          {iLoading === c.id ? (
-                            <div className="space-y-2">
-                              {[1,2].map(n => <div key={n} className="skeleton h-8 rounded-lg" />)}
-                            </div>
-                          ) : contactInteractions.length > 0 ? (
-                            <ul className="space-y-2">
-                              {contactInteractions.slice(0, 3).map((it, idx) => (
-                                <li key={it.id || idx} className="flex items-start gap-2 text-sm">
-                                  <span className="text-zinc-600 mt-0.5 shrink-0">
-                                    {ITYPE_ICONS[it.interaction_type] || ITYPE_ICONS.other}
-                                  </span>
-                                  <div className="flex-1 min-w-0">
-                                    <p className="text-zinc-300 text-xs leading-relaxed line-clamp-2">{it.note}</p>
-                                    <p className="text-2xs text-zinc-600 mt-0.5">{shortDate(it.date)} · {itypeLabel(it.interaction_type)}</p>
-                                  </div>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-2xs text-zinc-600 italic">{t('relationships.interactions_empty')}</p>
-                          )}
-                        </div>
-
-                        {/* Log new interaction */}
-                        <div className="space-y-2">
-                          <textarea aria-label={t('relationships.interaction_placeholder')}
-                            value={iNote}
-                            onChange={e => setINote(e.target.value)}
-                            placeholder={t('relationships.interaction_placeholder')}
-                            rows={2}
-                            className="input w-full resize-none text-sm"
-                          />
-                          <div className="flex gap-2">
-                            <select
-                              value={iType}
-                              aria-label={t('action.category')}
-                              onChange={e => setIType(e.target.value)}
-                              className="input text-sm flex-1"
-                            >
-                              <option value="general">{t('relationships.interaction_type_other')}</option>
-                              <option value="call">{t('relationships.interaction_type_call')}</option>
-                              <option value="message">{t('relationships.interaction_type_message')}</option>
-                              <option value="meeting">{t('relationships.interaction_type_meeting')}</option>
-                            </select>
-                            <button
-                              onClick={() => saveInteraction(c.id)}
-                              disabled={iSaving || !iNote.trim()}
-                              className="btn-primary px-4 text-sm shrink-0"
-                            >
-                              {iSaving ? t('relationships.interaction_btn_saving') : t('relationships.interaction_btn_save')}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <div className="empty-state">
-              <Users className="w-10 h-10 text-zinc-700" />
-              <p className="empty-state-title">{t('relationships.contacts_empty_title')}</p>
-              <p className="empty-state-sub">{t('relationships.contacts_empty_sub')}</p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <Page topic="contacts" title={t('relationships.title')} sub={t('relationships.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}
+      aside={soon.length > 0 && (
+        <Section title={t('relationships.birthdays_title')}>
+          <Rows>
+            {soon.map((c) => (
+              <Row key={c.id} title={c.name} sub={shortDate(addDays(isoDay(), c.days_until_birthday), { day: 'numeric', month: 'long' })}
+                value={<span className="text-topic">{inDays(c.days_until_birthday)}</span>} />
+            ))}
+          </Rows>
+        </Section>
+      )}>
+      {answer === null ? <Skeleton heights={[240]} /> : answer === false ? <Failed onAgain={() => window.location.reload()} /> : contacts.length ? (
+        <Section title={t('relationships.contacts_title')} className="order-3">
+          <Rows>
+            {contacts.map((c) => <Row key={c.id} lead={<Face name={c.name} />} title={c.name} onClick={() => setOpen(c)} sub={[t(`relationships.type_${c.relationship_type}`, c.relationship_type), c.notes].filter(Boolean).join('. ')} valueSub={c.last_talk && dayName(c.last_talk)} />)}
+          </Rows>
+        </Section>
+      ) : <Empty topic="contacts" title={t('relationships.contacts_empty_title')}>{t('relationships.contacts_empty_sub')}</Empty>}
+      {open && <Contact contact={open} onClose={() => setOpen(null)} />}
+      {form && (
+        <FormSheet topic="contacts" title={t('relationships.new_contact')} onClose={() => setForm(false)} onSave={(v) => change('POST', '/relationships/contact/{u}', v)} fields={[
+          [{ name: 'name', type: 'title', label: t('relationships.form_name_placeholder'), required: true }],
+          [
+            { name: 'relationship_type', label: t('relationships.type'), options: TYPES.map((key) => [key, t(`relationships.type_${key}`)]) },
+            { name: 'birthday', type: 'date', label: t('relationships.form_birthday') },
+          ],
+          [{ name: 'notes', type: 'long', rows: 2, label: t('relationships.form_notes') }],
+        ]} />
+      )}
+    </Page>
   )
 }

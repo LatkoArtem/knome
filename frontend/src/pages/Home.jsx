@@ -1,428 +1,121 @@
 import { useEffect, useState } from 'react'
-import { Home as HomeIcon, ShoppingCart, UtensilsCrossed, Plus, X, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useStore } from '../store'
-import { api, sendChange } from '../api'
-import { isoDay, weekDates } from '../dates'
-import { shortDate } from '../format'
-import Tick from '../components/Tick'
+import { isoDay, monday, weekDates } from '../dates'
+import { dayName } from '../format'
+import { change, useAnswer } from '../records'
+import PanelPage, { Later, listOf } from '../components/Panels'
+import { FormSheet } from '../components/Sheet'
+import { Failed, Row, Rows, Skeleton, Tick } from '../components/ui'
 
-const TASK_CATEGORIES = ['cleaning', 'maintenance', 'garden', 'appliances', 'other']
-const TASK_FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']
-const SHOP_CATEGORIES  = ['produce', 'dairy', 'meat', 'bakery', 'household', 'hygiene', 'other']
-
+const CHORES = ['cleaning', 'maintenance', 'garden', 'appliances', 'other']
+const FREQUENCY = ['weekly', 'daily', 'biweekly', 'monthly', 'quarterly', 'yearly']
+const GOODS = ['produce', 'dairy', 'meat', 'bakery', 'household', 'hygiene', 'other']
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
-function getWeekStart() {
-  const today = new Date()
-  const day = today.getDay() || 7
-  const mon = new Date(today)
-  mon.setDate(today.getDate() - day + 1)
-  return isoDay(mon)
-}
-
-function dueDateColor(nextDue) {
-  if (!nextDue) return 'text-zinc-500'
-  const today = isoDay()
-  if (nextDue < today) return 'text-red-400'
-  const soon = new Date()
-  soon.setDate(soon.getDate() + 3)
-  if (nextDue <= isoDay(soon)) return 'text-amber-400'
-  return 'text-emerald-400'
-}
-
-/* ─── Tasks Tab ─────────────────────────────────────────────────── */
-function TasksTab({ userId }) {
-  const { t } = useTranslation()
-  const [tasks, setTasks]       = useState([])
-  const [overdue, setOverdue]   = useState(0)
-  const [showForm, setShowForm] = useState(false)
-  const [name, setName]         = useState('')
-  const [category, setCategory] = useState('cleaning')
-  const [frequency, setFreq]    = useState('monthly')
-  const [saving, setSaving]     = useState(false)
-
-  const load = () => {
-    api(`/household/tasks/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setTasks(d.tasks); setOverdue(d.overdue) } })
-      .catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const save = async () => {
-    if (!name.trim() || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/household/task/${userId}`, { name: name.trim(), category, frequency })
-    setSaving(false)
-    if (!ok) return
-    setName(''); setShowForm(false)
-    load()
-  }
-
-  const markDone = async (task) => {
-    if (await sendChange('PATCH', `/household/task/${task.id}/done?frequency=${task.frequency}`)) load()
-  }
-
-  const del = async (id) => {
-    if (await sendChange('DELETE', `/household/task/${id}`)) load()
-  }
-
-  return (
-    <div className="space-y-4">
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="card text-center py-4">
-          <p className="text-2xl font-bold text-zinc-100">{tasks.length}</p>
-          <p className="text-2xs text-zinc-500 mt-1">{t('home.stat_total')}</p>
-        </div>
-        <div className="card text-center py-4">
-          <p className={`text-2xl font-bold ${overdue > 0 ? 'text-red-400' : 'text-zinc-100'}`}>{overdue}</p>
-          <p className="text-2xs text-zinc-500 mt-1">{t('home.stat_overdue')}</p>
-        </div>
-        <div className="card text-center py-4">
-          <p className="text-2xl font-bold text-emerald-400">
-            {tasks.filter(t => t.last_done === isoDay()).length}
-          </p>
-          <p className="text-2xs text-zinc-500 mt-1">{t('home.stat_done_today')}</p>
-        </div>
-      </div>
-
-      {/* Add button */}
-      <div className="flex justify-end">
-        <button onClick={() => setShowForm(v => !v)} className="btn-primary text-sm">
-          <Plus className="w-4 h-4" /> {t('home.btn_add_task')}
-        </button>
-      </div>
-
-      {/* Add form */}
-      {showForm && (
-        <div className="card p-4 space-y-3">
-          <p className="font-medium text-sm text-zinc-200">{t('home.task_form_title')}</p>
-          <input aria-label={t('home.task_name_placeholder')}
-            value={name} onChange={e => setName(e.target.value)}
-            placeholder={t('home.task_name_placeholder')}
-            className="input w-full text-sm"
-            onKeyDown={e => e.key === 'Enter' && save()}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_category')}</label>
-              <select aria-label={t('home.task_category')} value={category} onChange={e => setCategory(e.target.value)} className="input w-full text-sm">
-                {TASK_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.cat_${c}`)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-2xs text-zinc-500 mb-1 block">{t('home.task_frequency')}</label>
-              <select aria-label={t('home.task_frequency')} value={frequency} onChange={e => setFreq(e.target.value)} className="input w-full text-sm">
-                {TASK_FREQUENCIES.map(f => <option key={f} value={f}>{t(`home.freq_${f}`)}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="flex gap-2 justify-end">
-            <button onClick={() => setShowForm(false)} className="btn-ghost text-sm">{t('home.btn_cancel')}</button>
-            <button onClick={save} disabled={saving} className="btn-primary text-sm">
-              {saving ? t('home.btn_saving') : t('home.task_btn_save')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Task list */}
-      {tasks.length === 0 ? (
-        <div className="card text-center py-10">
-          <HomeIcon className="w-8 h-8 text-zinc-700 mx-auto mb-2" />
-          <p className="text-zinc-400 font-medium text-sm">{t('home.tasks_empty_title')}</p>
-          <p className="text-zinc-600 text-xs mt-1">{t('home.tasks_empty_sub')}</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {tasks.map(task => {
-            const color = dueDateColor(task.next_due)
-            const today = isoDay()
-            const isOverdue = task.next_due && task.next_due < today
-            return (
-              <div key={task.id} className="card px-4 py-3 flex items-center gap-3 group">
-                <Tick label={task.name} onClick={() => markDone(task)} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-zinc-200">{task.name}</p>
-                  <p className="text-2xs text-zinc-600">
-                    {t(`home.cat_${task.category}`)} · {t(`home.freq_${task.frequency}`)}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className={`text-xs font-medium ${color}`}>
-                    {isOverdue ? t('home.overdue') : shortDate(task.next_due)}
-                  </p>
-                  {task.last_done && (
-                    <p className="text-2xs text-zinc-600">{t('home.last_done')}: {shortDate(task.last_done)}</p>
-                  )}
-                </div>
-                <button onClick={() => del(task.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: task.name })}><X className="w-4 h-4" /></button>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ─── Shopping Tab ──────────────────────────────────────────────── */
-function ShoppingTab({ userId }) {
-  const { t } = useTranslation()
-  const [toBuy, setToBuy]       = useState([])
-  const [bought, setBought]     = useState([])
-  const [showForm, setShowForm] = useState(false)
-  const [name, setName]         = useState('')
-  const [quantity, setQty]      = useState('1')
-  const [category, setCategory] = useState('other')
-  const [regular, setRegular]   = useState(false)
-  const [saving, setSaving]     = useState(false)
-
-  const load = () => {
-    api(`/household/shopping/${userId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setToBuy(d.to_buy); setBought(d.bought) } })
-      .catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const save = async () => {
-    if (!name.trim() || saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/household/shopping/${userId}`, { name: name.trim(), category, quantity, regular })
-    setSaving(false)
-    if (!ok) return
-    setName(''); setQty('1'); setRegular(false); setShowForm(false)
-    load()
-  }
-
-  const markBought = async (id) => {
-    if (await sendChange('PATCH', `/household/shopping/${id}/bought`)) load()
-  }
-
-  const unmark = async (id) => {
-    if (await sendChange('PATCH', `/household/shopping/${id}/unmark`)) load()
-  }
-
-  const del = async (id) => {
-    if (await sendChange('DELETE', `/household/shopping/${id}`)) load()
-  }
-
-  const clearBought = async () => {
-    if (await sendChange('DELETE', `/household/shopping/${userId}/clear-bought`)) load()
-  }
-
-  const ShopItem = ({ item, isBought }) => (
-    <div className={`card px-4 py-3 flex items-center gap-3 group ${isBought ? 'opacity-50' : ''}`}>
-      <Tick label={item.name} done={isBought} onClick={() => isBought ? unmark(item.id) : markBought(item.id)} />
-      <div className="flex-1 min-w-0">
-        <p className={`text-sm font-medium text-zinc-200 ${isBought ? 'line-through' : ''}`}>{item.name}</p>
-        <p className="text-2xs text-zinc-600">
-          {item.quantity !== '1' && <span>{item.quantity} · </span>}
-          {t(`home.shop_cat_${item.category}`)}
-          {item.regular && ` · ${t('home.item_regular')}`}
-        </p>
-      </div>
-      <button onClick={() => del(item.id)} className="btn-icon shrink-0" aria-label={t('action.delete', { name: item.name })}><X className="w-4 h-4" /></button>
-    </div>
-  )
-
-  return (
-    <div className="space-y-4">
-      {/* Stats row */}
-      <div className="flex items-center justify-between">
-        <div className="flex gap-4">
-          <span className="text-sm text-zinc-400">{t('home.shop_to_buy')}: <span className="font-semibold text-zinc-200">{toBuy.length}</span></span>
-          <span className="text-sm text-zinc-500">{t('home.shop_bought')}: {bought.length}</span>
-        </div>
-        <div className="flex gap-2">
-          {bought.length > 0 && (
-            <button onClick={clearBought} className="btn-ghost text-xs flex items-center gap-1.5">
-              <Trash2 className="w-3 h-3" /> {t('home.shop_clear')}
-            </button>
-          )}
-          <button onClick={() => setShowForm(v => !v)} className="btn-primary text-sm">
-            <Plus className="w-4 h-4" /> {t('home.btn_add_item')}
-          </button>
-        </div>
-      </div>
-
-      {/* Add form */}
-      {showForm && (
-        <div className="card p-4 space-y-3">
-          <p className="font-medium text-sm text-zinc-200">{t('home.item_form_title')}</p>
-          <div className="flex gap-2">
-            <input aria-label={t('home.item_name_placeholder')}
-              value={name} onChange={e => setName(e.target.value)}
-              placeholder={t('home.item_name_placeholder')}
-              className="input flex-1 text-sm"
-              onKeyDown={e => e.key === 'Enter' && save()}
-            />
-            <input aria-label={t('home.item_qty')}
-              value={quantity} onChange={e => setQty(e.target.value)}
-              placeholder={t('home.item_qty')}
-              className="input w-20 text-sm"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <select value={category} aria-label={t('home.task_category')} onChange={e => setCategory(e.target.value)} className="input text-sm flex-1">
-              {SHOP_CATEGORIES.map(c => <option key={c} value={c}>{t(`home.shop_cat_${c}`)}</option>)}
-            </select>
-            <label className="flex items-center gap-2 text-sm text-zinc-400 cursor-pointer shrink-0">
-              <input type="checkbox" checked={regular} onChange={e => setRegular(e.target.checked)} className="w-5 h-5 accent-blue-500" />
-              {t('home.item_regular')}
-            </label>
-          </div>
-          <div className="flex gap-2 justify-end">
-            <button onClick={() => setShowForm(false)} className="btn-ghost text-sm">{t('home.btn_cancel')}</button>
-            <button onClick={save} disabled={saving} className="btn-primary text-sm">
-              {saving ? t('home.btn_saving') : t('home.item_btn_save')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* To buy */}
-      {toBuy.length === 0 && bought.length === 0 ? (
-        <div className="card text-center py-10">
-          <ShoppingCart className="w-8 h-8 text-zinc-700 mx-auto mb-2" />
-          <p className="text-zinc-400 font-medium text-sm">{t('home.shop_empty_title')}</p>
-          <p className="text-zinc-600 text-xs mt-1">{t('home.shop_empty_sub')}</p>
-        </div>
-      ) : (
-        <>
-          {toBuy.length > 0 && (
-            <div className="space-y-2">
-              {toBuy.map(item => <ShopItem key={item.id} item={item} isBought={false} />)}
-            </div>
-          )}
-          {bought.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-2xs text-zinc-600 font-medium uppercase tracking-wider px-1">{t('home.shop_bought')} ({bought.length})</p>
-              {bought.map(item => <ShopItem key={item.id} item={item} isBought />)}
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  )
-}
-
-/* ─── Meals Tab ──────────────────────────────────────────────────── */
-function MealsTab({ userId }) {
+/* The dishes of this week. The button appears after a change */
+function Meals() {
   const { t, i18n } = useTranslation()
-  const weekStart = getWeekStart()
-  const [plan, setPlan] = useState({
-    monday: '', tuesday: '', wednesday: '', thursday: '',
-    friday: '', saturday: '', sunday: '', prep_notes: ''
-  })
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved]   = useState(false)
+  const week = monday(isoDay())
+  const answer = useAnswer(`/household/meal-plan/{u}?week_start=${week}`)
+  const [typed, setTyped] = useState({})
+  const [saved, setSaved] = useState(false)
+  useEffect(() => { if (saved) { const timer = setTimeout(setSaved, 2500, false); return () => clearTimeout(timer) } }, [saved])
+  if (!answer) return answer === null ? <Skeleton heights={[400]} /> : <Failed onAgain={() => window.location.reload()} />
 
-  useEffect(() => {
-    api(`/household/meal-plan/${userId}?week_start=${weekStart}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setPlan(prev => ({ ...prev, ...d })) })
-      .catch(() => {})
-  }, [userId])
-
-  const savePlan = async () => {
-    setSaving(true)
-    const ok = await sendChange('PUT', `/household/meal-plan/${userId}`, { week_start: weekStart, ...plan })
-    setSaving(false)
-    if (!ok) return
+  const value = (key) => typed[key] ?? answer[key] ?? ''
+  const field = (key) => ({ value: value(key), onChange: (e) => setTyped((v) => ({ ...v, [key]: e.target.value })) })
+  const save = async (e) => {
+    e.preventDefault()
+    const plan = Object.fromEntries([...DAYS, 'prep_notes'].map((key) => [key, value(key)]))
+    if (!await change('PUT', '/household/meal-plan/{u}', { week_start: week, ...plan })) return
+    setTyped({})
     setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
   }
-
-  const update = (day, val) => setPlan(prev => ({ ...prev, [day]: val }))
-
-  const dates = weekDates(weekStart, i18n.language)
-
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-zinc-500">{t('home.meals_week')}: <span className="text-zinc-300">{weekStart}</span></p>
-        <button onClick={savePlan} disabled={saving} className="btn-primary text-sm">
-          {saving ? t('home.btn_saving') : saved ? t('home.meals_saved') : t('home.meals_btn_save')}
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <form onSubmit={save}>
+      <div className="card rows overflow-hidden">
         {DAYS.map((day, i) => (
-          <div key={day} className="card p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-zinc-200">{t(`home.day_${day}`)}</p>
-              <p className="text-2xs text-zinc-600">{dates[i]}</p>
-            </div>
-            <textarea aria-label={t('home.meals_placeholder')}
-              value={plan[day]}
-              onChange={e => update(day, e.target.value)}
-              placeholder={t('home.meals_placeholder')}
-              rows={3}
-              className="input w-full text-sm resize-none"
-            />
-          </div>
+          <label key={day} className="row focus-within:bg-fill/50">
+            <span className="w-24 shrink-0"><span className="block text-sm font-semibold">{t(`home.day_${day}`)}</span><span className="block text-xs text-dim">{weekDates(week, i18n.language)[i]}</span></span>
+            <input {...field(day)} type="text" placeholder={t('home.meals_placeholder')} className="flex-1 min-w-0 focus:outline-none" />
+          </label>
         ))}
+        <label className="block px-4 py-2.5 focus-within:bg-fill/50">
+          <span className="block text-sm font-semibold">{t('home.prep_notes')}</span>
+          <textarea {...field('prep_notes')} rows={2} placeholder={t('home.prep_notes_placeholder')} className="block w-full mt-0.5 resize-none focus:outline-none" />
+        </label>
       </div>
-
-      {/* Prep notes */}
-      <div className="card p-4 space-y-2">
-        <p className="text-sm font-medium text-zinc-200">{t('home.prep_notes')}</p>
-        <textarea aria-label={t('home.prep_notes_placeholder')}
-          value={plan.prep_notes}
-          onChange={e => update('prep_notes', e.target.value)}
-          placeholder={t('home.prep_notes_placeholder')}
-          rows={2}
-          className="input w-full text-sm resize-none"
-        />
-      </div>
-    </div>
+      <button type="submit" disabled={!Object.keys(typed).length} className="btn-solid w-full mt-3 min-h-11">{t(saved ? 'home.meals_saved' : 'home.meals_btn_save')}</button>
+    </form>
   )
 }
-
-/* ─── Main Page ──────────────────────────────────────────────────── */
-const TABS = ['tasks', 'shopping', 'meals']
-const TAB_ICONS = { tasks: HomeIcon, shopping: ShoppingCart, meals: UtensilsCrossed }
 
 export default function Home() {
   const { t } = useTranslation()
-  const userId = useStore(s => s.userId)
-  const [tab, setTab] = useState('tasks')
+  const [form, setForm] = useState(null)
+  const chores = useAnswer('/household/tasks/{u}')
+  const shopping = useAnswer('/household/shopping/{u}')
+  const today = isoDay()
+
+  const choreList = listOf(chores, chores?.tasks, (rows) => (
+    <Rows>
+      {rows.map((chore) => {
+        const late = chore.next_due && chore.next_due < today
+        const done = chore.last_done === today
+        return (
+          <Row key={chore.id} record={{ id: chore.id, name: chore.name }} title={chore.name} sub={[t(`home.cat_${chore.category}`, chore.category), t(`home.freq_${chore.frequency}`, chore.frequency)].join(', ')}
+            valueSub={<span className={late ? 'font-semibold text-bad' : ''}>{done ? t('home.stat_done_today') : late ? t('home.overdue') : dayName(chore.next_due)}</span>}
+            lead={<Tick label={t('today.finish', { name: chore.name })} done={done} onClick={() => change('PATCH', `/household/task/${chore.id}/done?frequency=${chore.frequency}`)} />} />
+        )
+      })}
+    </Rows>
+  ))
+
+  const item = (thing) => (
+    <Row key={thing.id} record={{ id: thing.id, name: thing.name }} title={<span className={thing.is_bought ? 'line-through text-dim' : ''}>{thing.name}</span>}
+      sub={[t(`home.shop_cat_${thing.category}`, thing.category), thing.regular && t('home.item_regular').toLowerCase()].filter(Boolean).join(', ')} valueSub={thing.quantity !== '1' && thing.quantity}
+      lead={<Tick label={t('home.buy', { name: thing.name })} done={thing.is_bought} onClick={() => change('PATCH', `/household/shopping/${thing.id}/${thing.is_bought ? 'unmark' : 'bought'}`)} />} />
+  )
+  const shoppingList = listOf(shopping, shopping && [...shopping.to_buy, ...shopping.bought], () => {
+    const { to_buy: needed, bought } = shopping
+    return (
+      <>
+        <Rows>{needed.map(item)}</Rows>
+        {bought.length > 0 && (
+          <Later title={t('home.shop_bought')} action={<button type="button" onClick={() => change('DELETE', '/household/shopping/{u}/clear-bought')} className="btn-text">{t('home.shop_clear')}</button>}>
+            <Rows>{bought.map(item)}</Rows>
+          </Later>
+        )}
+      </>
+    )
+  })
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-semibold text-zinc-100">{t('home.title')}</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">{t('home.subtitle')}</p>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex gap-1 bg-zinc-900 rounded-xl p-1 border border-white/[0.06]">
-        {TABS.map(t2 => {
-          const Icon = TAB_ICONS[t2]
-          return (
-            <button
-              key={t2}
-              onClick={() => setTab(t2)}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all ${
-                tab === t2 ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {t(`home.tab_${t2}`)}
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Content */}
-      {tab === 'tasks'    && <TasksTab userId={userId} />}
-      {tab === 'shopping' && <ShoppingTab userId={userId} />}
-      {tab === 'meals'    && <MealsTab userId={userId} />}
-    </div>
+    <>
+      <PanelPage topic="home" title={t('home.title')} sub={t('home.subtitle')} panels={[
+        { key: 'chores', title: t('home.tab_tasks'), add: () => setForm('chore'), empty: [t('home.tasks_empty_title'), t('home.tasks_empty_sub')], body: choreList },
+        { key: 'shopping', title: t('home.tab_shopping'), add: () => setForm('item'), empty: [t('home.shop_empty_title'), t('home.shop_empty_sub')], body: shoppingList },
+        { key: 'meals', title: t('home.tab_meals'), body: <Meals /> },
+      ]} />
+      {form === 'chore' && (
+        <FormSheet topic="home" title={t('home.task_form_title')} onClose={() => setForm(null)} onSave={(v) => change('POST', '/household/task/{u}', v)} fields={[
+          [{ name: 'name', type: 'title', label: t('home.task_name_placeholder'), required: true }],
+          [
+            { name: 'frequency', label: t('home.task_frequency'), options: FREQUENCY.map((key) => [key, t(`home.freq_${key}`)]) },
+            { name: 'category', label: t('home.task_category'), options: CHORES.map((key) => [key, t(`home.cat_${key}`)]) },
+          ],
+        ]} />
+      )}
+      {form === 'item' && (
+        <FormSheet topic="home" title={t('home.item_form_title')} onClose={() => setForm(null)} onSave={(v) => change('POST', '/household/shopping/{u}', { ...v, quantity: v.quantity || '1' })} fields={[
+          [{ name: 'name', type: 'title', label: t('home.item_name_placeholder'), required: true }],
+          [
+            { name: 'quantity', label: t('home.item_qty'), value: '1' },
+            { name: 'category', label: t('home.task_category'), options: GOODS.map((key) => [key, t(`home.shop_cat_${key}`)]) },
+            { name: 'regular', type: 'switch', label: t('home.item_regular'), value: false },
+          ],
+        ]} />
+      )}
+    </>
   )
 }

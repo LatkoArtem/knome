@@ -24,6 +24,12 @@ _DOMAIN_KEYWORDS = {
 }
 
 
+def _hours(hours) -> str:
+    """5.4 as 5 h 24 min, the way the pages write it."""
+    whole, minutes = divmod(round(float(hours) * 60), 60)
+    return say(f"{whole} год", f"{whole} h") + (say(f" {minutes} хв", f" {minutes} min") if minutes else "")
+
+
 def _detect_domains(text: str) -> list[str]:
     text_lower = text.lower()
     return [d for d, kws in _DOMAIN_KEYWORDS.items() if any(k in text_lower for k in kws)]
@@ -47,8 +53,8 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
             sleep = health.get("last_sleep", 0)
             insights.append({
                 "text": say(
-                    f"Ніч була {sleep} год сну. Зосередитися може бути важче, тож зроби коротку сесію замість довгої.",
-                    f"You slept {sleep} h. It may be harder to focus, so a short study session is better than a long one.",
+                    f"Сон минулої ночі: {_hours(sleep)}. Зосередитися може бути важче, тож зроби коротку сесію замість довгої.",
+                    f"You slept {_hours(sleep)}. It may be harder to focus, so a short study session is better than a long one.",
                 ),
                 "domains": ["health", "learning"], "type": "pattern", "priority": 1,
             })
@@ -73,8 +79,8 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
             h = p.split(":")[1]
             insights.append({
                 "text": say(
-                    f"Ніч була {h[:-1]} год сну. Подивись, чи вплине це сьогодні на навчання й настрій.",
-                    f"You slept {h[:-1]} h. See whether it changes your studies and mood today.",
+                    f"Сон минулої ночі: {_hours(h[:-1])}. Подивись, чи вплине це сьогодні на навчання й настрій.",
+                    f"You slept {_hours(h[:-1])}. See whether it changes your studies and mood today.",
                 ),
                 "domains": ["health", "learning"], "type": "pattern", "priority": 2,
             })
@@ -96,8 +102,8 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
             sleep_quality = say("добре" if avg_sleep >= 7 else "недостатньо", "good" if avg_sleep >= 7 else "too little")
             insights.append({
                 "text": say(
-                    f"За тиждень: сон у середньому {avg_sleep} год ({sleep_quality}), навчання {total_min} хв.",
-                    f"This week: {avg_sleep} h of sleep on average ({sleep_quality}), {total_min} min of study.",
+                    f"За тиждень: сон у середньому {_hours(avg_sleep)} ({sleep_quality}), навчання {total_min} хв.",
+                    f"This week: {_hours(avg_sleep)} of sleep on average ({sleep_quality}), {total_min} min of study.",
                 ),
                 "domains": ["health", "learning"], "type": "correlation", "priority": 3,
             })

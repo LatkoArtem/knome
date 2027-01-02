@@ -34,7 +34,7 @@ from api.goals import router as goals_router
 from api.networth import router as networth_router
 from api.home import router as home_router
 from api.trips import router as trips_router
-from api.today import router as today_router
+from api.records import router as records_router
 from triggers import engine as trigger_engine
 
 logging.basicConfig(
@@ -75,7 +75,7 @@ app.include_router(chat_router)  # checks the token itself: a browser cannot sen
 
 # Everything below holds personal data. `authorize` lets a caller reach only their own.
 for private_router, prefix in (
-    (today_router, "/api"),
+    (records_router, "/api"),
     (monobank_router, "/api"),
     (learning_router, "/api"),
     (finance_router, "/api"),

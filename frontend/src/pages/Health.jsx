@@ -1,224 +1,32 @@
-import { useEffect, useState } from 'react'
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useStore } from '../store'
-import { api, sendChange } from '../api'
-import { shortDate } from '../format'
-import { IllustrationHealth } from '../components/Illustrations'
+import { number, words } from '../format'
+import { change } from '../records'
+import { FormSheet } from '../components/Sheet'
+import TopicPage from '../components/Topic'
+import { AddButton } from '../components/ui'
 
-/* Styled range slider — accent color via inline style on track fill */
-function Slider({ label, value, onChange, min = 1, max = 10, thumbColor = '#4C82FF' }) {
-  const pct = ((value - min) / (max - min)) * 100
-  const trackStyle = {
-    background: `linear-gradient(to right, ${thumbColor} ${pct}%, #262B3D ${pct}%)`,
-  }
+/* One evening form for both pages: the sleep, the mood and the energy are one record */
+export function Checkin({ topic, onClose }) {
+  const { t } = useTranslation()
+  const ten = (value) => `${number(value)} / 10`
+  const rate = { type: 'range', min: 1, max: 10, step: 1, value: 7, say: ten }
   return (
-    <div>
-      <div className="flex items-center justify-between mb-2.5">
-        <span className="text-sm font-medium text-zinc-300">{label}</span>
-        <span className="text-sm font-bold text-zinc-100 tabular-nums">
-          {value}<span className="text-zinc-500 font-normal text-xs">/{max}</span>
-        </span>
-      </div>
-      <input aria-label={label}
-        type="range" min={min} max={max} value={value}
-        onChange={e => onChange(Number(e.target.value))}
-        style={trackStyle}
-        className="w-full cursor-pointer"
-      />
-      <div className="flex justify-between text-2xs text-zinc-700 mt-1">
-        <span>{min}</span><span>{max}</span>
-      </div>
-    </div>
+    <FormSheet topic={topic} title={t('health.checkin_title')} onClose={onClose} onSave={(v) => change('POST', '/health-domain/checkin/{u}', v)} fields={[
+      [{ name: 'sleep_hours', label: t('health.sleep_label'), type: 'range', min: 0, max: 12, step: 0.5, value: 7, say: (v) => words('sleep', v * 60) }],
+      [{ ...rate, name: 'mood', label: t('health.mood_label') }, { ...rate, name: 'energy', label: t('health.energy_label') }],
+      [{ name: 'notes', label: t('health.notes_label'), type: 'long', placeholder: t('health.notes_placeholder') }],
+    ]} />
   )
 }
 
-/* ═══════════════════════════════════════════════════════════ */
 export default function Health() {
   const { t } = useTranslation()
-  const userId = useStore((s) => s.userId)
-  const [data,   setData]   = useState(null)
-  const [sleep,  setSleep]  = useState(7)
-  const [mood,   setMood]   = useState(7)
-  const [energy, setEnergy] = useState(7)
-  const [notes,  setNotes]  = useState('')
-  const [saving, setSaving] = useState(false)
-  const [saved,  setSaved]  = useState(false)
-
-  const load = () => {
-    if (!userId) return
-    api(`/health-domain/summary/${userId}`)
-      .then(r => r.ok ? r.json() : null).then(setData).catch(() => {})
-  }
-  useEffect(() => { load() }, [userId])
-
-  const saveCheckin = async () => {
-    if (saving) return
-    setSaving(true)
-    const ok = await sendChange('POST', `/health-domain/checkin/${userId}`, { sleep_hours: sleep, mood, energy, notes })
-    setSaving(false)
-    if (!ok) return
-    setSaved(true); setNotes('')
-    setTimeout(() => setSaved(false), 3000)
-    load()
-  }
-
-  const sleepStatus = sleep < 6
-    ? { text: t('health.sleep_low'), c: 'text-red-400' }
-    : sleep < 7
-      ? { text: t('health.sleep_ok'), c: 'text-amber-400' }
-      : { text: t('health.sleep_great'), c: 'text-emerald-400' }
-
-  const sleepPct = Math.min((sleep / 12) * 100, 100)
-  const sleepTrack = {
-    background: `linear-gradient(to right, #4C82FF ${sleepPct}%, #262B3D ${sleepPct}%)`,
-  }
-
+  const [form, setForm] = useState(false)
   return (
-    <div className="page">
-      <div className="mb-6">
-        <h1 className="page-title">{t('health.title')}</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">{t('health.subtitle')}</p>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
-
-        {/* ── Check-in form ── */}
-        <div className="card p-5 lg:row-span-3">
-          <div className="flex items-center gap-2 mb-5">
-            <h2 className="text-sm font-semibold text-zinc-200">{t('health.checkin_title')}</h2>
-          </div>
-
-          <div className="space-y-6">
-            {/* Sleep */}
-            <div>
-              <div className="flex items-center justify-between mb-2.5">
-                <span className="text-sm font-medium text-zinc-300">{t('health.sleep_label')}</span>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-zinc-100 tabular-nums">
-                    {sleep}<span className="text-zinc-500 font-normal text-xs">{t('health.stat_unit_h')}</span>
-                  </span>
-                  <span className={`text-2xs font-semibold px-1.5 py-0.5 rounded-full bg-zinc-800 ${sleepStatus.c}`}>
-                    {sleepStatus.text}
-                  </span>
-                </div>
-              </div>
-              <input type="range" min={0} max={12} step={0.5} value={sleep} aria-label={t('health.sleep_label')}
-                onChange={e => setSleep(Number(e.target.value))}
-                style={sleepTrack} className="w-full cursor-pointer" />
-              <div className="flex justify-between text-2xs text-zinc-700 mt-1"><span>0</span><span>12{t('health.stat_unit_h')}</span></div>
-            </div>
-
-            <Slider label={t('health.mood_label')} value={mood}   onChange={setMood}    />
-            <Slider label={t('health.energy_label')} value={energy} onChange={setEnergy}  />
-
-            <div>
-              <label className="block text-sm font-medium text-zinc-300 mb-2">{t('health.notes_label')}</label>
-              <textarea aria-label={t('health.notes_label')} value={notes} onChange={e => setNotes(e.target.value)} rows={3}
-                placeholder={t('health.notes_placeholder')}
-                className="input" />
-            </div>
-
-            <button onClick={saveCheckin} disabled={saving} className="btn-primary w-full py-2.5">
-              {saving ? (
-                <span className="flex items-center gap-2 justify-center">
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  {t('health.btn_saving')}
-                </span>
-              ) : saved
-                ? <span className="text-emerald-300">{t('health.btn_saved')}</span>
-                : t('health.btn_save')
-              }
-            </button>
-          </div>
-        </div>
-
-        {/* ── Stats ── */}
-        <div className="card p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <h2 className="text-sm font-semibold text-zinc-200">{t('health.stats_title')}</h2>
-          </div>
-          {data ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { label: t('health.stat_mood'),    value: data.avg_mood_7d,                        unit: '/10',  color: 'text-zinc-50', bg: 'bg-rose-500/8' },
-                { label: t('health.stat_sleep'),   value: data.avg_sleep_7d,                        unit: t('health.stat_unit_h'),    color: 'text-zinc-50', bg: 'bg-blue-500/8' },
-                { label: t('health.stat_checkin'), value: data.checkin_count,                       unit: '', color: 'text-zinc-50', bg: 'bg-emerald-500/8' },
-                { label: t('health.stat_cal'),     value: data.avg_calories_7d?.toFixed(0) || '—', unit: t('health.unit_kcal'), color: 'text-zinc-50', bg: 'bg-amber-500/8' },
-              ].map(({ label, value, unit, color, bg }) => (
-                <div key={label} className={`${bg} rounded-xl p-3.5 border border-white/[0.04]`}>
-                  <p className="text-2xs text-zinc-500 mb-2">{label}</p>
-                  <p className={`text-2xl font-bold ${color} leading-none`}>
-                    {value ?? '—'}
-                    {value != null && value !== '—' && <span className="text-xs font-normal text-zinc-600 ml-0.5">{unit}</span>}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state py-4">
-              <IllustrationHealth />
-              <p className="empty-state-title">{t('health.empty_title')}</p>
-              <p className="empty-state-sub">{t('health.empty_sub')}</p>
-            </div>
-          )}
-        </div>
-
-        {/* ── Trend chart ── */}
-        {data?.recent_checkins?.length > 1 && (
-          <div className="card p-5">
-            <p className="section-label mb-4">{t('health.trend_title')}</p>
-            <ResponsiveContainer width="100%" height={140}>
-              <LineChart
-                data={[...data.recent_checkins].reverse().map(c => ({
-                  date: shortDate(c.date),
-                  mood: c.mood,
-                  sleep: c.sleep_hours,
-                }))}
-                margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
-              >
-                <XAxis dataKey="date" tick={{ fill: '#8D95B3', fontSize: 12 }} tickLine={false} axisLine={false} />
-                <YAxis domain={[0, 10]} tick={{ fill: '#8D95B3', fontSize: 12 }} tickLine={false} axisLine={false} />
-                <Tooltip
-                  contentStyle={{ background: '#151a28', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 8, fontSize: 12 }}
-                  labelStyle={{ color: '#B3B9CF' }}
-                  cursor={{ stroke: 'rgba(255,255,255,0.06)' }}
-                />
-                <Legend wrapperStyle={{ fontSize: 12, color: '#8D95B3', paddingTop: 8 }} />
-                <Line connectNulls type="monotone" dataKey="mood"  stroke="#D9822B" strokeWidth={2} dot={{ r: 3, fill: '#D9822B', strokeWidth: 0 }} name={t('health.stat_mood')} />
-                <Line connectNulls type="monotone" dataKey="sleep" stroke="#4C82FF" strokeWidth={2} dot={{ r: 3, fill: '#4C82FF', strokeWidth: 0 }} name={t('health.chart_sleep')} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-
-        {/* ── History ── */}
-        <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-white/[0.06] flex items-center justify-between">
-            <p className="section-label">{t('health.history_title')}</p>
-            <span className="text-2xs text-zinc-600 tabular-nums">{data?.checkin_count ?? 0}</span>
-          </div>
-          {data?.recent_checkins?.length ? (
-            <ul className="divide-y divide-white/[0.04]">
-              {data.recent_checkins.slice(0, 6).map((c, i) => (
-                <li key={i} className="flex items-center justify-between px-5 py-3 hover:bg-zinc-800/20 transition-colors">
-                  <span className="text-xs text-zinc-500 tabular-nums shrink-0">{shortDate(c.date)}</span>
-                  <div className="flex items-center gap-3 text-xs font-medium">
-                    {c.sleep_hours != null && <span className="text-zinc-300">{t('health.stat_sleep')} {c.sleep_hours}{t('health.stat_unit_h')}</span>}
-                    {c.mood != null && <span className="text-zinc-300">{t('health.stat_mood')} {c.mood}</span>}
-                    {c.energy != null && <span className="text-zinc-300">{t('health.energy_label')} {c.energy}</span>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-5 py-8 text-center text-sm text-zinc-600">
-              {t('health.history_empty')}
-            </p>
-          )}
-        </div>
-
-      </div>
-    </div>
+    <>
+      <TopicPage topic="health" metrics={['mood', 'energy', 'calories']} empty="health.empty" action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>} />
+      {form && <Checkin topic="health" onClose={() => setForm(false)} />}
+    </>
   )
 }

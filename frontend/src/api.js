@@ -40,11 +40,11 @@ export async function api(path, options = {}) {
   return fresh ? send(fresh) : res
 }
 
-/* Every change of a record goes through here. False means that nothing was saved: SaveError in App.jsx says so,
+/* Every change of a record goes through here. False means that nothing was saved: Toast.jsx says so,
    and the page must keep what was typed. */
 export async function sendChange(method, path, body) {
   useStore.setState({ saveFailed: false })
-  const res = await api(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await api(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: method === 'DELETE' })
     .catch(() => null)
   if (!res?.ok) useStore.setState({ saveFailed: true })
   return Boolean(res?.ok)

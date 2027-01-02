@@ -19,15 +19,15 @@ export default class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center min-h-screen px-6 text-center">
-          <h2 className="text-lg font-semibold text-zinc-100 mb-2">
+          <h2 className="text-xl font-bold mb-2">
             {i18n.t('error.title')}
           </h2>
-          <p className="text-sm text-zinc-400 mb-6 max-w-xs">
+          <p className="text-sm text-dim mb-6 max-w-xs">
             {this.state.error?.message || i18n.t('error.unknown')}
           </p>
           <button
             onClick={() => { this.setState({ hasError: false, error: null }); window.location.href = import.meta.env.BASE_URL }}
-            className="btn-primary"
+            className="btn-solid"
           >
             {i18n.t('error.back')}
           </button>

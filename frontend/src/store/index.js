@@ -3,6 +3,15 @@ import { persist } from 'zustand/middleware'
 
 const MAX_MESSAGES = 100
 
+/* What belongs to one account and is never kept in the browser */
+const EMPTY = {
+  data: null, // the records of two months, see records.js
+  dataFailed: false,
+  hidden: [], // records that are being deleted
+  toast: null, // { id, name } of the last deleted record
+  choices: {}, // the chosen segments of the pages
+}
+
 export const useStore = create(
   persist(
     (set) => ({
@@ -17,13 +26,14 @@ export const useStore = create(
       saveFailed: false,
       language: globalThis.navigator?.language?.startsWith('uk') ? 'ua' : 'en', // the first visit, then the saved choice
       isDemo: false, // the account of the demo button: invented data
-      answers: 0, // grows after every answer, so the numbers next to the chat are asked for again
+      answers: 0, // grows after every answer and every saved change, so the numbers are asked for again
+      ...EMPTY,
 
       setAuth: ({ user_id, token, email = null, name, isDemo = false }) => set((s) => ({
         userId: user_id, token, userEmail: email, userName: name, isDemo,
-        messages: s.userId === user_id ? s.messages : [],
+        messages: s.userId === user_id ? s.messages : [], ...EMPTY,
       })),
-      clearSession: () => set({ userId: null, token: null, userEmail: null, userName: null, messages: [], streamingContent: '', isLoading: false }),
+      clearSession: () => set({ userId: null, token: null, userEmail: null, userName: null, messages: [], streamingContent: '', isLoading: false, ...EMPTY }),
       setMessages: (messages) => set({ messages }),
       addMessage: (msg) => set((s) => ({
         messages: [...s.messages, msg].slice(-MAX_MESSAGES),
