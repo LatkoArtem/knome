@@ -106,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 483 backend tests and 28 frontend tests. One backend test takes the list of routes from the running app and calls every private one without a token and as another user. Another starts the server the way the live demo does. The rest cover sessions, the chat in both languages, the reading of messages, the forecast, the reminders and the formulas. The frontend tests check the numbers and sentences on the cards, the words after numbers, the texts of both languages and the session in the browser. The tests use a temporary database and do not go to the internet. GitHub Actions runs them and publishes the demo.
+There are 484 backend tests and 28 frontend tests. One backend test takes the list of routes from the running app and calls every private one without a token and as another user. Another starts the server the way the live demo does. The rest cover sessions, the chat in both languages, the reading of messages, the forecast, the reminders and the formulas. The frontend tests check the numbers and sentences on the cards, the words after numbers, the texts of both languages and the session in the browser. The tests use a temporary database and do not go to the internet. GitHub Actions runs them and publishes the demo.
 
 - Checked live: the demo and the local app, all pages, in Chrome on a desktop and a phone screen, in both languages. The answers came from the built-in rules.
 - Checked on a local stub: answers from a model and the import from Monobank.

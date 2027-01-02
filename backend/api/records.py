@@ -35,16 +35,12 @@ class RecordChange(BaseModel):
     notes: str | None = Field(None, max_length=4000)
 
 
-CAN_BE_UNKNOWN = {"sleep_hours", "mood", "energy", "calories"}
-
-
 @router.patch("/record/{record_id}")
 async def change_record(record_id: str, body: RecordChange):
     fields = body.model_dump(exclude_unset=True)
     if "calories" in fields and fields["calories"] is None and "name" in fields:  # like a new record without calories
         fields["calories"] = (await nutrition_of(fields["name"], fields["name"]) or {}).get("calories")
-    unknown = {field for field, value in fields.items() if value is None}
-    if not unknown <= CAN_BE_UNKNOWN or not q.change_record(record_id, fields):
+    if not q.change_record(record_id, fields):
         raise HTTPException(status_code=422, detail="This record does not have such a field")
     return {"ok": True}
 

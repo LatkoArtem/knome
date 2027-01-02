@@ -56,7 +56,7 @@ const FORMS = {
     topic: 'workout', title: 'workout.form_title', path: '/workout/session/{u}',
     fields: (t, record) => [
       [
-        { name: 'duration', type: 'range', label: t('workout.duration_label'), min: 5, max: 180, step: 5, value: 45, say: (v) => words('workout', v) },
+        { name: 'duration', type: 'range', label: t('workout.duration_label'), min: 5, max: 180, step: 5, ...(record ? { optional: true } : { value: 45 }), say: (v) => words('workout', v) },
         !record && { name: 'rating', type: 'range', label: t('workout.rating_label'), min: 0, max: 5, step: 1, value: 0, say: (v) => (v ? `${v} / 5` : t('workout.no_rating')) },
       ],
       [

@@ -89,13 +89,15 @@ EDITABLE = {
     "LearningSession": {"duration"},
     "WorkoutSession": {"duration", "notes"},
 }
+CAN_BE_UNKNOWN = {"CheckIn": {"sleep_hours", "mood", "energy"}, "FoodEntry": {"calories"}, "WorkoutSession": {"duration"}}
 
 
 def change_record(record_id: str, fields: dict) -> bool:
-    """False if a record of this kind does not have one of the fields."""
+    """False if a record of this kind does not have one of the fields, or cannot be without it."""
     conn = get_connection()
     [[kind]] = _query_all(conn, "MATCH (:User)-[]->(n) WHERE n.id = $id RETURN label(n)", {"id": record_id})
-    if not fields or not fields.keys() <= EDITABLE.get(kind, set()):
+    unknown = {field for field, value in fields.items() if value is None}
+    if not fields or not fields.keys() <= EDITABLE.get(kind, set()) or not unknown <= CAN_BE_UNKNOWN.get(kind, set()):
         return False
     conn.execute(
         f"MATCH (n:{kind} {{id: $id}}) SET " + ", ".join(f"n.{field} = ${field}" for field in fields), {"id": record_id, **fields}

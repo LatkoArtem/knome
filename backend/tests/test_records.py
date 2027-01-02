@@ -83,6 +83,21 @@ def test_a_record_is_corrected_by_its_owner(person, stranger):
     assert (after["FoodEntry"][0]["name"], after["FoodEntry"][0]["calories"] > 50) == ("борщ 300 г", True)
 
 
+def test_a_workout_without_a_duration_stays_without_it(person):
+    q.add_workout_session(person.id, notes="пробіг 5 км")
+    q.add_learning_session(person.id, 40, "SQL")
+    records = _records(person)["records"]
+    [run], [study] = records["WorkoutSession"], records["LearningSession"]
+    answers = [
+        person.client.patch(f"/api/record/{record['id']}", json={"duration": None, **more}, headers=person.headers).status_code
+        for record, more in ((run, {"notes": "парк"}), (study, {}))
+    ]
+    assert answers == [200, 422]  # the minutes of learning are always known
+    after = _records(person)["records"]
+    assert after["WorkoutSession"] == [{**run, "notes": "парк"}] and "duration" not in run
+    assert after["LearningSession"] == [study]
+
+
 def test_the_form_saves_only_what_was_named(person):
     assert person.post("/api/health-domain/checkin/{id}", {"sleep_hours": 7.5}).status_code == 200
     [night] = _records(person)["records"]["CheckIn"]
