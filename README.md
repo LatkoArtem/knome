@@ -9,7 +9,7 @@ A personal assistant you write to like a friend: "spent 250 on groceries", "slep
 
 **[Open the live demo](https://latkoartem.github.io/knome/)**: press "Try the demo", then one of the examples under the field. The records in it are invented.
 
-<img src="assets/screens/today.webp" alt="The main screen: the message spent 250 on groceries is saved, the money card is lit and shows 22,022 UAH with a mark plus 250. Next to it are sleep, mood, study, workouts and tasks, and a list of the latest records" width="100%">
+<img src="assets/screens/today.webp" alt="The main screen: the message spent 250 on groceries is saved, the money card is lit and shows 21,551 UAH with a mark plus 250. Next to it are sleep, mood, study, workouts and tasks, and a list of the latest records" width="100%">
 
 It works without a language model: built-in rules read the messages and write the answers. If [Ollama](https://ollama.com) runs on the same computer, a local model writes the answers about learning, money, health and general questions. This mode is tested only against a stub so far.
 
@@ -20,8 +20,9 @@ It works without a language model: built-in rules read the messages and write th
 
 ## What you can do with it
 
-- Save an expense, a night, a workout, a task or a learning session with one message, or fill in a form on its page. Every record can be deleted, and the deletion can be undone.
-- See a day, a week or a month of money, sleep, mood, food, study, workouts and tasks on one chart, with sentences under it that are counted only from your records: "Most of it went on food: 2,944 UAH, 73%."
+- Save an expense, a night, a meal, a workout, a task or a learning session with one message, or fill in a form on its page. "Spent 250 on groceries, slept 7 hours, ran 5 km" makes three records.
+- Correct a record: a tap on an expense, a night, a meal, a workout or a learning session opens its form. Every record can be deleted, and the deletion can be undone.
+- See a day, a week or a month of money, sleep, mood, food, study, workouts and tasks on one chart, with sentences under it that are counted only from your records: "Most of it went on food: 2,141 UAH, 96%."
 - Ask "How much did I spend?" and get the total of the month by category. Each currency has its own total.
 - Set a monthly limit for a category and see how much of it is spent.
 - See the next 30 days of spending. Monthly payments are found by their name and stand on their dates, the rest is the average of the same weekday. The page also shows how wrong the method was on your own past months.
@@ -31,7 +32,7 @@ It works without a language model: built-in rules read the messages and write th
 
 There are also pages for a journal, goals, contacts, career, subscriptions, net worth, home and trips. The interface follows the light or dark theme of the device.
 
-<img src="assets/screens/money.webp" alt="The money page: 4,041 UAH in a week as a chart by day, three sentences about the week, spending by category and the limits of the month, one of them passed by 99 UAH" width="100%">
+<img src="assets/screens/money.webp" alt="The money page: 2,228 UAH in a week as a chart by day, three sentences about the week, spending by category and the limits of the month with the sum that is left in each" width="100%">
 
 <img src="assets/screens/phone.webp" alt="Three phone screens: the start page with the demo button, the main screen after a saved expense, and the money page" width="100%">
 
@@ -62,7 +63,7 @@ flowchart LR
 
 [docs/architecture.md](docs/architecture.md) follows one message from the browser to the database and explains the access rules and the formulas.
 
-**The live demo** runs the whole server inside the browser tab, so nothing you write leaves it, and closing the tab deletes the records. Four things are different there: there is no language model, no scheduled reminders, no request limit and no search in Open Food Facts. `frontend/src/browser/bridge.py` lists every replaced part.
+**The live demo** runs the whole server inside the browser tab, so nothing you write leaves it, and closing or reloading the tab deletes the records. Four things are different there: there is no language model, no scheduled reminders, no request limit and no search in Open Food Facts. `frontend/src/browser/bridge.py` lists every replaced part.
 
 **On your computer** the records stay with you, with two exceptions. When you log a food that is not in the built-in table, its name goes to [Open Food Facts](https://world.openfoodfacts.org) to find the calories: at most three words, and nothing else from the message. If you connect Monobank, the server asks the bank for your statement.
 
@@ -105,7 +106,7 @@ cd ../frontend
 npm test
 ```
 
-There are 394 backend tests and 20 frontend tests. One backend test takes the list of routes from the running app and calls every private one without a token and as another user. Another starts the server the way the live demo does. The rest cover sessions, the chat in both languages, the reading of messages, the forecast, the reminders and the formulas. The frontend tests check the numbers and sentences on the cards, the texts of both languages and the session in the browser. The tests use a temporary database and do not go to the internet. GitHub Actions runs them and publishes the demo.
+There are 483 backend tests and 28 frontend tests. One backend test takes the list of routes from the running app and calls every private one without a token and as another user. Another starts the server the way the live demo does. The rest cover sessions, the chat in both languages, the reading of messages, the forecast, the reminders and the formulas. The frontend tests check the numbers and sentences on the cards, the words after numbers, the texts of both languages and the session in the browser. The tests use a temporary database and do not go to the internet. GitHub Actions runs them and publishes the demo.
 
 - Checked live: the demo and the local app, all pages, in Chrome on a desktop and a phone screen, in both languages. The answers came from the built-in rules.
 - Checked on a local stub: answers from a model and the import from Monobank.
@@ -117,9 +118,10 @@ The forecast is only a little better than a plain daily average: on invented rec
 
 - The rules look at words, not at the meaning. A plan, a wish, a denial or a question, like "I want to buy a laptop for $1000", is not saved as an expense, but an unusual phrase can still be read wrong. The answer always shows what was saved.
 - Goals, tasks, contacts, achievements and journal entries are found by keywords alone, so a question with such a word can be saved too: "What is my life goal?" becomes a goal.
-- One message saves one expense and goes to one area. "spent 100 on coffee and 200 on a taxi" saves the coffee, and the answer says so. The chat knows "yesterday" and "the day before yesterday", but no other dates.
-- Money is never converted. The limits, the charts and the forecast count only the currency you use most.
-- Calories are a rough estimate: without grams in the message a portion is usually 200 g.
+- One message saves one expense. "spent 100 on coffee and 200 on a taxi" saves the coffee, and the answer says so. The chat knows "yesterday" and "the day before yesterday", but no other dates.
+- A number without a currency is hryvnias, and "$30" is saved in dollars. There is no setting for another main currency. Money is never converted: the limits, the charts and the forecast count only the currency you use most.
+- Calories are a rough estimate for cooked food: without grams in the message a portion is usually 200 g. A food that Knome does not know stays without calories and does not count.
+- Tasks, goals, contacts and the other records of the inner pages can be deleted, but not corrected.
 - One server process only: Kuzu lets a single process open the database. Kuzu itself is no longer developed, so its version is fixed in `requirements.txt`.
 - The records and the Monobank token are stored without encryption.
 - Reminders for a user who is offline wait in the memory of the server and disappear when it restarts.
