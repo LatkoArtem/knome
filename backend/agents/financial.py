@@ -42,7 +42,7 @@ _LAST = re.compile(
     rf"\b(?:(?:ви|по)?трат[иі](?:в|ла|ли)|(?:за|с|о)плати(?:в|ла|ли)|spent|paid)\b(?:[^.,;!?\n]*[^\W\d])?(?<!\sза)(?<!\sfor)\s+({_NUMBER}){_ENDS}",
     re.I,
 )
-_MONEY = rf"{_NUMBER}\s*{_CURRENCY}|{_CURRENCY}\s*{_NUMBER}"
+MONEY = rf"{_NUMBER}\s*{_CURRENCY}|{_CURRENCY}\s*{_NUMBER}"
 
 
 def _month_start() -> str:
@@ -57,7 +57,7 @@ def _to_float(number: str) -> float:
 
 def _amounts(text: str) -> list[re.Match]:
     """Sums of money in the order of the message."""
-    found = list(re.finditer(_MONEY, text, re.I))
+    found = list(re.finditer(MONEY, text, re.I))
     if not found and _SPENT_RE.search(text):
         # "spent 250 on groceries": no currency means hryvnia. "spent 2 hours on..." is not money
         first = re.search(rf"{_SPENT}\s+(?:(?:{DAY_WORDS}|about|around|десь|приблизно|майже)\s+)?({_NUMBER})(?=\s+{_ON}\s)", text, re.I)
@@ -96,7 +96,7 @@ def _spending(text: str) -> str:
 def _description(text: str) -> str:
     """What the money went on: the words after the verb, or before it, without the amount, the day and the preposition."""
     message, amounts = text, _amounts(text)
-    if len(amounts) == 1 and not re.search(_MONEY, text, re.I):  # "купив хліб за 42" reads like "купив хліб за 42 uah"
+    if len(amounts) == 1 and not re.search(MONEY, text, re.I):  # "купив хліб за 42" reads like "купив хліб за 42 uah"
         text = f"{text[:amounts[0].end()]} uah{text[amounts[0].end():]}"
     if len(amounts) > 1:  # "coffee for 60 and tea for 40": only the first one is saved
         first, second = amounts[:2]
@@ -105,7 +105,7 @@ def _description(text: str) -> str:
     before, after = _SPENT_RE.split(text, maxsplit=1)
     before = re.sub(r"\b(?:я|ми|також|ще|щойно|нарешті|i|we|also|just|finally|have)\b|['’]ve\b", " ", before, flags=re.I)
     for part in (after, before):
-        part = re.sub(rf"(?:{_ON}\s+)?(?:{_MONEY})|^\s*{_NUMBER}(?=\s+{_ON}\s)|{DAY_WORDS}", " ", part, flags=re.I)
+        part = re.sub(rf"(?:{_ON}\s+)?(?:{MONEY})|^\s*{_NUMBER}(?=\s+{_ON}\s)|{DAY_WORDS}", " ", part, flags=re.I)
         for sentence in re.split(r"[.!?\n](?=\s|$)", part):
             sentence = re.sub(rf"^\W*{_ON}\s|\s(?:{_ON}|and|і|й|та)\W*$", " ", f" {sentence} ", flags=re.I)
             sentence = re.sub(r"\s+(?=[,;:])", "", " ".join(sentence.split())).strip(" ,.:;!-")
@@ -132,7 +132,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         desc, when = _description(spending), day(fact)
         category, _, _ = await classify(f"{_SPENT_RE.search(spending).group()} {desc}", amount)
         add_transaction(user_id, amount, currency, category, desc, date=when)
-        money = f"{amount:.2f}".removesuffix(".00")
+        money = grouped(amount, 0 if amount == int(amount) else 2)
         saved = say(f"Записав: {money} {currency}, {category}.{day_note(when)}", f"Saved: {money} {currency}, {category_name(category)}.{day_note(when)}")
         if len(_amounts(fact)) > 1:
             saved += say(

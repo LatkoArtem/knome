@@ -310,13 +310,30 @@ _DEFAULT_PORTIONS: dict[str, int] = {
 
 _PORTION_BY_STEM = {_stems(name): grams for name, grams in _DEFAULT_PORTIONS.items()}
 
+# One piece where a portion is not one: "3 cookies", "2 шматки хліба"
+_PIECES: dict[str, int] = {
+    "bread": 30, "хліб": 30, "cookies": 12, "печиво": 12, "nuts": 5, "горіхи": 5, "peanut": 1, "арахіс": 1, "chips": 2, "чіпси": 2,
+    "chocolate": 10, "шоколад": 10, "cheese": 25, "сир": 25, "potato": 100, "картопля": 100, "tomato": 100, "помідор": 100,
+    "cucumber": 100, "огірок": 100, "carrot": 70, "морква": 70, "pepper": 150, "перець": 150, "onion": 100, "цибуля": 100, "grape": 5, "виноград": 5, "orange": 150, "апельсин": 150, "мандарин": 70, "pear": 170, "груша": 170,
+    "strawberry": 12, "полуниця": 12, "суниця": 12, "avocado": 150, "авокадо": 150, "котлета": 80, "вареники": 20,
+    "burger": 200, "гамбургер": 200, "sushi": 25, "суші": 25, "rolls": 25, "роли": 25,
+}
+_PIECE_BY_STEM = _PORTION_BY_STEM | {_stems(name): grams for name, grams in _PIECES.items()}
+_NUMBERS = {"half": 0.5, "пів": 0.5, "two": 2, "два": 2, "дві": 2, "three": 3, "три": 3, "four": 4, "чотири": 4, "five": 5, "п'ять": 5}
+_COUNT = re.compile(rf"(?<![\d.,])([1-9]\d?(?:[.,]\d)?)(?![\d.,%]|\s*(?:%|(?:ml|мл|l|л|kg|кг|cm|см)\b))|\b({'|'.join(_NUMBERS)})\b")
+_SLICE = re.compile(r"\b(?:slice|piece|шмат|скибк|кус)")
+
 
 def estimate_portion(food_name: str, text: str) -> int:
-    """Estimate portion size in grams from text. Defaults to 200g."""
+    """Estimate portion size in grams from text: the weight, the number of pieces, or else a usual portion, 200 g by default."""
     m = re.search(r"(\d+)\s*(?:г\b|гр\b|грам|g\b|gram)", text.lower())
     if m:
         return int(m.group(1))
-    return _find(_PORTION_BY_STEM, _DISH_SPLIT.split(food_name)[0]) or 200
+    food = _DISH_SPLIT.split(food_name.lower())[0]
+    if count := _COUNT.search(food):
+        piece = _find(_PIECE_BY_STEM, food) or (100 if _SLICE.search(food) else 200)
+        return round(piece * (_NUMBERS[count[2]] if count[2] else float(count[1].replace(",", "."))))
+    return _find(_PORTION_BY_STEM, food) or 200
 
 
 async def nutrition_of(name: str, text: str = "") -> Optional[dict]:

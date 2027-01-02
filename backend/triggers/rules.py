@@ -15,7 +15,7 @@ from graph.queries import (
     days_ago,
     in_main_currency,
 )
-from lang import count, counted, say
+from lang import count, counted, grouped, say
 from llm.client import llm_respond
 
 logger = logging.getLogger(__name__)
@@ -129,8 +129,8 @@ async def rule_spending_anomaly(user_id: str) -> Optional[str]:
     name = ctx.get("user", {}).get("name", "")
     name_part = f", {name}" if name else ""
     fallback = say(
-        f"Привіт{name_part}. Сьогодні витрачено {today_total:.0f} {currency}, щонайменше вдвічі більше, ніж зазвичай за день.",
-        f"Hi{name_part}. You spent {today_total:.0f} {currency} today, at least twice your usual day.",
+        f"Привіт{name_part}. Сьогодні витрачено {grouped(today_total)} {currency}, щонайменше вдвічі більше, ніж зазвичай за день.",
+        f"Hi{name_part}. You spent {grouped(today_total)} {currency} today, at least twice your usual day.",
     )
     return await _llm_or(
         "You are Knome. The user spent 2x their daily average today. Send a brief, non-judgmental check-in.",

@@ -33,10 +33,10 @@ def decimal(value: float) -> str:
     return say(text.replace(".", ","), text)
 
 
-def grouped(value: float) -> str:
+def grouped(value: float, digits: int = 0) -> str:
     """12 500 in Ukrainian and 12,500 in English."""
-    text = f"{value:,.0f}"
-    return say(text.replace(",", "\u00a0"), text)
+    text = f"{value:,.{digits}f}"
+    return say(text.replace(",", "\u00a0").replace(".", ","), text)
 
 
 def lasting(minutes: float) -> str:

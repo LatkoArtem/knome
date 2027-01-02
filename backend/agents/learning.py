@@ -149,7 +149,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             review_info = f" Next review of «{topic}» in {days} day(s)."
 
         saved = say(
-            f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)} Так тримати!",
+            f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)}",
             f"Saved: {minutes} min of study{estimated}. Topic: {topic or 'not given'}.{day_note(when)}",
         )
         topic_str = f" on «{topic}»" if topic else ""

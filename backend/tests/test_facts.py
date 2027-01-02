@@ -149,6 +149,51 @@ def test_an_event_that_is_not_clear_is_named(person):
     assert [t["description"] for t in _records(person)["Transaction"]] == ["продукти"]
 
 
+@pytest.mark.parametrize("message, tasks, other", [
+    # the examples under the field, in one message
+    ("витратив 250 на продукти, задача: подзвонити в банк", ["подзвонити в банк"], {"Transaction": "продукти"}),
+    ("spent 250 on groceries, task: call the bank", ["call the bank"], {"Transaction": "groceries"}),
+    ("задача: подзвонити в банк, витратив 250 на продукти", ["подзвонити в банк"], {"Transaction": "продукти"}),
+    ("задача: здати звіт завтра. Задача: помити авто, спав 7 годин", ["здати звіт завтра", "помити авто"], {"CheckIn": None}),
+    ("Привіт! Задача: купити хліб", ["купити хліб"], {}),
+    ("spent 250 on groceries, need to buy milk", [], {"Transaction": "groceries", "ShoppingItem": "milk"}),
+    # a task keeps its own words
+    ("task: call the bank, high priority", ["call the bank, high priority"], {}),
+    ("task: go to the shop, buy milk and bread", ["go to the shop, buy milk and bread"], {}),
+    ("task: sleep 8 hours, gym 40 min", ["sleep 8 hours, gym 40 min"], {}),
+])
+def test_a_task_next_to_a_record_is_a_task(person, message, tasks, other):
+    answer = person.ask(message)[0]
+    records = _records(person)
+    assert sorted(t["title"] for t in records.pop("Task", [])) == sorted(tasks) and all(f"«{title}»" in answer for title in tasks)
+    assert {kind: row.get("description") or row.get("name") for kind, [row] in records.items()} == other
+
+
+@pytest.mark.parametrize("message, name, unsaved", [
+    ("витратив 250 на продукти, подзвонив мамі", "продукти", "подзвонив мамі"),
+    ("подзвонив мамі, витратив 250 на продукти", "продукти", "подзвонив мамі"),
+    ("spent 250 on groceries, idea: new app", "groceries", "idea: new app"),
+    ("spent 250 on groceries and cleaned the kitchen", "groceries", "cleaned the kitchen"),
+    ("spent 250 on groceries, grateful for the sun", "groceries", "grateful for the sun"),
+    ("витратив 250 на таксі, взяв парасолю", "таксі", "взяв парасолю"),
+    # it is still about the purchase
+    ("купила хліба, масла, приправ, огірків і слив за 250 грн", "хліба, масла, приправ, огірків і слив", None),
+    ("bought a table for 250 UAH, made in Italy", "a table, made in Italy", None),
+    ("витратив 250 на вечерю, продукти: сир, хліб", "вечерю, продукти: сир, хліб", None),
+    ("spent 250 on milk, dried fruit and eggs", "milk, dried fruit and eggs", None),
+])
+def test_words_about_something_else_are_not_the_name_of_an_expense(person, message, name, unsaved):
+    answer = person.ask(message)[0]
+    assert [t["description"] for t in _records(person)["Transaction"]] == [name]
+    assert f"Не записано: «{unsaved}»" in answer if unsaved else "Не записано" not in answer
+
+
+def test_words_next_to_a_learning_session_or_a_task_are_named_too(person):
+    study, task = person.ask("вивчав SQL 40 хв, подзвонив мамі", "подзвонив мамі, задача: здати звіт")
+    assert "Тема: SQL" in study and "Не записано: «подзвонив мамі»" in study
+    assert "«здати звіт»" in task and "Не записано: «подзвонив мамі»" in task
+
+
 # ── A finished task ──────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("tasks, report, closed", [

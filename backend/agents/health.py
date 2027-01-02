@@ -1,7 +1,8 @@
 import re
 from lang import decimal, lasting, say
 from agents.duration import with_halves
-from agents.facts import day, day_note, not_saved, told
+from agents.facts import DAY_WORDS, day, day_note, not_saved, told
+from agents.financial import MONEY
 from graph.queries import add_checkin, add_food_entry, average, days_ago, get_recent_checkins
 from llm.client import llm_respond
 from llm.prompts import HEALTH_SYSTEM
@@ -27,11 +28,13 @@ _ENERGY = r"(?:енергі\w|energy)"
 _EATEN = r"\b(?:(?:з['’ʼ]ї(?:в|ла|м)|(?:по)?ї(?:в|ла)|ate)\b|(?:їжа|food)\s*:)"
 _FOOD = re.compile(rf"{_EATEN}(.*)", re.S)
 _FACTS = re.compile(rf"{_SLEEP}|{_MOOD}|{_ENERGY}|{_EATEN}", re.I)
+# "ate pizza for 300", "з'їв піцу за 300 грн": an expense needs its own verb, so the meal is saved and the answer says it about the sum
+PRICE = re.compile(rf"\b(?:за|for)\s+({MONEY}|\d{{2,}}(?=\s*(?:$|[,.;!?\n])))", re.I)
 _MEAL = re.compile(r"\b(?:на|for)\s+(?:сніданок|обід|вечерю|breakfast|lunch|dinner)\b")
 _GRAMS = re.compile(r"\b\d+\s*(?:г|гр|грам\w*|g|grams?)\b(?:\s+of\b)?")
 # The name of a food ends at a punctuation mark or where another thought begins
 _FOOD_END = re.compile(
-    r"[,.;:!?](?=\s|$)|[()\n]|\s[-–—]\s|\b(?:"
+    r"[,.;:!?](?=\s|$)|[()\n]|\s[-–—]\s|\b(?:за|for)\s+[$€₴]?\d|\b(?:"
     r"at|in|on|by|to|from|because|but|while|when|after|before|since|so|then|that|which|today|yesterday|nothing|i|my|it|them|out|"
     r"у|в|до|бо|але|коли|після|перед|щоб|тому|потім|який|яка|яке|сьогодні|вчора|вдома|нічого|я|мій|моя|мої|його|її|їх"
     r")\b"
@@ -67,6 +70,20 @@ def _parse_score(text: str, word: str) -> int | None:
 def _parse_checkin(text: str) -> tuple[float | None, int | None, int | None]:
     """Sleep, mood and energy. None means that the message does not name it."""
     return _parse_sleep(text), _parse_score(text, _MOOD), _parse_score(text, _ENERGY)
+
+
+_SMALL_WORDS = r"\b(?:for|of|is|was|my|i|and|я|мій|моя|і|й|та|на)\b"
+
+
+def _own_words(message: str, saved: tuple) -> str:
+    """The note of a check-in: the message without the parts that say only the sleep, the mood and the energy that are saved."""
+    left = []
+    for part in re.split(r"(?<=[,.;!\n])\s+", message):
+        said = _parse_checkin(part.lower())
+        more = re.sub(rf"{_HOURS}|{_SLEEP}|{_MOOD}|{_ENERGY}|{DAY_WORDS}|{_SMALL_WORDS}|[\d\W_]", "", with_halves(part), flags=re.I)
+        if more or not any(said) or any(value not in (None, known) for value, known in zip(said, saved)):
+            left.append(part)
+    return " ".join(left).strip(" ,;")
 
 
 # "slept 7-8 hours", "спав з 23 до 7": a length is there, but not a clear one
@@ -131,31 +148,26 @@ async def _log_food(user_id: str, food_name: str, user_message: str, when: str) 
 
 
 def _log_checkin(
-    user_id: str, sleep: float | None, mood: int | None, energy: int | None, text: str, when: str
+    user_id: str, sleep: float | None, mood: int | None, energy: int | None, message: str, when: str
 ) -> tuple[str, str]:
     """Save a check-in. Returns the answer and the same facts for the model."""
     night = when or days_ago(0)
     before = next((c["sleep_hours"] for c in get_recent_checkins(user_id, since=night)
                    if c["date"][:10] == night and c["sleep_hours"] is not None), None)
-    add_checkin(user_id, sleep, mood, energy, text, date=when)
+    add_checkin(user_id, sleep, mood, energy, _own_words(message, (sleep, mood, energy)), date=when)
     short = sleep is not None and sleep < 6
     instead = say(f" замість {lasting(before * 60)}", f" instead of {lasting(before * 60)}") if before not in (None, sleep) else ""
-    parts = [
-        say(
-            "Сон: не вказано" if sleep is None else f"Сон: {lasting(sleep * 60)}{instead}" + (" (замало!)" if short else ""),
-            "Sleep: not given" if sleep is None else f"Sleep: {lasting(sleep * 60)}{instead}" + (" (too little)" if short else ""),
-        ),
-        say("Настрій: не вказано" if mood is None else f"Настрій: {mood}/10", "Mood: not given" if mood is None else f"Mood: {mood}/10"),
-        say("Енергія: не вказано" if energy is None else f"Енергія: {energy}/10", "Energy: not given" if energy is None else f"Energy: {energy}/10"),
-    ]
-    facts = []
+    parts, facts = [], []  # only what is saved: on a phone the answer about three events must fit under the cards
     if sleep is not None:
+        parts.append(say("сон", "sleep") + f" {lasting(sleep * 60)}{instead}" + (say(" (замало)", " (too little)") if short else ""))
         facts.append(f"sleep {sleep}h" + (" (insufficient, <6h)" if short else " (good)" if sleep >= 7 else ""))
     if mood is not None:
+        parts.append(say("настрій", "mood") + f" {mood}/10")
         facts.append(f"mood {mood}/10")
     if energy is not None:
+        parts.append(say("енергія", "energy") + f" {energy}/10")
         facts.append(f"energy {energy}/10")
-    return say("Записано.", "Saved.") + f"{day_note(when)}\n" + ". ".join(parts) + ".", f"Logged health check-in: {', '.join(facts)}. Saved."
+    return say("Записав", "Saved") + f": {', '.join(parts)}.{day_note(when)}", f"Logged health check-in: {', '.join(facts)}. Saved."
 
 
 def _unclear_sleep() -> str:
@@ -174,11 +186,17 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
     fact = told(text, _FACTS)
     when = day(fact)
     if is_checkin and (values := _parse_checkin(fact)) != (None, None, None):
-        saved.append(_log_checkin(user_id, *values, text, when))
+        saved.append(_log_checkin(user_id, *values, user_message, when))
         if values[0] is None and _SOME_HOURS.search(fact):
             saved.append((_unclear_sleep(), "The length of the sleep was not clear and was not saved."))
     if food_name := _parse_food_name(fact):
         saved.append(await _log_food(user_id, food_name, fact, when))
+        if price := PRICE.search(fact):
+            sum_ = price[1].upper() if price[1].isascii() else price[1]
+            saved.append((
+                say(f"Витрату не записано. Напиши окремо: «витратив {sum_} на {food_name}».", f"The expense is not saved. Write it separately: «spent {sum_} on {food_name}»."),
+                "The price was not saved as an expense.",
+            ))
     if saved:
         fallback = "\n".join(answer for answer, _ in saved)
         action = " ".join(facts for _, facts in saved)
