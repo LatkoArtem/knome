@@ -77,9 +77,18 @@ export function Rows({ limit = Infinity, className = '', children }) {
   )
 }
 
+/* It is hidden until it is needed, see .bin in index.css */
+export function Bin({ id, name }) {
+  const { t } = useTranslation()
+  return (
+    <button type="button" onClick={() => remove(id, name)} aria-label={t('action.delete', { name })} title={t('action.delete', { name })}
+      className="bin btn-icon hover:text-bad"><Trash2 className="w-[1.125rem] h-[1.125rem]" /></button>
+  )
+}
+
 /* One row. It is a link with `to`, a button that opens a sheet with `onClick`, and gets a bin with `record`: { id, name } */
 export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, record, end, label }) {
-  const { t } = useTranslation()
+  const bin = record && <Bin {...record} />
   const inside = (
     <>
       {topic ? <TopicIcon topic={topic} /> : lead}
@@ -87,6 +96,7 @@ export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, rec
         <span className="block break-words">{title}</span>
         {sub && <span className="block text-sm text-dim break-words">{sub}</span>}
       </span>
+      {!onClick && bin}
       {(value || valueSub) && (
         <span className="shrink-0 text-right tabular-nums">
           {value && <span className="block font-semibold">{value}</span>}
@@ -96,13 +106,9 @@ export function Row({ topic, lead, title, sub, value, valueSub, to, onClick, rec
       {(to || (onClick && !end)) && <ChevronRight className="chevron w-4 h-4 -mr-1 shrink-0 text-dim opacity-60" aria-hidden="true" />}
     </>
   )
-  const bin = record && (
-    <button type="button" onClick={() => remove(record.id, record.name)} aria-label={t('action.delete', { name: record.name })} title={t('action.delete', { name: record.name })}
-      className="bin btn-icon hover:text-bad"><Trash2 className="w-[1.125rem] h-[1.125rem]" /></button>
-  )
   if (to) return <li><Link to={to} className="row">{inside}</Link></li>
-  if (onClick) return <li className="flex items-center"><button type="button" onClick={onClick} aria-label={label} aria-haspopup="dialog" className="row flex-1 min-w-0">{inside}</button>{end}{bin}</li>
-  return <li className="flex items-center"><div className="row flex-1 min-w-0">{inside}</div>{end}{bin}</li>
+  if (onClick) return <li className="relative flex items-center"><button type="button" onClick={onClick} aria-label={label} aria-haspopup="dialog" className="row flex-1 min-w-0">{inside}</button>{end}{bin}</li>
+  return <li className="flex items-center"><div className="row flex-1 min-w-0">{inside}</div>{end}</li>
 }
 
 /* On a touch screen the bins are hidden until the button "Delete" is pressed. In a `quiet` list it stands under the rows */
@@ -158,12 +164,12 @@ export function useCount(value) {
   return shown
 }
 
-/* A large number with a small grey unit. `parts` come from format.js */
+/* A large number with a small grey unit. `parts` come from format.js. A sum too long for its card leaves the unit for the next line */
 export function Figure({ parts, size = 'text-4xl', className = '' }) {
   return (
     <span className={`inline-flex flex-wrap items-baseline gap-x-1.5 font-bold tabular-nums ${size} ${className}`}>
       {parts.map(([value, unit]) => (
-        <span key={unit}>{value}<wbr />{unit && <span className="ml-1 whitespace-nowrap text-[.5em] font-semibold text-dim tracking-normal">{unit}</span>}</span>
+        <span key={unit} className="inline-flex flex-wrap items-baseline gap-x-[.15em]">{value}{unit && <span className="whitespace-nowrap text-[.5em] leading-none font-semibold text-dim tracking-normal">{unit}</span>}</span>
       ))}
     </span>
   )

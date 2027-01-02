@@ -94,7 +94,7 @@ export default function Composer({ docked }) {
     <div key={last} className={`grid grow ${docked ? 'px-4 pb-2' : 'px-4 pb-4'}`}>
       <div className="min-h-0 overflow-hidden">
         <div className={`flex items-end gap-3 rounded-2xl px-4 py-2.5 ${docked ? 'bg-card' : 'bg-fill/70'}`}>
-          <div role="log" aria-label={t('chat.title')} tabIndex={0} className="flex-1 min-w-0 max-h-48 overflow-y-auto">
+          <div role="log" aria-label={t('chat.title')} tabIndex={0} className="flex-1 min-w-0 max-h-44 overflow-y-auto">{/* a long answer ends in the middle of a line: there is more below */}
             {said && <p className="text-sm text-dim break-words line-clamp-2">{said.content}</p>}
             {answer ? <div className="font-medium break-words"><Answer>{answer}</Answer></div> : <Dots label={t('chat.writing')} />}
           </div>

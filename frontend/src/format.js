@@ -48,7 +48,7 @@ export function parts(metric, value, currency) {
 export const words = (metric, value, currency) => parts(metric, value, currency).flat().join('\u00a0').trim()
 
 /* The same in an answer of the server, which comes as plain text */
-export const unbroken = (text) => text.replace(/(\d) (?=(год|хв|ккал|h|min|kcal|UAH|USD|EUR)(?!\p{L}))/gu, '$1\u00a0')
+export const unbroken = (text) => text.replace(/(\d) (?=(год|хв|ккал|h|min|kcal|UAH|USD|EUR)(?!\p{L}))/gu, '$1\u00a0').replace(/(\d\u00a0(?:год|h)) (?=\d+\u00a0(?:хв|min)(?!\p{L}))/gu, '$1\u00a0')
 
 /* A sentence of stats.js in the language of the interface. A name or a date may end with its own dot: the sentence needs only one */
 export function sentence({ key, by, day, unit, category, name, ...rest }, currency) {

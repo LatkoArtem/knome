@@ -10,7 +10,7 @@ import Chart from '../components/Chart'
 import RecordForm, { CATEGORIES } from '../components/RecordForm'
 import { FormSheet } from '../components/Sheet'
 import TopicPage from '../components/Topic'
-import { AddButton, Bar, Editable, Figure, Row, Rows, Section } from '../components/ui'
+import { AddButton, Bar, Bin, Editable, Figure, Row, Rows, Section } from '../components/ui'
 
 /* Where the money of the period went, and other currencies apart from the total */
 function Categories({ data, view }) {
@@ -57,11 +57,11 @@ function Limits() {
             const name = catName(t, category).replace(/^./, (c) => c.toUpperCase())
             const over = spent > limit
             return (
-              <Row key={id} record={{ id, name: t('finance.limit_of', { name }) }} title={<>
-                <span className="flex gap-3 mb-1.5"><span className="flex-1 min-w-0">{name}</span><span className="tabular-nums"><b className={`font-semibold ${over ? 'text-bad' : ''}`}>{number(spent)}</b> <span className="text-sm text-dim">/ {number(limit)}</span></span></span>
+              <li key={id} className="px-4 py-2.5">
+                <div className="flex items-center gap-3 mb-1.5"><span className="flex-1 min-w-0">{name}</span><Bin id={id} name={t('finance.limit_of', { name })} /><span className="tabular-nums"><b className={`font-semibold ${over ? 'text-bad' : ''}`}>{number(spent)}</b> <span className="text-sm text-dim">/ {number(limit)}</span></span></div>
                 <Bar part={spent / limit} over={over} label={`${name}: ${number(spent)} / ${number(limit)} ${currency ?? ''}`} />
-                <span className={`block mt-1 text-xs ${over ? 'text-bad font-semibold' : 'text-dim'}`}>{t(over ? 'finance.limit_over' : 'finance.limit_left', { sum: number(Math.abs(limit - spent)) })}</span>
-              </>} />
+                <p className={`mt-1 text-xs ${over ? 'text-bad font-semibold' : 'text-dim'}`}>{t(over ? 'finance.limit_over' : 'finance.limit_left', { sum: number(Math.abs(limit - spent)) })}</p>
+              </li>
             )
           })}
           {free.length > 0 && <li><button type="button" onClick={() => setForm(true)} className="row font-semibold text-topic">{t('finance.budget_add')}</button></li>}

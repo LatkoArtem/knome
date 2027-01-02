@@ -30,7 +30,7 @@ export const CardSkeleton = ({ topic }) => (
   <div data-topic={topic} aria-hidden="true" className={CARD}>
     <CardName topic={topic} link />
     <span className="skeleton block w-3/5 h-8 mt-2 sm:mt-3 rounded-lg" />
-    <span className="block min-h-9 mt-0.5 pt-1"><span className="skeleton block w-4/5 h-3.5 rounded" /></span>
+    <span className="block min-h-9 mt-1.5 pt-0.5"><span className="skeleton block w-4/5 h-3.5 rounded" /></span>
     <span className="block mt-auto pt-2.5"><span className="skeleton block h-9 rounded" /></span>
   </div>
 )
@@ -52,24 +52,26 @@ export function TopicCard({ topic, card, currency, change, pulse, still }) {
   const count = useCount(card.value)
   const number_ = topic === 'workout' || topic === 'tasks' ? [[number(count), t(`cards.unit_${topic}`, { count: Math.round(count) })]] : parts(metric, metric === 'mood' && count !== null ? Math.round(count) : count, currency)
   const day = card.day && (card.day === isoDay() ? 'today' : 'earlier')
+  const today = () => t('cards.today', { value: words(metric, card.today, currency) })
+  const last = (usual) => (day ? [t(`cards.${topic}_${day}`, { day: weekday(card.day, 'short') }), !change && t('cards.usual', { value: usual })] : [t(`cards.${topic}_none`)])
+  // Two lines. The mark of the last message takes the first of them, and then the caption is shorter: the cards below must not move
   const caption = {
-    money: () => t('cards.money', { sum: words('spent', card.today, currency) }),
-    sleep: () => (day ? t(`cards.sleep_${day}`, { day: weekday(card.day, 'short'), usual: words('sleep', card.average) }) : t('cards.sleep_none')),
-    health: () => (day ? t(`cards.health_${day}`, { day: weekday(card.day, 'short'), usual: number(card.average, 1) }) : t('cards.health_none')),
-    learning: () => t('cards.learning', { time: words('study', card.today) }),
-    workout: () => t('cards.workout', { time: words('workout', card.minutes) }),
-    tasks: () => t('cards.tasks', { n: number(card.done) }),
-  }[topic]()
+    money: () => [!change && t('cards.days_30'), today()],
+    sleep: () => last(words('sleep', card.average)),
+    health: () => last(number(card.average, 1)),
+    learning: () => [!change && t('cards.days_7'), today()],
+    workout: () => [t('cards.days_7'), words('workout', card.minutes)],
+    tasks: () => [t('cards.days_7'), t('cards.tasks', { n: number(card.done) })],
+  }[topic]().filter(Boolean).join(', ')
   const added = change && (topic === 'workout' || topic === 'tasks' || topic === 'health' ? number(Math.abs(change)) : words(metric, Math.abs(change), currency))
   const Box = still ? 'div' : Link
 
   return (
     <Box to={still ? undefined : TOPICS[topic].to} ref={box} data-topic={topic} className={`${CARD} transition duration-150 ${still ? '' : 'active:scale-[.98]'}`}>
       <CardName topic={topic} link={!still} />
-      <Figure parts={number_} size="text-2xl" className="mt-2 sm:mt-3" />
-      {/* Two lines: what the last message has added must not move the cards below */}
-      <span className="mt-0.5 text-xs text-dim min-h-9 [text-wrap:pretty]">
-        {change && <span key={pulse} className="fade-in inline-block mr-1.5 px-1.5 rounded-full bg-topic-solid text-white font-bold tabular-nums whitespace-nowrap">{change > 0 ? '+' : '−'}{added}</span>}
+      <Figure parts={number_} size="text-2xl max-[375px]:text-[1.5rem]" className="mt-2 sm:mt-3" />
+      <span className="mt-1.5 text-xs text-dim min-h-9 [text-wrap:pretty]">
+        {change && <span key={pulse} className="fade-in block w-fit px-1.5 rounded-full bg-topic-solid text-white font-bold tabular-nums whitespace-nowrap">{change > 0 ? '+' : '−'}{added}</span>}
         {caption}
       </span>
       <span className="block mt-auto pt-2.5"><Chart mini points={card.points} height={36} max={METRICS[metric].max} line={metric === 'mood'} /></span>
@@ -105,9 +107,8 @@ export function useDescribe() {
       case 'Transaction': return { topic: 'money', title: up(record.description || catName(t, record.category)), sub: record.description ? catName(t, record.category) : '', value: `${number(record.amount, 2)} ${record.currency}` }
       case 'CheckIn': {
         const rested = record.sleep_hours != null
-        // A note with numbers is the message itself: it already has the mood and the energy
         const feels = [record.mood != null && t('record.mood', { n: record.mood }), record.energy != null && t('record.energy', { n: record.energy })].filter(Boolean)
-        return { topic: rested ? 'sleep' : 'health', title: what, sub: [...(/\d/.test(record.notes) ? [] : feels), record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
+        return { topic: rested ? 'sleep' : 'health', title: what, sub: [...feels, record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
       }
       case 'FoodEntry': return { topic: 'health', title: up(record.name), sub: what, value: record.calories == null ? '–' : words('calories', record.calories) }
       case 'LearningSession': return { topic: 'learning', title: record.topic_id || what, sub: record.topic_id ? what : '', value: words('study', record.duration) }

@@ -48,7 +48,8 @@ test('a sentence ends with one dot', async () => {
 })
 
 test('a number of an answer stays on one line with its unit', () => {
-  assert.equal(unbroken('Сон: 6 год 30 хв, 250 UAH, 3 хвилини, 2 hours'), 'Сон: 6\u00a0год 30\u00a0хв, 250\u00a0UAH, 3 хвилини, 2 hours')
+  assert.equal(unbroken('Сон: 6 год 30 хв, 250 UAH, 3 хвилини, 2 hours'), 'Сон: 6\u00a0год\u00a030\u00a0хв, 250\u00a0UAH, 3 хвилини, 2 hours')
+  assert.equal(unbroken('Study: 2 h 25 min in 3 sessions. 7 h 2 days'), 'Study: 2\u00a0h\u00a025\u00a0min in 3 sessions. 7\u00a0h 2 days')
 })
 
 test('a very large sum is short, so a card of a phone holds it', async () => {

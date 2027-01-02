@@ -34,8 +34,6 @@ const FORMS = {
       ['mood', 'energy'].map((name) => ({ name, label: t(`health.${name}_label`), type: 'range', optional: true, min: 1, max: 10, step: 1, say: ten })),
       [{ name: 'notes', label: t('health.notes_label'), type: 'long', placeholder: t('health.notes_placeholder') }],
     ],
-    // The note of a message is the message itself: its numbers are on the sliders now, the other words stay
-    start: (r) => ({ ...r, notes: (r.notes ?? '').split(/[,.;]\s+/).filter((part) => !/\d/.test(part)).join(', ') }),
     ready: (v) => [v.sleep_hours, v.mood, v.energy].some((value) => value !== null) || Boolean(v.notes.trim()),
   },
   FoodEntry: {
@@ -90,10 +88,10 @@ function CategoryHint({ description, category }) {
 /* `record`: the saved one, with its `name` for the list of deleted things. `more`: what the page adds to a new record */
 export default function RecordForm({ type, record, name, topic, more, onClose }) {
   const { t } = useTranslation()
-  const { fields, title, path, note, start = (r) => r, send = (v) => v, ready, ...form } = FORMS[type]
+  const { fields, title, path, note, send = (v) => v, ready, ...form } = FORMS[type]
   return (
     <FormSheet topic={topic ?? form.topic} title={t(record ? 'ui.edit_record' : title)} note={note && t(note)} ready={ready} onClose={onClose}
-      fields={fields(t, record).filter(Boolean)} start={record && start(record)}
+      fields={fields(t, record).filter(Boolean)} start={record}
       onSave={(v) => (record ? change('PATCH', `/record/${record.id}`, v) : change('POST', path, { ...send(v), ...more }))}>
       {(values, close) => (record
         ? <button type="button" onClick={() => { close(); remove(record.id, name) }} className="card row justify-center font-semibold text-bad">{t('ui.delete')}</button>
