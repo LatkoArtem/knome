@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { api } from '../api'
 import { useStore } from '../store'
-import { number, words } from '../format'
+import { number, unbroken, words } from '../format'
 import { useAnswer, useData } from '../records'
 import { METRICS, period } from '../stats'
 import { TOPICS } from '../topics'
@@ -64,7 +64,7 @@ export default function Dashboard() {
   }
 
   return (
-    <Page topic="overview" title={t('nav.overview')} sub={t('more.overview')} aside={<>
+    <Page topic="overview" about aside={<>
       <section className="card p-5 text-center" data-topic={LEVEL[burnout?.level]}>
         <h2 className="text-lg font-semibold">{t('dashboard.burnout_title')}</h2>
         {burnout ? (
@@ -74,13 +74,13 @@ export default function Dashboard() {
               <p className="absolute inset-x-0 bottom-0"><Figure parts={[[number(burnout.score), t('unit.of_hundred')]]} size="text-3xl" /></p>
             </div>
             <p className="mt-2 font-semibold text-topic">{t(`dashboard.burnout_${burnout.level}`)}</p>
-            {burnout.recommendations?.[0] && <p className="mt-2 text-dim">{burnout.recommendations[0]}</p>}
+            {burnout.recommendations?.[0] && <p className="mt-2 text-dim">{unbroken(burnout.recommendations[0])}</p>}
           </>
         ) : <p className="mt-2 text-dim">{t(burnout === null ? 'ui.loading' : 'dashboard.burnout_no_data')}</p>}
       </section>
       <Section title={t('dashboard.report_title')}>
         <div className="card p-4">
-          <p role="status" className={`whitespace-pre-wrap ${report ? '' : 'text-dim'}`}>{report ?? t('dashboard.report_hint')}</p>
+          <p role="status" className={`whitespace-pre-wrap ${report ? '' : 'text-dim'}`}>{report ? unbroken(report) : t('dashboard.report_hint')}</p>
           <button type="button" onClick={write} disabled={writing} className="btn-soft w-full mt-4">{t(writing ? 'dashboard.report_generating' : report ? 'dashboard.report_refresh' : 'dashboard.report_generate')}</button>
         </div>
       </Section>
@@ -91,7 +91,7 @@ export default function Dashboard() {
           <Rows>
             {insights.insights.map(({ text, domains = [] }) => {
               const topics = domains.map((domain) => TOPIC[domain]).filter(Boolean)
-              return <Row key={text} title={text} lead={<span className="flex gap-1">{topics.slice(0, 2).map((topic) => <TopicIcon key={topic} topic={topic} small />)}</span>} />
+              return <Row key={text} title={unbroken(text)} lead={<span className="flex gap-1">{topics.slice(0, 2).map((topic) => <TopicIcon key={topic} topic={topic} small />)}</span>} />
             })}
           </Rows>
         ) : <p className="card px-4 py-5 text-dim">{t('dashboard.insights_empty_title')} {t('dashboard.insights_empty_sub')}</p>}

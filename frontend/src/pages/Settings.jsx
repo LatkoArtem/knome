@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api, logout, sendChange } from '../api'
@@ -16,7 +15,6 @@ const Line = ({ title, sub, children }) => (
 
 export default function Settings() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const signOut = useSignOut()
   const { userId, userName, userEmail, isDemo, language, setLanguage } = useStore()
   const [exporting, setExporting] = useState(false)
@@ -39,11 +37,11 @@ export default function Settings() {
     setDeleting(true)
     const ok = await sendChange('DELETE', `/user/delete/${userId}`)
     setDeleting(false)
-    if (ok) { logout(); navigate('/login') }
+    if (ok) logout()
   }
 
   return (
-    <Page narrow title={t('settings.title')}>
+    <Page topic="settings" narrow>
       <div className="card flex items-center gap-4 p-4">
         <span aria-hidden="true" className="shrink-0 w-14 h-14 rounded-full bg-topic-soft text-topic text-xl font-bold flex items-center justify-center">{name[0].toUpperCase()}</span>
         <p className="min-w-0"><span className="block text-xl font-bold break-words">{name}</span><span className="block text-dim break-words">{userEmail || t(isDemo ? 'settings.demo' : 'settings.guest')}</span></p>

@@ -54,7 +54,7 @@ def test_expenses_are_saved_and_added_up(person):
         "Скільки грошей я витратив?",
     )
     assert "850" in saved
-    assert "4050 UAH" in total  # 20 USD are not added to hryvnias
+    assert "4\u00a0050 UAH" in total and "комунальні: 3\u00a0200" in total  # 20 USD are not added to hryvnias
     summary = person.get("/api/finance/summary/{id}").json()
     assert summary["by_category"] == {"комунальні": 3200, "їжа": 850}
     assert summary["total_spent"] == 4050 and len(summary["recent_transactions"]) == 3
@@ -160,7 +160,7 @@ def test_home_task_is_done_once_and_not_added_again(person):
 
 def test_checkin_is_saved_for_today(person):
     answer, greeting = person.ask("Спав 7 годин, настрій 8, енергія 6", "Привіт")
-    assert "Настрій: 8/10" in answer and "не вказано" not in answer
+    assert answer == "Записав: сон 7 год, настрій 8/10, енергія 6/10."
     assert "Ще немає чекіну" not in greeting
     summary = person.get("/api/health-domain/summary/{id}").json()
     assert (summary["avg_sleep_7d"], summary["avg_mood_7d"], summary["checkin_count"]) == (7, 8, 1)
@@ -204,6 +204,7 @@ def test_time_guessed_from_pages_is_called_a_guess(person):
     ("1.5 hours", 90), ("1,5 години", 90), ("2 години", 120), ("0.5 год", 30), ("45 хв", 45), ("30 min", 30),
     ("1 година 30 хвилин", 90), ("1h 30m", 90), ("1 hour and 15 minutes", 75), ("60-90 хв", 90),
     ("2 години тому", None), ("2 hours ago for 30 min", 30), ("2 години тому що треба", 120),
+    ("1 and a half hours", 90), ("2 hours and a half", 150), ("1 з половиною години", 90),
     ("1/2 hour", None), ("1:30 години", None), ("100 годин", None), ("біг 500 м", None), ("9" * 400 + " год", None),
 ])
 def test_minutes(text, minutes):
@@ -249,6 +250,17 @@ def test_priority_is_a_whole_word(text, priority):
     ("bench 80kg 4x5", "Тривалість: не вказано", None, None, [("bench", "80.0")]),
     ("сьогодні зробила біцепс 12,5 кг 3×12", "Тривалість: не вказано", None, None, [("біцепс", "12.5")]),
     ("вправи: планка 3×60, 40 хв", "40 хв", 40, 40, [("планка", "0.0")]),
+    ("зробив вправи 20 хв", "20 хв", 20, 20, []),
+    ("ran 5 km in 30 minutes", "30 хв", 30, 30, []),
+    ("went for a run, 5 km", "Тривалість: не вказано", None, None, []),
+    ("пробіг 5 км за 30 хв", "30 хв", 30, 30, []),
+    ("бігав 30 хвилин", "30 хв", 30, 30, []),
+    ("swam 40 min", "40 хв", 40, 40, []),
+    ("плавала 1 годину", "60 хв", 60, 60, []),
+    ("went for a walk for 50 min", "50 хв", 50, 50, []),
+    ("пройшла 5 км", "Тривалість: не вказано", None, None, []),
+    ("cycled 15 km", "Тривалість: не вказано", None, None, []),
+    ("каталась на велосипеді 2 години", "120 хв", 120, 120, []),
 ])
 def test_workout_is_saved_as_it_was_told(person, message, answer, duration, minutes_this_week, exercises):
     assert answer in person.ask(message)[0]
@@ -312,14 +324,63 @@ def test_examples_of_the_english_interface_work(person):
     ("slept badly, worked 10 hours", (None, None, None)),
     ("спав 7 год 30 хв", (7.5, None, None)),
     ("спав з 23 до 7", (None, None, None)),
+    # the minutes are not lost
+    ("slept 6h30m", (6.5, None, None)), ("slept 7h15m, mood 8", (7.25, 8, None)), ("slept 6h30", (6.5, None, None)),
+    ("slept 6:30", (6.5, None, None)), ("спав 6:30", (6.5, None, None)), ("slept 7 and a half hours", (7.5, None, None)),
+    ("slept 7 hours and a half", (7.5, None, None)), ("спав 7 з половиною годин", (7.5, None, None)),
+    ("slept 7 hours and 30 minutes", (7.5, None, None)), ("slept 8 and mood 7", (8, 7, None)),
+    # not one length, or not a length at all
+    ("slept 7-8 hours, mood 8", (None, 8, None)), ("slept 7 or 8 hours", (None, None, None)), ("спав 7 і 30 хв", (None, None, None)),
+    ("sleep 23:30", (None, None, None)), ("slept 23:30-7:00", (None, None, None)),
 ])
 def test_checkin_values(text, values):
     assert _parse_checkin(text) == values
 
 
+def test_unclear_night_is_asked_about_and_not_saved(person):
+    alone, with_mood = person.ask("спав 7-8 годин", "спав 7-8 годин, настрій 8")
+    assert "спав 6 год 30 хв" in alone and "не записано" in alone
+    assert "спав 6 год 30 хв" in with_mood and "настрій 8/10" in with_mood
+    [checkin] = person.get("/api/user/export/{id}").json()["records"]["CheckIn"]
+    assert (checkin.get("sleep_hours"), checkin["mood"]) == (None, 8)
+
+
+def test_a_night_has_one_length_the_last_one(person):
+    add_checkin(person.id, 5.4, 6, 5, date=_days_ago(0) + "T00:00:01+02:00")
+    add_checkin(person.id, 8, 6, 5, date=_days_ago(1) + "T07:00:00+02:00")
+    today, yesterday = person.ask("спав 7 годин, настрій 8", "вчора спав 6 год 30 хв")
+    assert "сон 7 год замість 5 год 24 хв" in today and "сон 6 год 30 хв замість 8 год" in yesterday
+    summary = person.get("/api/health-domain/summary/{id}").json()
+    assert (summary["avg_sleep_7d"], summary["avg_mood_7d"]) == (6.75, 6.5)  # the mood of a day is the mean of its records
+    report = person.post("/api/report/weekly/{id}").json()["report"]
+    assert "Середній настрій: 6,5/10. Середній сон: 6 год 45 хв." in report
+
+
+@pytest.mark.parametrize("message, note", [
+    ("спав 7 годин, настрій 8, прокидався 3 рази, снився кіт", "прокидався 3 рази, снився кіт"),
+    ("Slept 6h30m, mood is 8/10, energy 6. Woke up at 5, Anna called", "Woke up at 5, Anna called"),
+    ("вчора спав 6:30 і настрій 8", ""),
+    ("спав погано, 5 годин", "спав погано, 5 годин"),
+    ("спав 7-8 годин, настрій 8", "спав 7-8 годин"),  # it was not saved, so it stays here
+])
+def test_note_keeps_every_word_that_is_not_in_the_record_yet(person, message, note):
+    person.ask(message)
+    [checkin] = person.get("/api/user/export/{id}").json()["records"]["CheckIn"]
+    assert checkin["notes"] == note
+
+
+def test_report_writes_numbers_like_the_pages(person):
+    person.ask("витратив 2228 грн на продукти", "позаймався SQL 65 хвилин", "позаймався Python 40 хвилин")
+    report = person.post("/api/report/weekly/{id}").json()["report"]
+    assert "Витрати за тиждень: 2\u00a0228 UAH. Навчання: 1 год 45 хв за 2 заняття." in report
+    for day in (1, 2, 3, 4):
+        add_transaction(person.id, 100, "UAH", "їжа", "хліб", date=_days_ago(day))
+    assert "Сьогодні витрачено 2\u00a0228 UAH" in asyncio.run(rules.rule_spending_anomaly(person.id))
+
+
 def test_value_that_was_not_named_does_not_count(person):
     _, answer = person.ask("mood 8", "Slept 7 hours, mood 8/10")
-    assert "Енергія: не вказано" in answer
+    assert answer == "Записав: сон 7 год, настрій 8/10."  # only what was saved
     person.ask("настрій 8", "Slept 7 hours")
     saved = person.get("/api/user/export/{id}").json()["records"]["CheckIn"]
     assert [("sleep_hours" in c, "mood" in c, "energy" in c) for c in saved].count((False, True, False)) == 2
@@ -330,13 +391,13 @@ def test_value_that_was_not_named_does_not_count(person):
 
 def test_mood_alone_does_not_invent_a_sleep_problem(person):
     question = person.ask("mood 8", "mood 9", "Яке моє самопочуття?")[2]
-    assert "настрій: 8.5/10" in question and "сон: не вказано" in question
+    assert "настрій: 8,5/10" in question and "сон: не вказано" in question
     assert person.get("/api/health-domain/summary/{id}").json()["avg_sleep_7d"] is None
     burnout = person.get("/api/ml/burnout/{id}").json()
     assert (burnout["level"], burnout["factors"]) == ("low", ["no_recent_learning"])
-    assert "8.5/10" in person.ask("Покажи аналіз мого тижня")[0]
+    assert "8,5/10" in person.ask("Покажи аналіз мого тижня")[0]
     report = person.post("/api/report/weekly/{id}").json()["report"]
-    assert "8.5/10" in report and "сон" not in report.lower()
+    assert "8,5/10" in report and "сон" not in report.lower()
     assert person.get("/api/insights/{id}").status_code == 200
 
 
@@ -352,7 +413,8 @@ def test_food_calories_come_from_the_built_in_table(person, sent_out):
 @pytest.mark.parametrize("name, kcal", [
     ("банани", 89), ("apples", 52), ("boiled eggs", 155), ("chicken breast", 165), ("chicken soup", 35), ("суп гороховий", 35),
     ("каву без цукру", 2), ("coffee without sugar", 2), ("огірок", 16),
-    ("гречку з куркою", 254), ("борщ зі сметаною", 123),  # the average of the two
+    ("гречку з куркою", 128.5), ("борщ зі сметаною", 123),  # the average of the two
+    ("tuna salad", 112), ("a tuna salad", 112), ("салат із тунцем", 112), ("chicken salad", 122.5), ("caesar salad", 80),
     # a word inside another word is not that food, and the start of a name is not the food
     ("steak", None), ("eggplant", None), ("pineapple", None), ("grapefruit", None), ("час", None), ("apple pie", None),
     ("quinoa with chicken", None),
@@ -360,6 +422,43 @@ def test_food_calories_come_from_the_built_in_table(person, sent_out):
 def test_food_is_found_by_whole_words(name, kcal):
     found = _lookup_builtin(name)
     assert (found and found["calories_per_100g"]) == kcal
+
+
+@pytest.mark.parametrize("message, least, most", [
+    ("ate buckwheat", 150, 260), ("З'їв гречку", 150, 260), ("ate rice", 150, 260), ("ate oatmeal", 150, 260), ("їв вівсянку", 150, 260),
+    ("ate pasta", 220, 320), ("Ate buckwheat with chicken", 200, 320), ("ate a tuna salad", 200, 420), ("ate chicken salad", 200, 420),
+    ("їла борщ", 100, 250), ("ate cheese", 80, 200), ("ate honey", 30, 100),
+    # a number before the food counts the pieces
+    ("ate an egg", 80, 100), ("ate 2 eggs", 160, 200), ("з'їв два яйця", 160, 200), ("з'їла 3 варені яйця", 240, 300), ("ate 5 cookies", 200, 350),
+    ("ate 2 slices of bread", 130, 190), ("ate half a banana", 45, 65), ("ate 2 pizzas", 900, 1200), ("з'їв 2 шматки піци", 450, 600),
+    ("ate 2 kg of potatoes", 100, 250), ("з'їв 2 яйця 100 г", 150, 160),
+])
+def test_portion_is_what_a_person_eats(person, message, least, most):
+    person.ask(message)
+    [meal] = person.get("/api/user/export/{id}").json()["records"]["FoodEntry"]
+    assert least <= meal["calories"] <= most, meal
+
+
+@pytest.mark.parametrize("message, name, sum_", [
+    ("ate pizza for 300", "pizza", "300"), ("ate pizza for $10", "pizza", "$10"), ("з'їв піцу за 300 грн", "піцу", "300 грн"),
+    ("ate pizza for lunch", "pizza", None), ("їв борщ за 5 хвилин", "борщ", None),
+])
+def test_a_price_is_not_a_part_of_the_food(person, message, name, sum_):
+    answer = person.ask(message)[0]
+    records = person.get("/api/user/export/{id}").json()["records"]
+    assert [(meal["name"], meal["calories"] > 100) for meal in records.pop("FoodEntry")] == [(name, True)] and records == {}
+    assert ("Витрату не записано" in answer) == bool(sum_) and (not sum_ or f"«витратив {sum_} на {name}»" in answer)
+
+
+def test_unknown_calories_are_not_zero(person):
+    assert "Калорії не знайдено" in person.ask("їв шаурму")[0]
+    person.post("/api/health-domain/food/{id}", {"name": "шаурма"})
+    assert [meal.get("calories") for meal in person.get("/api/user/export/{id}").json()["records"]["FoodEntry"]] == [None, None]
+    assert person.get("/api/health-domain/summary/{id}").json()["avg_calories_7d"] is None
+    person.post("/api/health-domain/food/{id}", {"name": "гречка"})  # the form looks the food up like the chat
+    person.post("/api/health-domain/food/{id}", {"name": "кіноа", "calories": 116})
+    assert person.get("/api/health-domain/summary/{id}").json()["avg_calories_7d"] == 300
+    assert person.post("/api/health-domain/food/{id}", {"name": "", "calories": 116}).status_code == 422
 
 
 def test_unknown_food_is_looked_up_on_the_internet(person, sent_out):
@@ -373,7 +472,8 @@ def test_unknown_food_is_looked_up_on_the_internet(person, sent_out):
     "My mood is bad and food at the clinic was awful, doctor Smith says depression",
 ])
 def test_message_that_is_not_about_a_meal_stays_here(person, sent_out, message):
-    assert "Записав" not in person.ask(message)[0]
+    person.ask(message)
+    assert "FoodEntry" not in person.get("/api/user/export/{id}").json()["records"]
     summary = person.get("/api/health-domain/summary/{id}").json()
     assert (summary["avg_calories_7d"], summary["avg_mood_7d"]) == (None, 3 if "ood 3" in message else None)
     assert sent_out == []
@@ -393,12 +493,12 @@ def test_only_a_short_name_of_a_food_goes_out(person, sent_out, message, saved, 
 
 
 def test_checkin_with_a_question_is_saved(person):
-    assert "Настрій: 8/10" in person.ask("Спав 7 годин, настрій 8. Що далі?")[0]
+    assert "настрій 8/10" in person.ask("Спав 7 годин, настрій 8. Що далі?")[0]
 
 
 def test_checkin_and_meal_in_one_message_are_both_saved(person):
     answer = person.ask("Slept 7 hours, ate pizza, mood 8")[0]
-    assert "Настрій: 8/10" in answer and "Записав: pizza" in answer
+    assert "настрій 8/10" in answer and "Записав: pizza" in answer
     summary = person.get("/api/health-domain/summary/{id}").json()
     assert (summary["avg_sleep_7d"], summary["avg_mood_7d"], summary["avg_calories_7d"] > 0) == (7, 8, True)
 
@@ -662,13 +762,31 @@ def test_missing_model_is_not_asked(person, ollama, monkeypatch):
     ("витратив 300 на книгу", 300, "UAH", "книгу"),
     ("витратив 300 на курс", 300, "UAH", "курс"),
     ("bought a phone for $500, it was worth it", 500, "USD", "a phone, it was worth it"),
+    ("bought bread for 42", 42, "UAH", "bread"),
+    ("купив хліб за 42", 42, "UAH", "хліб"),
+    ("Купила 2 хліби за 42 вчора", 42, "UAH", "2 хліби"),
+    ("заплатив за каву 42", 42, "UAH", "каву"),
+    ("потратив 120 на каву", 120, "UAH", "каву"),
+    ("витратів 90 на обід", 90, "UAH", "обід"),
+    ("spent 250 on milk, bread and eggs", 250, "UAH", "milk, bread and eggs"),
     ("spent 300 on a course to learn SQL", 300, "UAH", "a course to learn SQL"),
 ])
 def test_expense_is_understood(person, message, amount, currency, description):
-    written = f"{amount:.2f}".removesuffix(".00")
+    written = f"{amount:,.2f}".removesuffix(".00").replace(",", "\u00a0").replace(".", ",")  # like on the cards: 1 200 and 100,50
     assert f": {written} {currency}, " in person.ask(message)[0]
     saved = person.get("/api/finance/summary/{id}").json()["recent_transactions"][0]
     assert (saved["amount"], saved["currency"], saved["description"]) == (amount, currency, description)
+
+
+@pytest.mark.parametrize("message, said", [
+    ("spnet 120 on cofee", "Try it like this"), ("asdf", "Try it like this"),
+    ("вытратил 120 на каву", "Спробуй так"), ("витратли 90 на обід", "витратив 90 на обід"),
+])
+def test_answer_says_that_it_did_not_understand(person, message, said):
+    english = message.isascii()
+    answer = person.ask(message, lang="en" if english else "ua")[0]
+    assert answer.startswith("I did not understand the message. Nothing was saved." if english else "Не зрозумів повідомлення. Нічого не записано.")
+    assert said in answer
 
 
 def test_question_about_money_in_english_and_time_that_is_not_money(person):
@@ -680,5 +798,5 @@ def test_question_about_money_in_english_and_time_that_is_not_money(person):
 
 def test_answer_does_not_wait_for_a_model_that_is_away(person):
     start = time.monotonic()
-    assert "Енергія: не вказано" in person.ask("Спав 7 годин, настрій 8")[0]
+    assert "Записав: сон 7 год" in person.ask("Спав 7 годин, настрій 8")[0]
     assert time.monotonic() - start < 2

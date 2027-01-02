@@ -94,6 +94,13 @@ def test_short_night_and_learning_are_linked_once(person, minutes, texts):
     assert len(tips) == len(texts) and all(any(text in tip for tip in tips) for text in texts), tips
 
 
+def test_tips_of_the_demo_are_about_the_records(server):
+    demo = server.post("/api/auth/demo", headers={"Accept-Language": "ua"}).json()
+    headers = {"Authorization": f"Bearer {demo['token']}", "Accept-Language": "ua"}
+    tips = [tip["text"] for tip in server.get(f"/api/insights/{demo['user_id']}", headers=headers).json()["insights"]]
+    assert "Сьогодні час повторити SQL." in tips and not any("Харчування" in tip or "ккал" in tip for tip in tips), tips
+
+
 def test_demo_button_gives_everybody_their_own_data(server):
     first, second = (server.post("/api/auth/demo", headers={"Accept-Language": "en"}).json() for _ in range(2))
     assert first["user_id"] != second["user_id"]
@@ -123,6 +130,10 @@ def test_sm2_schedule():
     ("магазин", "інше"), ("програму", "інше"), ("газету", "інше"), ("barber", "інше"), ("training", "інше"), ("facebook", "інше"),
     # as a bank writes it
     ("LIQPAY*ATB", "їжа"), ("shop_atb", "їжа"),
+    # every food that the app knows, and it does not take the words of the other categories
+    ("milk", "їжа"), ("bread", "їжа"), ("tea", "їжа"), ("juice", "їжа"), ("сік", "їжа"), ("яйця", "їжа"), ("сир", "їжа"), ("курку", "їжа"),
+    ("ковбаса", "їжа"), ("купив воду", "їжа"), ("bought water", "їжа"), ("paid water", "комунальні"), ("зубна паста", "здоров'я"),
+    ("apple watch", "інше"), ("кросівки", "одяг"), ("светр", "одяг"), ("a new dress", "одяг"), ("sneakers", "одяг"),
 ])
 def test_category_by_words(text, category):
     assert classify_sync(text) == category

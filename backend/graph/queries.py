@@ -4,6 +4,7 @@ from datetime import date as Date, datetime, timedelta
 from typing import Optional
 
 from graph.schema import get_connection
+from lang import grouped
 
 
 def _now() -> str:
@@ -78,6 +79,30 @@ def get_records(user_id: str, since: str) -> dict[str, list[dict]]:
         "MATCH (u:User {id: $uid})-[]->(n) WHERE n.date >= $since OR n.created_at >= $since OR n.done_at >= $since RETURN n",
         {"uid": user_id, "since": since},
     ))
+
+
+# What a person can correct in a saved record
+EDITABLE = {
+    "Transaction": {"amount", "currency", "category", "description"},
+    "CheckIn": {"sleep_hours", "mood", "energy", "notes"},
+    "FoodEntry": {"name", "calories"},
+    "LearningSession": {"duration"},
+    "WorkoutSession": {"duration", "notes"},
+}
+CAN_BE_UNKNOWN = {"CheckIn": {"sleep_hours", "mood", "energy"}, "FoodEntry": {"calories"}, "WorkoutSession": {"duration"}}
+
+
+def change_record(record_id: str, fields: dict) -> bool:
+    """False if a record of this kind does not have one of the fields, or cannot be without it."""
+    conn = get_connection()
+    [[kind]] = _query_all(conn, "MATCH (:User)-[]->(n) WHERE n.id = $id RETURN label(n)", {"id": record_id})
+    unknown = {field for field, value in fields.items() if value is None}
+    if not fields or not fields.keys() <= EDITABLE.get(kind, set()) or not unknown <= CAN_BE_UNKNOWN.get(kind, set()):
+        return False
+    conn.execute(
+        f"MATCH (n:{kind} {{id: $id}}) SET " + ", ".join(f"n.{field} = ${field}" for field in fields), {"id": record_id, **fields}
+    )
+    return True
 
 
 def delete_record(record_id: str) -> None:
@@ -328,7 +353,7 @@ def get_spending(user_id: str, since: str, currency: str = "") -> dict:
 def spending_line(spending: dict) -> str:
     """The total in words, every currency on its own: "440 UAH + 35 USD"."""
     totals = {spending["currency"]: spending["total"], **spending["other_currencies"]}
-    return " + ".join(f"{amount:.0f} {currency}" for currency, amount in totals.items())
+    return " + ".join(f"{grouped(amount)} {currency}" for currency, amount in totals.items())
 
 
 def add_transaction(
@@ -353,17 +378,31 @@ def get_recent_checkins(user_id: str, limit: int = 1000, since: str = "") -> lis
     conn = get_connection()
     rows = _query_all(
         conn,
-        f"MATCH (u:User {{id: $uid}})-[:LOGGED_CHECKIN]->(c:CheckIn) WHERE c.date >= $since "
-        f"RETURN c.mood, c.sleep_hours, c.energy, c.date ORDER BY c.date DESC LIMIT {limit}",
+        "MATCH (u:User {id: $uid})-[:LOGGED_CHECKIN]->(c:CheckIn) WHERE c.date >= $since "
+        "RETURN c.mood, c.sleep_hours, c.energy, c.date",
         {"uid": user_id, "since": since},
     )
-    return [{"mood": r[0], "sleep_hours": r[1], "energy": r[2], "date": r[3]} for r in rows]
+    # "yesterday slept 7 hours" has a date without a time and comes after everything that was written on that day
+    newest = sorted(reversed(rows), key=lambda r: (r[3][:10], len(r[3]) == 10, r[3]), reverse=True)[:limit]
+    return [{"mood": r[0], "sleep_hours": r[1], "energy": r[2], "date": r[3]} for r in newest]
+
+
+def by_day(checkins: list[dict], field: str) -> list[float]:
+    """One value for each day that has it, the newest first, as the pages count it.
+
+    A night has one length, the last one that was written. The mood of a day is the mean of its records.
+    """
+    days: dict[str, list] = {}
+    for c in checkins:  # the newest first
+        if c.get(field) is not None:
+            days.setdefault(c.get("date", "")[:10], []).append(c[field])
+    return [day[0] if field == "sleep_hours" else sum(day) / len(day) for day in days.values()]
 
 
 def average(checkins: list[dict], field: str) -> float | None:
-    """Mean of the values that the user named. None if there are none."""
-    values = [c[field] for c in checkins if c[field] is not None]
-    return round(sum(values) / len(values), 1) if values else None
+    """Mean over the days that have the value. None if there are none."""
+    values = by_day(checkins, field)
+    return round(sum(values) / len(values), 4 if field == "sleep_hours" else 1) if values else None  # hours are shown to a minute
 
 
 def add_checkin(
@@ -386,13 +425,14 @@ def add_checkin(
 def add_food_entry(
     user_id: str,
     name: str,
-    calories: float = 0.0,
-    protein: float = 0.0,
-    fat: float = 0.0,
-    carbs: float = 0.0,
+    calories: float | None = None,
+    protein: float | None = None,
+    fat: float | None = None,
+    carbs: float | None = None,
     method: str = "manual",
     date: str = "",
 ) -> str:
+    """None stands for a number that nobody knows. It is stored as NULL and does not count as zero."""
     conn = get_connection()
     fid = str(uuid.uuid4())
     conn.execute(

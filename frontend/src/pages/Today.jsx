@@ -5,9 +5,10 @@ import { clock, dayName, shortDate } from '../format'
 import { cards, changes, dayHighlights, feed } from '../stats'
 import { loadRecords, useData } from '../records'
 import Composer, { DemoNote } from '../components/Composer'
-import { Highlights, TopicCard, useDescribe } from '../components/Topic'
+import { CardSkeleton, Highlights, TopicCard, useDescribe, useEditing } from '../components/Topic'
 import { Editable, Failed, Row, Rows } from '../components/ui'
 
+const CARDS = ['money', 'sleep', 'health', 'learning', 'workout', 'tasks'] // the order of cards() in stats.js
 const WIDE = '(min-width: 1024px)'
 function useWide() {
   const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
@@ -24,6 +25,7 @@ function useWide() {
 function Feed({ data }) {
   const { t } = useTranslation()
   const describe = useDescribe()
+  const [edit, form] = useEditing()
   const today = isoDay()
   const days = [today, addDays(today, -1)].map((day) => [day, feed(data, day)])
   return (
@@ -36,12 +38,13 @@ function Feed({ data }) {
             <Rows limit={day === today ? 8 : 5}>
               {rows.map(({ id, type, at, record }) => {
                 const { sub, ...rest } = describe(type, record)
-                return <Row key={id} {...rest} sub={[clock(at), sub].filter(Boolean).join(', ')} record={{ id, name: rest.title }} />
+                return <Row key={id} {...rest} sub={[clock(at), sub].filter(Boolean).join(', ')} record={{ id, name: rest.title }} onClick={edit(type, record, rest.title)} />
               })}
             </Rows>
           </section>
         ))}
       </div>
+      {form}
     </Editable>
   )
 }
@@ -74,7 +77,7 @@ export default function Today() {
               {!data && failed && <Failed onAgain={loadRecords} />}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
                 {now ? Object.keys(now).map((topic) => <TopicCard key={topic} topic={topic} card={now[topic]} currency={data.currency} change={change.by[topic]} pulse={change.pulse} />)
-                  : !failed && Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden="true" className="skeleton h-[9.75rem] sm:h-[11.5rem]" />)}
+                  : !failed && CARDS.map((topic) => <CardSkeleton key={topic} topic={topic} />)}
               </div>
               {data && <Highlights icons title={t('today.highlights')} items={said} currency={data.currency} />}
               <div className="hidden xl:block"><DemoNote /></div>

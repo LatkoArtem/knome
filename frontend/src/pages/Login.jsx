@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { addDays, isoDay } from '../dates'
 import { useStore } from '../store'
 import { languageHeader } from '../api'
@@ -31,7 +31,7 @@ function Preview() {
   }, [])
   const cards = step === 2 ? AFTER : CARDS
   return (
-    <div role="img" aria-label={t('login.preview')} className="w-full max-w-md sm:max-w-lg lg:max-w-md mx-auto">
+    <div role="img" aria-label={t('login.preview')} className="w-full max-w-xl lg:max-w-md lg:mx-auto">
       <div aria-hidden="true" className="space-y-3">
         <div className="card p-3.5">
           <div className="flex items-center rounded-[1.375rem] bg-fill/70 p-1 pl-4">
@@ -48,9 +48,23 @@ function Preview() {
   )
 }
 
+/* The server of the browser demo starts for about ten seconds: what it is doing now. The steps come from browser/worker.js */
+function Boot() {
+  const { t } = useTranslation()
+  const step = useStore((s) => s.boot)
+  return (
+    <div className="mt-3 max-w-md text-sm text-dim">
+      <p role="status" className="font-medium text-ink">{t(`login.boot_${step}`)}</p>
+      <div aria-hidden="true" className="h-1.5 my-2 rounded-full bg-fill overflow-hidden">
+        <div className="h-full rounded-full bg-topic-mark transition-[width] duration-[4s] ease-out" style={{ width: `${step * 30}%` }} />
+      </div>
+      <p>{t('login.boot_note')}</p>
+    </div>
+  )
+}
+
 export default function Login() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const setAuth = useStore((s) => s.setAuth)
   const [mode, setMode] = useState(null) // the open form: 'login' or 'register'
   const [error, setError] = useState('')
@@ -71,15 +85,15 @@ export default function Login() {
         setError(t([`login.error_${data.detail?.[0]?.loc?.at(-1) ?? res.status}`, 'login.error']))
         return false
       }
-      setAuth({ name: data.name, ...data, ...extra })
-      navigate('/')
+      setAuth({ name: data.name, ...data, ...extra }) // and App.jsx opens the main screen
       return true
     } catch {
-      setError(t('login.error_connection'))
+      setError(t(IN_BROWSER ? 'login.error_boot' : 'login.error_connection'))
       return false
     } finally { setBusy(false) }
   }
 
+  const starting = busy && !mode
   const open = (next) => { setError(''); setMode(next) }
   const alert = error && <p role="alert" className="card px-4 py-3 mt-4 text-bad font-medium">{error}</p>
 
@@ -91,12 +105,13 @@ export default function Login() {
           <h1 className="text-[clamp(1.625rem,7.7vw,3rem)] leading-[1.12] font-bold">
             {t('login.title').split(/(?<=\.) /).map((sentence) => <span key={sentence} className="block">{sentence} </span>)}
           </h1>
-          <p className="mt-4 max-w-lg text-lg text-dim">{t('login.subtitle')}</p>
-          <button type="button" onClick={() => enter('demo', {}, { isDemo: true })} disabled={busy} className="btn-solid mt-7 w-full sm:w-auto min-h-[3.25rem] px-8 text-lg">
-            {t(busy && !mode ? (IN_BROWSER ? 'login.demo_starting' : 'login.btn_loading') : 'login.demo')}
+          <p className="mt-4 max-w-lg text-lg text-dim [text-wrap:balance]">{t('login.subtitle')}</p>
+          <button type="button" onClick={() => enter('demo', {}, { isDemo: true })} disabled={busy} className="btn-solid mt-7 w-full sm:w-auto min-h-[3.25rem] px-8 text-lg disabled:opacity-100">
+            {starting && <LoaderCircle className="w-5 h-5 animate-spin" strokeWidth={2.75} aria-hidden="true" />}
+            {t(starting ? 'login.btn_loading' : IN_BROWSER && error ? 'today.again' : 'login.demo')}
           </button>
-          <p className="mt-3 text-sm text-dim">{t(IN_BROWSER ? 'login.demo_browser' : 'login.demo_note')}</p>
           {!mode && alert}
+          {starting && IN_BROWSER ? <Boot /> : <p className="mt-3 text-sm text-dim [text-wrap:balance]">{t(IN_BROWSER ? 'login.demo_browser' : 'login.demo_note')}</p>}
           {!IN_BROWSER && (
             <p className="flex flex-wrap items-center mt-6 -ml-3">
               <button type="button" onClick={() => open('login')} className="btn-text">{t('login.tab_login')}</button>

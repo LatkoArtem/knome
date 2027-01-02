@@ -35,7 +35,7 @@ export default function Trips() {
   const next = trips.filter((trip) => trip.status === 'planned' && trip.date_start >= isoDay()).sort((a, b) => (a.date_start < b.date_start ? -1 : 1))[0]
 
   return (
-    <Page topic="trips" title={t('trips.title')} sub={t('trips.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>} aside={next && <Ahead trip={next} />}>
+    <Page topic="trips" about action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>} aside={next && <Ahead trip={next} />}>
       {answer === null ? <Skeleton heights={[200]} /> : answer === false ? <Failed onAgain={() => window.location.reload()} /> : !trips.length ? <Empty topic="trips" title={t('trips.empty_title')}>{t('trips.empty_sub')}</Empty> : (
         <div className="space-y-4 order-3 min-w-0">
           <Segmented label={t('trips.filter')} options={['all', 'planned', 'ongoing', 'done'].map((key) => [key, t(`trips.filter_${key}`)])} value={filter} onChange={setFilter} />

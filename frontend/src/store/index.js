@@ -26,6 +26,7 @@ export const useStore = create(
       saveFailed: false,
       language: globalThis.navigator?.language?.startsWith('uk') ? 'ua' : 'en', // the first visit, then the saved choice
       isDemo: false, // the account of the demo button: invented data
+      boot: 1, // the step at which the server of the browser demo is, see browser/worker.js
       answers: 0, // grows after every answer and every saved change, so the numbers are asked for again
       ...EMPTY,
 

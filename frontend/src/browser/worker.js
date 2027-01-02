@@ -22,6 +22,9 @@ function database(kuzu) {
   }
 }
 
+/* What the entrance page shows while the server starts: 1 Python and the database, 2 the app, 3 it is ready */
+const at = (step) => postMessage({ step })
+
 async function start() {
   const wanted = /^(pyjwt|python-dotenv|email-validator)==/
   const [{ loadPyodide }, { default: kuzu }] = await Promise.all([
@@ -32,6 +35,7 @@ async function start() {
     loadPyodide({ indexURL: PYODIDE, packages: ['fastapi', 'httpx', 'bcrypt', 'micropip'] }),
     kuzu.init(),
   ])
+  at(2)
   python.globals.set('wanted', python.toPy(requirements.split(/\r?\n/).filter((line) => wanted.test(line))))
   await python.runPythonAsync('import micropip; await micropip.install(wanted)')
   for (const [path, text] of Object.entries(sources)) {
@@ -41,13 +45,21 @@ async function start() {
   }
   python.FS.writeFile('/app/bridge.py', bridge)
   python.registerJsModule('browser', { query: database(kuzu), send: (id, message) => postMessage({ id, message }) })
-  return python.runPythonAsync("import os, sys; os.chdir('/app'); sys.path.insert(0, '/app'); import bridge; bridge")
+  const app = await python.runPythonAsync("import os, sys; os.chdir('/app'); sys.path.insert(0, '/app'); import bridge; bridge")
+  at(3)
+  return app
 }
 
 let server
 onmessage = async ({ data: { id, method, path, headers, body, socket } }) => {
+  let app
   try {
-    const app = await (server ??= start())
+    app = await (server ??= start())
+  } catch (error) {
+    postMessage({ step: 0, error: String(error) })
+    return
+  }
+  try {
     if (socket) { app.socket(id, path, body); return }
     const reply = await app.call(method, path, JSON.stringify(headers), body ?? '')
     const [status, type, bytes] = reply.toJs()
@@ -55,7 +67,6 @@ onmessage = async ({ data: { id, method, path, headers, body, socket } }) => {
     const content = new Uint8Array(bytes).buffer
     postMessage({ id, status, type, content }, [content])
   } catch (error) {
-    server = undefined // the next request tries to start the server again
     postMessage({ id, error: String(error) })
   }
 }

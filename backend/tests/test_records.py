@@ -59,6 +59,52 @@ def test_a_task_remembers_when_it_was_done(person):
         assert _records(person)["records"]["Task"][0].get("done_at", "")[:10] == done_on
 
 
+def test_a_record_is_corrected_by_its_owner(person, stranger):
+    person.ask("витратив 250 на щось дивне, спав 7 годин, настрій 8")
+    person.ask("з'їв щось дивне")
+    def change(who, record, **fields):
+        return who.client.patch(f"/api/record/{record['id']}", json=fields, headers=who.headers).status_code
+
+    records = _records(person)["records"]
+    [expense], [night], [food] = (records[kind] for kind in ("Transaction", "CheckIn", "FoodEntry"))
+    assert "calories" not in food
+    assert change(stranger, expense, amount=1) == 404
+    assert change(person, expense, category="одяг", amount=260.5) == 200
+    assert change(person, night, sleep_hours=6.5, mood=None, notes="") == 200  # a value can be taken back
+    assert change(person, food, name="борщ 300 г", calories=None) == 200  # the calories come from the table
+    wrong = (
+        (expense, {"sleep_hours": 7}), (expense, {"amount": 0}), (expense, {"amount": None}), (expense, {}),
+        (night, {"amount": 5}), (night, {"mood": 11}), (food, {"name": None}),
+    )
+    assert [change(person, record, **fields) for record, fields in wrong] == [422] * len(wrong)
+    after = _records(person)["records"]
+    assert after["Transaction"] == [{**expense, "category": "одяг", "amount": 260.5}]
+    assert after["CheckIn"] == [{key: value for key, value in night.items() if key != "mood"} | {"sleep_hours": 6.5, "notes": ""}]
+    assert (after["FoodEntry"][0]["name"], after["FoodEntry"][0]["calories"] > 50) == ("борщ 300 г", True)
+
+
+def test_a_workout_without_a_duration_stays_without_it(person):
+    q.add_workout_session(person.id, notes="пробіг 5 км")
+    q.add_learning_session(person.id, 40, "SQL")
+    records = _records(person)["records"]
+    [run], [study] = records["WorkoutSession"], records["LearningSession"]
+    answers = [
+        person.client.patch(f"/api/record/{record['id']}", json={"duration": None, **more}, headers=person.headers).status_code
+        for record, more in ((run, {"notes": "парк"}), (study, {}))
+    ]
+    assert answers == [200, 422]  # the minutes of learning are always known
+    after = _records(person)["records"]
+    assert after["WorkoutSession"] == [{**run, "notes": "парк"}] and "duration" not in run
+    assert after["LearningSession"] == [study]
+
+
+def test_the_form_saves_only_what_was_named(person):
+    assert person.post("/api/health-domain/checkin/{id}", {"sleep_hours": 7.5}).status_code == 200
+    [night] = _records(person)["records"]["CheckIn"]
+    assert night["sleep_hours"] == 7.5 and "mood" not in night and "energy" not in night
+    assert person.post("/api/health-domain/checkin/{id}", {"notes": "  "}).status_code == 422
+
+
 def test_a_record_is_deleted_by_its_owner(person, stranger):
     workout = q.add_workout_session(person.id, duration=30)
     q.add_exercise_log(workout, "Присідання", 4, "8", "60")

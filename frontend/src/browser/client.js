@@ -2,18 +2,35 @@
    The rest of the app does not know about it. */
 import { useStore } from '../store'
 
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 const waiting = new Map()
 const sockets = new Map()
 let last = 0
+let worker
 
-worker.onmessage = ({ data: { id, message, error, status, type, content } }) => {
+function open() {
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+  worker.onmessage = receive
+}
+
+function receive({ target, data: { id, message, error, status, type, content, step } }) {
+  if (target !== worker) return
+  if (step) { useStore.setState({ boot: step }); return }
+  if (step === 0) { // it did not start. A browser may remember that an import has failed, so the next try gets a new worker
+    worker.terminate()
+    open()
+    for (const { reject } of waiting.values()) reject(new TypeError(error))
+    waiting.clear()
+    useStore.setState({ boot: 1 })
+    return
+  }
   if (sockets.has(id)) { sockets.get(id).receive(message ? JSON.parse(message) : { type: 'websocket.close', code: 1011 }); return }
   const { resolve, reject } = waiting.get(id) ?? {}
   waiting.delete(id)
   if (error) reject?.(new TypeError(error))
   else resolve?.(new Response(content.byteLength ? content : null, { status, headers: { 'Content-Type': type } }))
 }
+
+open()
 
 const ask = (method, path, headers = {}, body) => new Promise((resolve, reject) => {
   waiting.set(++last, { resolve, reject })

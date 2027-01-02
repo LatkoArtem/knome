@@ -50,7 +50,7 @@ export default function Onboarding() {
           if (content) setMessages(prev => [...prev, { role: 'assistant', content }])
           if (data.onboarding_complete) {
             setDone(true)
-            setTimeout(() => { setAuth({ user_id, token, name: data.name }); navigate('/') }, 1800)
+            setTimeout(() => { setAuth({ user_id, token, name: data.name }); navigate('/', { replace: true }) }, 1800)
           }
         }
       }

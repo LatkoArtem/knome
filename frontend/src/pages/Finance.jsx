@@ -1,35 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { api } from '../api'
 import { catName } from '../i18n'
-import { number, shortDate } from '../format'
+import { money, number, shortDate } from '../format'
 import { change, useAnswer } from '../records'
-import { groups } from '../stats'
+import { forecastPoints, groups } from '../stats'
 import Chart from '../components/Chart'
+import RecordForm, { CATEGORIES } from '../components/RecordForm'
 import { FormSheet } from '../components/Sheet'
 import TopicPage from '../components/Topic'
-import { AddButton, Bar, Editable, Figure, Row, Rows, Section } from '../components/ui'
-
-const CATEGORIES = ['їжа', 'транспорт', 'розваги', 'навчання', "здоров'я", 'комунальні', 'одяг', 'інше']
-
-/* The category that the server would choose for this description */
-function CategoryHint({ description, category }) {
-  const { t } = useTranslation()
-  const [hint, setHint] = useState('')
-  useEffect(() => {
-    setHint('')
-    if (category || description.trim().length < 3) return
-    const timer = setTimeout(async () => {
-      const res = await api('/finance/classify', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description }),
-      }).catch(() => null)
-      if (res?.ok) setHint((await res.json()).category)
-    }, 400)
-    return () => clearTimeout(timer)
-  }, [description, category])
-  return <p role="status" className="min-h-5 px-4 text-sm text-dim">{hint && <>{t('finance.hint_category')} <b className="font-semibold text-topic">{catName(t, hint)}</b></>}</p>
-}
+import { AddButton, Bar, Bin, Editable, Figure, Row, Rows, Section } from '../components/ui'
 
 /* Where the money of the period went, and other currencies apart from the total */
 function Categories({ data, view }) {
@@ -69,22 +50,22 @@ function Limits() {
   const free = CATEGORIES.filter((c) => !limits.some((l) => l.category === c))
   return (
     <>
-      <Editable title={t('finance.budget_title')} action={free.length > 0 && <button type="button" onClick={() => setForm(true)} className="btn-text">{t('finance.budget_add')}</button>}>
-        {limits.length ? (
-          <Rows>
-            {limits.map(({ id, category, spent, limit_amount: limit, currency }) => {
-              const name = catName(t, category).replace(/^./, (c) => c.toUpperCase())
-              const over = spent > limit
-              return (
-                <Row key={id} record={{ id, name: t('finance.limit_of', { name }) }} title={<>
-                  <span className="flex gap-3 mb-1.5"><span className="flex-1 min-w-0">{name}</span><span className="tabular-nums"><b className={`font-semibold ${over ? 'text-bad' : ''}`}>{number(spent)}</b> <span className="text-sm text-dim">/ {number(limit)}</span></span></span>
-                  <Bar part={spent / limit} over={over} label={`${name}: ${number(spent)} / ${number(limit)} ${currency ?? ''}`} />
-                  <span className={`block mt-1 text-xs ${over ? 'text-bad font-semibold' : 'text-dim'}`}>{t(over ? 'finance.limit_over' : 'finance.limit_left', { sum: number(Math.abs(limit - spent)) })}</span>
-                </>} />
-              )
-            })}
-          </Rows>
-        ) : <p className="card px-4 py-4 text-dim">{t('finance.budget_empty')}</p>}
+      <Editable title={t('finance.budget_title')}>
+        <Rows>
+          {!limits.length && <li className="px-4 py-3.5 text-dim">{t('finance.budget_empty')}</li>}
+          {limits.map(({ id, category, spent, limit_amount: limit, currency }) => {
+            const name = catName(t, category).replace(/^./, (c) => c.toUpperCase())
+            const over = spent > limit
+            return (
+              <li key={id} className="px-4 py-2.5">
+                <div className="flex items-center gap-3 mb-1.5"><span className="flex-1 min-w-0">{name}</span><Bin id={id} name={t('finance.limit_of', { name })} /><span className="tabular-nums"><b className={`font-semibold ${over ? 'text-bad' : ''}`}>{number(spent)}</b> <span className="text-sm text-dim">/ {number(limit)}</span></span></div>
+                <Bar part={spent / limit} over={over} label={`${name}: ${number(spent)} / ${number(limit)} ${currency ?? ''}`} />
+                <p className={`mt-1 text-xs ${over ? 'text-bad font-semibold' : 'text-dim'}`}>{t(over ? 'finance.limit_over' : 'finance.limit_left', { sum: number(Math.abs(limit - spent)) })}</p>
+              </li>
+            )
+          })}
+          {free.length > 0 && <li><button type="button" onClick={() => setForm(true)} className="row font-semibold text-topic">{t('finance.budget_add')}</button></li>}
+        </Rows>
       </Editable>
       {form && (
         <FormSheet topic="money" title={t('finance.limit_new')} onClose={() => setForm(false)} onSave={(v) => change('POST', '/finance/budget/{u}', v)} fields={[
@@ -102,7 +83,7 @@ function Forecast() {
   const data = useAnswer('/ml/forecast/{u}')
   const [picked, setPicked] = useState(null)
   if (!data) return null
-  const points = data.enough ? data.by_day.map((d) => ({ day: d.date, value: d.amount, light: Math.max(d.amount - d.regular, 0) })) : []
+  const points = forecastPoints(data.by_day)
   const chosen = points[picked]
   const mix = 'color-mix(in srgb, var(--mark) 38%, var(--card))'
   return (
@@ -113,7 +94,7 @@ function Forecast() {
             <p className="text-sm font-medium text-dim">{chosen ? shortDate(chosen.day) : t('forecast.about')}</p>
             <Figure parts={[[number(chosen ? chosen.value : data.total), data.currency]]} size="text-3xl" />
             <div className="mt-2">
-              <Chart points={points} height={150} label={t('forecast.title')} picked={picked} onPick={setPicked} short={number} axis={number}
+              <Chart points={points} height={150} label={t('forecast.title')} picked={picked} onPick={setPicked} short={money} axis={money}
                 say={(i) => `${shortDate(points[i].day)}: ${number(points[i].value)} ${data.currency}`} tick={(i) => i % 10 === 0 && shortDate(points[i].day)} />
             </div>
             {data.regular.length > 0 && (
@@ -131,7 +112,7 @@ function Forecast() {
               </>
             )}
             <p className="mt-3 text-sm text-dim">
-              {data.checks > 0 ? t('forecast.checked', { count: data.checks, error: number(data.error_pct, 1), simple: number(data.simple_error_pct, 1) }) : t('forecast.unchecked')}
+              {data.checks > 0 ? t('forecast.checked', { error: number(data.error_pct, 1), simple: number(data.simple_error_pct, 1) }) : t('forecast.unchecked')}
             </p>
           </>
         )}
@@ -194,22 +175,7 @@ export default function Finance() {
         action={<AddButton onClick={() => setForm(true)}>{t('finance.btn_add')}</AddButton>}
         after={(data, view) => <Categories data={data} view={view} />}
         extras={() => <><Limits /><Forecast />{!import.meta.env.VITE_DEMO && <Monobank />}</>} />
-      {form && (
-        <FormSheet topic="money" title={t('finance.form_title')} onClose={() => setForm(false)}
-          onSave={(v) => change('POST', '/finance/transaction/{u}', { ...v, category: v.category || null })}
-          fields={[
-            [
-              { name: 'amount', label: t('finance.amount_label'), type: 'number', min: 0.01, required: true, placeholder: '0' },
-              { name: 'currency', label: t('action.currency'), options: ['UAH', 'USD', 'EUR'].map((c) => [c, c]) },
-            ],
-            [
-              { name: 'description', type: 'title', label: t('finance.desc_placeholder') },
-              { name: 'category', label: t('action.category'), options: [['', t('finance.auto_category')], ...CATEGORIES.map((c) => [c, catName(t, c)])] },
-            ],
-          ]}>
-          {({ description, category }) => <CategoryHint description={description} category={category} />}
-        </FormSheet>
-      )}
+      {form && <RecordForm type="Transaction" onClose={() => setForm(false)} />}
     </>
   )
 }

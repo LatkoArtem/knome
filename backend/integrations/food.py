@@ -16,26 +16,27 @@ _HEADERS = {"User-Agent": "Knome/1.0 (personal health tracker)"}
 
 # ── Built-in nutrition DB (kcal, protein, fat, carbs per 100g) ──────────────
 # Sources: USDA FoodData Central, Ukrainian nutritional tables
+# As it is on the plate: grains and pasta are cooked in water, a salad is vegetables with oil
 _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
     # Grains / крупи
-    "гречка": (343, 13.3, 3.4, 71.5),
-    "buckwheat": (343, 13.3, 3.4, 71.5),
-    "рис": (344, 6.7, 0.7, 78.9),
-    "rice": (344, 6.7, 0.7, 78.9),
-    "вівсянка": (389, 16.9, 6.9, 66.3),
-    "oatmeal": (389, 16.9, 6.9, 66.3),
-    "oats": (389, 16.9, 6.9, 66.3),
-    "макарони": (371, 13.0, 1.5, 74.9),
-    "pasta": (371, 13.0, 1.5, 74.9),
+    "гречка": (92, 3.4, 0.6, 19.9),
+    "buckwheat": (92, 3.4, 0.6, 19.9),
+    "рис": (130, 2.7, 0.3, 28.2),
+    "rice": (130, 2.7, 0.3, 28.2),
+    "вівсянка": (71, 2.5, 1.5, 12.0),
+    "oatmeal": (71, 2.5, 1.5, 12.0),
+    "oats": (71, 2.5, 1.5, 12.0),
+    "макарони": (158, 5.8, 0.9, 30.9),
+    "паста": (158, 5.8, 0.9, 30.9),
+    "pasta": (158, 5.8, 0.9, 30.9),
     "хліб": (265, 9.0, 3.2, 49.0),
     "bread": (265, 9.0, 3.2, 49.0),
-    "гречана каша": (343, 13.3, 3.4, 71.5),
-    "рисова каша": (344, 6.7, 0.7, 78.9),
-    "вівсяна каша": (389, 16.9, 6.9, 66.3),
-    "кукурудзяна каша": (328, 8.3, 1.2, 73.7),
-    "пшоно": (348, 11.5, 3.3, 69.3),
-    "perlovka": (324, 9.3, 1.1, 73.7),
-    "перловка": (324, 9.3, 1.1, 73.7),
+    "гречана каша": (92, 3.4, 0.6, 19.9),
+    "рисова каша": (130, 2.7, 0.3, 28.2),
+    "вівсяна каша": (71, 2.5, 1.5, 12.0),
+    "кукурудзяна каша": (71, 1.7, 0.5, 14.8),
+    "пшоно": (119, 3.5, 1.0, 23.7),
+    "перловка": (123, 2.3, 0.4, 28.2),
 
     # Proteins / білки
     "курка": (165, 31.0, 3.6, 0.0),
@@ -125,8 +126,8 @@ _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
     "pizza": (266, 11.0, 10.4, 33.0),
     "гамбургер": (295, 17.0, 14.0, 24.0),
     "burger": (295, 17.0, 14.0, 24.0),
-    "салат": (15, 1.3, 0.2, 2.9),
-    "salad": (15, 1.3, 0.2, 2.9),
+    "салат": (80, 1.2, 6.5, 4.5),
+    "salad": (80, 1.2, 6.5, 4.5),
 
     # Drinks / напої
     "кава": (2, 0.3, 0.0, 0.0),
@@ -165,6 +166,7 @@ _BUILT_IN: dict[str, tuple[float, float, float, float]] = {
 
 
 _DISH_SPLIT = re.compile(r"\s(?:з|зі|із|і|й|та|and|with|&|,)\s", re.IGNORECASE)
+_SALAD = re.compile(r"(?:\b(?:an?|the|some)\s+)?\b(\S.*?)\s+salad\b", re.IGNORECASE)
 _WITHOUT = re.compile(r"\s(?:без|without)\s", re.IGNORECASE)
 
 _ENDING = re.compile(r"(?:ами|ями|ого|ою|ею|єю|ом|ем|єм|ам|ям|ах|ях|ів|їв|ий|им|ої|[аяуюиіїеєойь])$")
@@ -199,12 +201,17 @@ def _find(table: dict[tuple, Any], name: str) -> Any | None:
     return None
 
 
+def is_food(name: str) -> bool:
+    return _find(_BY_STEM, name) is not None
+
+
 def _lookup_builtin(query: str) -> Optional[dict]:
     """
     Nutrition of a food from the table above. A dish of several foods is their average:
     'гречка з куркою' → (гречка + курка) / 2. None if the first of them is not in the table.
+    "tuna salad" is a salad with tuna, like "салат із тунцем".
     """
-    foods = [_find(_BY_STEM, part) for part in _DISH_SPLIT.split(query)]
+    foods = [_find(_BY_STEM, part) for part in _DISH_SPLIT.split(_SALAD.sub(r"salad with \1", query))]
     if foods[0] is None:
         return None
     known = [f for f in foods if f is not None]
@@ -288,23 +295,51 @@ async def search_food(query: str) -> Optional[dict]:
 
 _DEFAULT_PORTIONS: dict[str, int] = {
     "soup": 300, "борщ": 300, "суп": 300,
-    "drink": 250, "juice": 250, "milk": 250, "coffee": 150, "кава": 150,
+    "drink": 250, "juice": 250, "сік": 250, "milk": 250, "молоко": 250, "кефір": 250, "coffee": 150, "кава": 150,
+    "oatmeal": 250, "вівсянка": 250, "вівсяна каша": 250,
     "bread": 60, "хліб": 60,
     "banana": 120, "банан": 120,
     "apple": 150, "яблуко": 150,
     "egg": 60, "яйце": 60, "яйця": 60,
+    # nobody eats 200 g of these at once
+    "butter": 10, "масло": 10, "honey": 20, "мед": 20, "sour cream": 30, "сметана": 30, "garlic": 5, "часник": 5,
+    "nuts": 30, "горіхи": 30, "peanut": 30, "арахіс": 30, "cheese": 40, "сир": 40, "cottage cheese": 200, "кисломолочний сир": 200, "sausage": 80, "ковбаса": 80,
+    "chocolate": 30, "шоколад": 30, "cookies": 40, "печиво": 40, "chips": 50, "чіпси": 50, "cake": 120, "торт": 120,
 }
 
 
 _PORTION_BY_STEM = {_stems(name): grams for name, grams in _DEFAULT_PORTIONS.items()}
 
+# One piece where a portion is not one: "3 cookies", "2 шматки хліба"
+_PIECES: dict[str, int] = {
+    "bread": 30, "хліб": 30, "cookies": 12, "печиво": 12, "nuts": 5, "горіхи": 5, "peanut": 1, "арахіс": 1, "chips": 2, "чіпси": 2,
+    "chocolate": 10, "шоколад": 10, "cheese": 25, "сир": 25, "potato": 100, "картопля": 100, "tomato": 100, "помідор": 100,
+    "cucumber": 100, "огірок": 100, "carrot": 70, "морква": 70, "pepper": 150, "перець": 150, "onion": 100, "цибуля": 100, "grape": 5, "виноград": 5, "orange": 150, "апельсин": 150, "мандарин": 70, "pear": 170, "груша": 170,
+    "strawberry": 12, "полуниця": 12, "суниця": 12, "avocado": 150, "авокадо": 150, "котлета": 80, "вареники": 20,
+    "burger": 200, "гамбургер": 200, "sushi": 25, "суші": 25, "rolls": 25, "роли": 25,
+}
+_PIECE_BY_STEM = _PORTION_BY_STEM | {_stems(name): grams for name, grams in _PIECES.items()}
+_NUMBERS = {"half": 0.5, "пів": 0.5, "two": 2, "два": 2, "дві": 2, "three": 3, "три": 3, "four": 4, "чотири": 4, "five": 5, "п'ять": 5}
+_COUNT = re.compile(rf"(?<![\d.,])([1-9]\d?(?:[.,]\d)?)(?![\d.,%]|\s*(?:%|(?:ml|мл|l|л|kg|кг|cm|см)\b))|\b({'|'.join(_NUMBERS)})\b")
+_SLICE = re.compile(r"\b(?:slice|piece|шмат|скибк|кус)")
+
 
 def estimate_portion(food_name: str, text: str) -> int:
-    """Estimate portion size in grams from text. Defaults to 200g."""
+    """Estimate portion size in grams from text: the weight, the number of pieces, or else a usual portion, 200 g by default."""
     m = re.search(r"(\d+)\s*(?:г\b|гр\b|грам|g\b|gram)", text.lower())
     if m:
         return int(m.group(1))
-    return _find(_PORTION_BY_STEM, _DISH_SPLIT.split(food_name)[0]) or 200
+    food = _DISH_SPLIT.split(food_name.lower())[0]
+    if count := _COUNT.search(food):
+        piece = _find(_PIECE_BY_STEM, food) or (100 if _SLICE.search(food) else 200)
+        return round(piece * (_NUMBERS[count[2]] if count[2] else float(count[1].replace(",", "."))))
+    return _find(_PORTION_BY_STEM, food) or 200
+
+
+async def nutrition_of(name: str, text: str = "") -> Optional[dict]:
+    """What the whole portion gives, its weight and where the numbers come from. None if the food is not known."""
+    found = await search_food(name)
+    return calculate_nutrients(found, estimate_portion(name, text)) | {"method": found["source"]} if found else None
 
 
 def calculate_nutrients(per_100g: dict, grams: int) -> dict:

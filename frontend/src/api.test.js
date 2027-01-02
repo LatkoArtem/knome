@@ -45,10 +45,10 @@ test('the first visit takes the language of the browser, the next one the saved 
 
 test('both languages have every text, with the errors of the sign-in page', () => {
   const keys = (texts, path = '') =>
-    Object.entries(texts).flatMap(([key, text]) => (typeof text === 'object' ? keys(text, `${path}${key}.`) : `${path}${key}`))
+    Object.entries(texts).flatMap(([key, text]) => (typeof text === 'object' ? keys(text, `${path}${key}.`) : `${path}${key}`.replace(/_(one|few|many|other)$/, '')))
   const [en, ua] = ['en', 'ua'].map((language) =>
     JSON.parse(readFileSync(new URL(`./locales/${language}.json`, import.meta.url), 'utf8')))
-  assert.deepEqual(keys(en).sort(), keys(ua).sort())
+  assert.deepEqual([...new Set(keys(en))].sort(), [...new Set(keys(ua))].sort())
   for (const error of ['error', 'error_401', 'error_409', 'error_429', 'error_name', 'error_email', 'error_password']) {
     assert.match(en.login[error], /^[A-Z][a-z]/)
     assert.match(ua.login[error], /^[А-ЯІЇЄҐ]/)

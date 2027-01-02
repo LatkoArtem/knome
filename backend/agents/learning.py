@@ -1,6 +1,6 @@
 import re
 
-from lang import count, counted, say
+from lang import count, counted, lasting, say
 from agents.duration import DURATION, parse_minutes
 from agents.facts import DAY_WORDS, day, day_note, not_saved, own_first, told, without
 from agents.health import SLEEP_RE
@@ -124,8 +124,8 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             total_min = sum(s["duration"] for s in sessions)
             if topics:
                 return say(f"Сьогодні вивчав: {', '.join(topics[:3])} ({total_min} хв загалом).", f"Today you studied: {', '.join(topics[:3])} ({total_min} min in total)."), []
-            return say(f"Сьогодні: {count(len(sessions), 'сесія', 'сесії', 'сесій')}, {total_min} хв.", f"Today: {counted(len(sessions), 'session')}, {total_min} min."), []
-        return say("Сьогодні навчальних сесій ще не записано.", "No study sessions today yet."), []
+            return say(f"Сьогодні: {count(len(sessions), 'заняття', 'заняття', 'занять')}, {lasting(total_min)}.", f"Today: {counted(len(sessions), 'session')}, {lasting(total_min)}."), []
+        return say("Сьогодні навчання ще не записано.", "No study sessions today yet."), []
 
     # Log session
     fact = told(user_message, _STUDIED)
@@ -149,7 +149,7 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
             review_info = f" Next review of «{topic}» in {days} day(s)."
 
         saved = say(
-            f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)} Так тримати!",
+            f"Записав: {minutes} хв навчання{estimated}. Тема: {topic or 'не вказано'}.{day_note(when)}",
             f"Saved: {minutes} min of study{estimated}. Topic: {topic or 'not given'}.{day_note(when)}",
         )
         topic_str = f" on «{topic}»" if topic else ""
@@ -182,15 +182,14 @@ async def process(user_message: str, user_id: str, context: dict | None = None) 
         goals = get_learning_goals(user_id)
         sessions = get_learning_sessions(user_id, limit=100, since=days_ago(6))
         total_min = sum(s["duration"] for s in sessions)
-        hours, mins = divmod(total_min, 60)
         goals_str = (
             "\n".join(f"• {g['description']} ({g['status']})" for g in goals)
             if goals else say("ще немає", "none yet")
         )
-        time_str = say(f"{hours} год {mins} хв" if hours else f"{mins} хв", f"{hours} h {mins} min" if hours else f"{mins} min")
+        time_str = lasting(total_min)
         fallback = say(
             f"Навчання:\n\nЦілі:\n{goals_str}\n\n"
-            f"За останній тиждень: {time_str} ({count(len(sessions), 'сесія', 'сесії', 'сесій')})",
+            f"За останній тиждень: {time_str} ({count(len(sessions), 'заняття', 'заняття', 'занять')})",
             f"Learning:\n\nGoals:\n{goals_str}\n\n"
             f"The last 7 days: {time_str} ({counted(len(sessions), 'session')})",
         )

@@ -5,7 +5,7 @@ LLM-based with rule-based fallback — always returns something meaningful.
 from llm.client import llm_respond
 from llm.context import format_context
 from graph.queries import get_due_reviews
-from lang import say
+from lang import lasting, say
 
 _SYSTEM = """You are Knome's insight engine. Analyze cross-domain user data and generate exactly 2-3 insights.
 
@@ -25,9 +25,7 @@ _DOMAIN_KEYWORDS = {
 
 
 def _hours(hours) -> str:
-    """5.4 as 5 h 24 min, the way the pages write it."""
-    whole, minutes = divmod(round(float(hours) * 60), 60)
-    return say(f"{whole} год", f"{whole} h") + (say(f" {minutes} хв", f" {minutes} min") if minutes else "")
+    return lasting(float(hours) * 60)
 
 
 def _detect_domains(text: str) -> list[str]:
@@ -42,7 +40,6 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
     health = ctx.get("health", {})
     learning = ctx.get("learning", {})
     finance = ctx.get("finance", {})
-    nutrition = ctx.get("nutrition", {})
 
     # The same short night: the link with learning says more than the hours alone
     sleep_and_learning = "sleep_learning_risk:poor_sleep_may_reduce_focus" in patterns
@@ -102,21 +99,11 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
             sleep_quality = say("добре" if avg_sleep >= 7 else "недостатньо", "good" if avg_sleep >= 7 else "too little")
             insights.append({
                 "text": say(
-                    f"За тиждень: сон у середньому {_hours(avg_sleep)} ({sleep_quality}), навчання {total_min} хв.",
-                    f"This week: {_hours(avg_sleep)} of sleep on average ({sleep_quality}), {total_min} min of study.",
+                    f"За тиждень: сон у середньому {_hours(avg_sleep)} ({sleep_quality}), навчання {lasting(total_min)}.",
+                    f"This week: {_hours(avg_sleep)} of sleep on average ({sleep_quality}), {lasting(total_min)} of study.",
                 ),
                 "domains": ["health", "learning"], "type": "correlation", "priority": 3,
             })
-
-    if nutrition and nutrition.get("total_calories") and health.get("avg_mood"):
-        kcal = nutrition["total_calories"]
-        insights.append({
-            "text": say(
-                    f"Сьогодні {kcal:.0f} ккал. Харчування впливає на енергію та концентрацію.",
-                    f"{kcal:.0f} kcal today. Food affects energy and focus.",
-                ),
-            "domains": ["health"], "type": "tip", "priority": 3,
-        })
 
     # SM-2 due reviews insight
     user = ctx.get("user", {})
@@ -124,24 +111,11 @@ def _rule_based_insights(ctx: dict) -> list[dict]:
     if user_id:
         due = get_due_reviews(user_id)
         if due:
-            overdue = [d for d in due if d["days_overdue"] > 0]
             topics = ", ".join(d["topic_name"] for d in due[:3])
-            if overdue:
-                insights.append({
-                    "text": say(
-                    f"Пропущено повторення: {', '.join(d['topic_name'] for d in overdue[:2])}. Пам'ять зменшується без практики.",
-                    f"The review is late: {', '.join(d['topic_name'] for d in overdue[:2])}. Memory fades without practice.",
-                ),
-                    "domains": ["learning"], "type": "sm2", "priority": 1,
-                })
-            else:
-                insights.append({
-                    "text": say(
-                    f"Сьогодні до повторення: {topics}. Займе 5-10 хвилин.",
-                    f"To review today: {topics}. It takes 5 to 10 minutes.",
-                ),
-                    "domains": ["learning"], "type": "sm2", "priority": 2,
-                })
+            insights.append({
+                "text": say(f"Сьогодні час повторити {topics}.", f"Time to review {topics} today."),
+                "domains": ["learning"], "type": "sm2", "priority": 1 if any(d["days_overdue"] > 0 for d in due) else 2,
+            })
 
     # Empty state
     if not insights:

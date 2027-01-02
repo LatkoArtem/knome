@@ -59,7 +59,7 @@ export default function Relationships() {
   const soon = contacts.filter((c) => c.days_until_birthday !== null && c.days_until_birthday <= 30).sort((a, b) => a.days_until_birthday - b.days_until_birthday)
 
   return (
-    <Page topic="contacts" title={t('relationships.title')} sub={t('relationships.subtitle')} action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}
+    <Page topic="contacts" about action={<AddButton onClick={() => setForm(true)}>{t('ui.add')}</AddButton>}
       aside={soon.length > 0 && (
         <Section title={t('relationships.birthdays_title')}>
           <Rows>

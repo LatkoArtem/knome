@@ -6,11 +6,34 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { TOPICS } from '../topics'
 import { catName } from '../i18n'
 import { isoDay } from '../dates'
-import { DAYS, METRICS, highlights, inOtherCurrencies, period } from '../stats'
-import { clock, dayName, number, parts, shortDate, span, weekday, words } from '../format'
+import { DAYS, METRICS, highlights, inOtherCurrencies, newest, period } from '../stats'
+import { clock, dayName, money, number, parts, sentence, shortDate, span, weekday, words } from '../format'
 import { loadRecords, useChoice, useData } from '../records'
 import Chart from './Chart'
+import RecordForm, { canEdit } from './RecordForm'
 import { Editable, Empty, Failed, Figure, Page, Row, Rows, Section, Segmented, Skeleton, TopicIcon, useCount } from './ui'
+
+/* What a card is made of. While the numbers are on their way, it already has its name and its height */
+const CARD = 'card group flex flex-col p-3.5 sm:p-4 min-w-0'
+function CardName({ topic, link }) {
+  const { t } = useTranslation()
+  const { Icon } = TOPICS[topic]
+  return (
+    <span className="[container-type:inline-size] flex items-center gap-1.5 text-sm font-semibold text-topic">
+      <Icon className="w-[1.125rem] h-[1.125rem] shrink-0" strokeWidth={2.4} aria-hidden="true" />
+      <span className="flex-1 min-w-0 truncate" title={t(`nav.${topic}`)}>{t(`nav.${topic}`)}</span>
+      {link && <ChevronRight className="yields w-4 h-4 -mr-1 shrink-0 text-dim opacity-50 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />}
+    </span>
+  )
+}
+export const CardSkeleton = ({ topic }) => (
+  <div data-topic={topic} aria-hidden="true" className={CARD}>
+    <CardName topic={topic} link />
+    <span className="skeleton block w-3/5 h-8 mt-2 sm:mt-3 rounded-lg" />
+    <span className="block min-h-9 mt-1.5 pt-0.5"><span className="skeleton block w-4/5 h-3.5 rounded" /></span>
+    <span className="block mt-auto pt-2.5"><span className="skeleton block h-9 rounded" /></span>
+  </div>
+)
 
 const METRIC = { money: 'spent', sleep: 'sleep', health: 'mood', learning: 'study', workout: 'workout', tasks: 'done' }
 
@@ -25,65 +48,47 @@ export function TopicCard({ topic, card, currency, change, pulse, still }) {
     box.current.classList.add('lit')
     if (!still) box.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [change, pulse, still])
-  const { Icon, to } = TOPICS[topic]
   const metric = METRIC[topic]
   const count = useCount(card.value)
-  const number_ = topic === 'workout' || topic === 'tasks' ? [[number(count), t(`cards.unit_${topic}`)]] : parts(metric, metric === 'mood' && count !== null ? Math.round(count) : count, currency)
+  const number_ = topic === 'workout' || topic === 'tasks' ? [[number(count), t(`cards.unit_${topic}`, { count: Math.round(count) })]] : parts(metric, metric === 'mood' && count !== null ? Math.round(count) : count, currency)
   const day = card.day && (card.day === isoDay() ? 'today' : 'earlier')
+  const today = () => t('cards.today', { value: words(metric, card.today, currency) })
+  const last = (usual) => (day ? [t(`cards.${topic}_${day}`, { day: weekday(card.day, 'short') }), !change && t('cards.usual', { value: usual })] : [t(`cards.${topic}_none`)])
+  // Two lines. The mark of the last message takes the first of them, and then the caption is shorter: the cards below must not move
   const caption = {
-    money: () => t('cards.money', { sum: words('spent', card.today, currency) }),
-    sleep: () => (day ? t(`cards.sleep_${day}`, { day: weekday(card.day, 'short'), usual: words('sleep', card.average) }) : t('cards.sleep_none')),
-    health: () => (day ? t(`cards.health_${day}`, { day: weekday(card.day, 'short'), usual: number(card.average, 1) }) : t('cards.health_none')),
-    learning: () => t('cards.learning', { time: words('study', card.today) }),
-    workout: () => t('cards.workout', { time: words('workout', card.minutes) }),
-    tasks: () => t('cards.tasks', { n: number(card.done) }),
-  }[topic]()
+    money: () => [!change && t('cards.days_30'), today()],
+    sleep: () => last(words('sleep', card.average)),
+    health: () => last(number(card.average, 1)),
+    learning: () => [!change && t('cards.days_7'), today()],
+    workout: () => [t('cards.days_7'), words('workout', card.minutes)],
+    tasks: () => [t('cards.days_7'), t('cards.tasks', { n: number(card.done) })],
+  }[topic]().filter(Boolean).join(', ')
   const added = change && (topic === 'workout' || topic === 'tasks' || topic === 'health' ? number(Math.abs(change)) : words(metric, Math.abs(change), currency))
   const Box = still ? 'div' : Link
 
   return (
-    <Box to={still ? undefined : to} ref={box} data-topic={topic}
-      className={`card group flex flex-col p-3.5 sm:p-4 min-w-0 transition duration-150 ${still ? '' : 'active:scale-[.98]'}`}>
-      <span className="[container-type:inline-size] flex items-center gap-1.5 text-sm font-semibold text-topic">
-        <Icon className={`w-[1.125rem] h-[1.125rem] shrink-0 ${change ? 'yields' : ''}`} strokeWidth={2.4} aria-hidden="true" />
-        <span className="flex-1 min-w-0 truncate" title={t(`nav.${topic}`)}>{t(`nav.${topic}`)}</span>
-        {change ? <span className="fade-in px-1.5 rounded-full bg-topic-solid text-white text-xs font-bold tabular-nums whitespace-nowrap">{change > 0 ? '+' : '−'}{added}</span>
-          : <ChevronRight className="w-4 h-4 -mr-1 shrink-0 text-dim opacity-50 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />}
+    <Box to={still ? undefined : TOPICS[topic].to} ref={box} data-topic={topic} className={`${CARD} transition duration-150 ${still ? '' : 'active:scale-[.98]'}`}>
+      <CardName topic={topic} link={!still} />
+      <Figure parts={number_} size="text-2xl max-[375px]:text-[1.5rem]" className="mt-2 sm:mt-3" />
+      <span className="mt-1.5 text-xs text-dim min-h-9 [text-wrap:pretty]">
+        {change && <span key={pulse} className="fade-in block w-fit px-1.5 rounded-full bg-topic-solid text-white font-bold tabular-nums whitespace-nowrap">{change > 0 ? '+' : '−'}{added}</span>}
+        {caption}
       </span>
-      <Figure parts={number_} size="text-2xl" className="mt-2 sm:mt-3" />
-      <span className="mt-0.5 text-xs text-dim sm:min-h-9">{caption}</span>
       <span className="block mt-auto pt-2.5"><Chart mini points={card.points} height={36} max={METRICS[metric].max} line={metric === 'mood'} /></span>
     </Box>
   )
 }
 
-/* A sentence of stats.js in the language of the interface */
-export function useSentence(currency) {
-  const { t } = useTranslation()
-  return ({ key, by, day, unit, category, name, ...rest }) => {
-    const metric = key.startsWith('night') ? 'sleep' : key === 'mood_after_sleep' ? null : key.split('_')[0]
-    return t(`highlight.${key}`, {
-      ...rest,
-      by: by === undefined ? '' : metric === null || (metric === 'mood' || metric === 'energy') ? number(by, 1) : metric === 'done' ? number(by) : words(metric, by, currency),
-      day: day && (Math.abs(Date.now() - new Date(day)) < 6 * 864e5 ? weekday(day) : shortDate(day)),
-      before: unit && t(`time.before_${unit}`),
-      category: category && catName(t, category),
-      name: name || (category && catName(t, category)),
-    })
-  }
-}
-
 export function Highlights({ items, currency, icons, title }) {
   const { t } = useTranslation()
-  const sentence = useSentence(currency)
   if (!items.length) return null
   return (
     <Section title={title ?? t('ui.highlights')}>
       <ul className="card rows overflow-hidden">
         {items.map((item) => (
           <li key={item.key} data-topic={item.topic}>
-            {icons ? <Link to={TOPICS[item.topic].to} className="row"><TopicIcon topic={item.topic} small /><span className="flex-1">{sentence(item)}</span><ChevronRight className="w-4 h-4 -mr-1 shrink-0 text-dim opacity-60" aria-hidden="true" /></Link>
-              : <p className="px-4 py-3">{sentence(item)}</p>}
+            {icons ? <Link to={TOPICS[item.topic].to} className="row"><TopicIcon topic={item.topic} small /><span className="flex-1">{sentence(item, currency)}</span><ChevronRight className="w-4 h-4 -mr-1 shrink-0 text-dim opacity-60" aria-hidden="true" /></Link>
+              : <p className="px-4 py-3">{sentence(item, currency)}</p>}
           </li>
         ))}
       </ul>
@@ -102,11 +107,10 @@ export function useDescribe() {
       case 'Transaction': return { topic: 'money', title: up(record.description || catName(t, record.category)), sub: record.description ? catName(t, record.category) : '', value: `${number(record.amount, 2)} ${record.currency}` }
       case 'CheckIn': {
         const rested = record.sleep_hours != null
-        // A note with numbers is the message itself: it already has the mood and the energy
         const feels = [record.mood != null && t('record.mood', { n: record.mood }), record.energy != null && t('record.energy', { n: record.energy })].filter(Boolean)
-        return { topic: rested ? 'sleep' : 'health', title: what, sub: [...(/\d/.test(record.notes) ? [] : feels), record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
+        return { topic: rested ? 'sleep' : 'health', title: what, sub: [...feels, record.notes].filter(Boolean).join(', '), value: rested ? words('sleep', record.sleep_hours * 60) : '' }
       }
-      case 'FoodEntry': return { topic: 'health', title: up(record.name), sub: what, value: words('calories', record.calories) }
+      case 'FoodEntry': return { topic: 'health', title: up(record.name), sub: what, value: record.calories == null ? '–' : words('calories', record.calories) }
       case 'LearningSession': return { topic: 'learning', title: record.topic_id || what, sub: record.topic_id ? what : '', value: words('study', record.duration) }
       case 'WorkoutSession': return { topic: 'workout', title: what, sub: [record.rating > 0 && t('record.rating', { n: record.rating }), record.notes].filter(Boolean).join(', '), value: record.duration ? words('workout', record.duration) : '' }
       case 'PomodoroSession': return { topic: 'tasks', title: what, sub: '', value: words('focus', record.duration) }
@@ -118,10 +122,18 @@ export function useDescribe() {
   }
 }
 
+/* A tap on a record opens its form. The second value is the open form */
+export function useEditing() {
+  const [open, setOpen] = useState(null)
+  const edit = (type, record, name) => (canEdit(type) ? () => setOpen({ type, record, name }) : undefined)
+  return [edit, open && <RecordForm key={open.record.id} {...open} onClose={() => setOpen(null)} />]
+}
+
 /* Records under the names of their days. rows: { at, type, ...record } */
 export function DayList({ title, rows, action, note, lead }) {
   const { t } = useTranslation()
   const describe = useDescribe()
+  const [edit, form] = useEditing()
   const [all, setAll] = useState(false)
   const LIMIT = 12
   const shown = all || rows.length <= LIMIT + 3 ? rows : rows.slice(0, LIMIT)
@@ -137,13 +149,14 @@ export function DayList({ title, rows, action, note, lead }) {
               {shown.filter((r) => r.day === day).map((r) => {
                 const { topic, sub: about, ...rest } = describe(r.type, r) // no icon and no name of the kind: every row of the page is of one kind
                 const sub = about === t(`record.${r.type}`) ? '' : about
-                return <Row key={r.id} {...rest} lead={lead?.(r)} sub={[clock(r.at), lead?.(r) ? '' : sub].filter(Boolean).join(', ')} record={{ id: r.id, name: rest.title }} />
+                return <Row key={r.id} {...rest} lead={lead?.(r)} sub={[clock(r.at), lead?.(r) ? '' : sub].filter(Boolean).join(', ')} record={{ id: r.id, name: rest.title }} onClick={edit(r.type, r, rest.title)} />
               })}
             </Rows>
           </section>
         ))}
         {shown.length < rows.length && <button type="button" onClick={() => setAll(true)} className="btn-soft w-full bg-card">{t('ui.show_all', { count: rows.length })}</button>}
       </div>
+      {form}
     </Editable>
   )
 }
@@ -171,18 +184,18 @@ export function ChartCard({ data, metric, metrics = [metric], units = ['week', '
 
       <div className="flex items-end gap-1 mt-4 mb-3">
         <div className="flex-1 min-w-0" aria-live="polite">
-          <p className="text-sm font-medium text-dim">{chosen ? t('chart.one') : t(`chart.${how === 'sum' ? 'sum' : how === 'mean' ? 'mean' : 'daily'}`)}</p>
+          <p className="text-sm font-medium text-dim">{chosen ? when(chosen) : t(`chart.${how === 'sum' ? 'sum' : how !== 'daily' ? 'mean' : points.at(-1).pale ? 'daily_over' : 'daily'}`)}</p>
           <Figure parts={parts(metric, chosen ? chosen.value : now.value, data.currency)} />
-          <p className="text-sm text-dim">{chosen ? when(chosen) : span(now.first, now.last)}</p>
+          <p className="text-sm text-dim">{span(now.first, now.last)}</p>
         </div>
         <button type="button" onClick={() => move(1)} disabled={!now.hasEarlier || (back + 2) * DAYS[unit] > 62} aria-label={t('chart.earlier')} className="btn-icon"><ChevronLeft className="w-5 h-5" /></button>
         <button type="button" onClick={() => move(-1)} disabled={!back} aria-label={t('chart.later')} className="btn-icon"><ChevronRight className="w-5 h-5" /></button>
       </div>
 
       <Chart points={points} line={line} max={max} time={time} picked={picked} onPick={setPicked} label={t(`metric.${metric}`)}
-        average={how !== 'sum' && now.value} short={(v) => number(v)}
+        average={how !== 'sum' && now.value} short={money}
         say={(i) => `${when(points[i])}: ${words(metric, points[i].value, data.currency)}`}
-        axis={(v) => (time && v ? words(metric, v) : number(v))}
+        axis={(v) => (time && v ? words(metric, v) : money(v))}
         tick={(p => (i) => {
           if (unit === 'day') return p[i].hour % 6 === 0 && when(p[i])
           if (unit === 'week') return weekday(p[i].day, 'short')
@@ -205,21 +218,20 @@ export function useView(data, metric, first = 'week') {
 const TYPE = { spent: 'Transaction', sleep: 'CheckIn', mood: 'CheckIn', energy: 'CheckIn', calories: 'FoodEntry', study: 'LearningSession', workout: 'WorkoutSession', done: 'Task', focus: 'PomodoroSession' }
 
 /* A page of a topic. before, after: what stands around the chart. extras: cards of the second column, a function of the data and the period */
-export default function TopicPage({ topic, metrics, units, action, sub, before, after, extras, empty, lead }) {
+export default function TopicPage({ topic, metrics, units, action, before, after, extras, empty, lead }) {
   const { t } = useTranslation()
   const { data, failed } = useData()
   const [metric, setMetric] = useChoice(`${topic}.metric`, metrics[0])
   const view = useView(data, metric)
-  const title = t(`nav.${topic}`)
 
-  if (!data) return <Page topic={topic} title={title} sub={sub} action={action}>{failed ? <Failed onAgain={loadRecords} /> : <Skeleton heights={[360, 160]} />}</Page>
+  if (!data) return <Page topic={topic} action={action}>{failed ? <Failed onAgain={loadRecords} /> : <Skeleton heights={[360, 160]} />}</Page>
 
   const any = metrics.some((m) => METRICS[m].rows(data).length) || inOtherCurrencies(data).length > 0
   const inPeriod = (r) => r.day >= view.now.first && r.day <= view.now.last
   const other = metric === 'spent' ? inOtherCurrencies(data).filter(inPeriod) : []
-  const rows = [...view.now.rows, ...other].map((r) => ({ ...r, type: TYPE[metric] })).sort((a, b) => (a.at < b.at ? 1 : -1))
+  const rows = newest([...view.now.rows, ...other].map((r) => ({ ...r, type: TYPE[metric] })))
   return (
-    <Page topic={topic} title={title} sub={sub} action={action} aside={<>
+    <Page topic={topic} action={action} aside={<>
       <Highlights items={view.said} currency={data.currency} />
       {extras?.(data, view)}
     </>}>

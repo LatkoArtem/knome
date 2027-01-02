@@ -27,6 +27,25 @@ def count(n: int, one: str, few: str, many: str) -> str:
     return f"{n} {few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many}"
 
 
+def decimal(value: float) -> str:
+    """7.1 in English and 7,1 in Ukrainian, without a zero after the point."""
+    text = f"{value:.1f}".removesuffix(".0")
+    return say(text.replace(".", ","), text)
+
+
+def grouped(value: float, digits: int = 0) -> str:
+    """12 500 in Ukrainian and 12,500 in English."""
+    text = f"{value:,.{digits}f}"
+    return say(text.replace(",", "\u00a0").replace(".", ","), text)
+
+
+def lasting(minutes: float) -> str:
+    """1 год 45 хв, the way the pages write it."""
+    hours, rest = divmod(round(minutes), 60)
+    parts = [say(f"{hours} год", f"{hours} h")] if hours else []
+    return " ".join(parts + ([say(f"{rest} хв", f"{rest} min")] if rest or not hours else []))
+
+
 def counted(n: int, one: str) -> str:
     """The English form: 1 day, 3 days."""
     return f"{n} {one}" if n == 1 else f"{n} {one}s"

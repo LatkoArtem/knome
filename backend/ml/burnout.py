@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
+from graph.queries import by_day
 from lang import say
 
 logger = logging.getLogger(__name__)
@@ -55,10 +56,8 @@ def predict(
     factors: list[str] = []
     recs: list[str] = []
 
-    # The last 7 values of each kind: a check-in may name only one of them
-    moods, sleeps, energies = (
-        [c[key] for c in checkins if c.get(key) is not None][:7] for key in ("mood", "sleep_hours", "energy")
-    )
+    # The last 7 days of each kind: a check-in may name only one of them
+    moods, sleeps, energies = (by_day(checkins, key)[:7] for key in ("mood", "sleep_hours", "energy"))
 
     # ── Mood ──────────────────────────────────────────────────────────────────
     if moods:

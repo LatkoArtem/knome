@@ -8,7 +8,7 @@ const GROUPS = [['sleep', 'learning', 'workout'], ['goals', 'journal', 'contacts
 export default function More() {
   const { t } = useTranslation()
   return (
-    <Page topic="more" title={t('nav.more')}>
+    <Page topic="more">
       <div className="grid lg:grid-cols-2 gap-5 lg:gap-6 items-start">
         {GROUPS.map((group) => (
           <Rows key={group[0]} className={group[0] === 'sleep' ? 'lg:hidden' : ''}>

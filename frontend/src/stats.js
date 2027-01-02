@@ -9,13 +9,15 @@ export const ENOUGH_SLEEP = 7 * 60
 const row = (at, value, record) => ({ ...record, at, day: at.slice(0, 10), value })
 const of = (data, type) => data.records[type] ?? []
 
-/* `topic`: whose colour and page. `how`: a sum of the days or their mean. Time is always in minutes. */
+/* `topic`: whose colour and page. `how` the records become one number: a sum; a mean of the days that have a record ("mean");
+   the same with one value a day, the last that was written, because a night has one length ("last");
+   a mean of the sums of the days, where today is not over yet ("daily"). Time is always in minutes. */
 export const METRICS = {
   spent: { topic: 'money', how: 'sum', rows: (d) => of(d, 'Transaction').filter((r) => r.currency === d.currency).map((r) => row(r.date, r.amount, r)) },
-  sleep: { topic: 'sleep', how: 'mean', max: 600, rows: (d) => of(d, 'CheckIn').filter((r) => r.sleep_hours != null).map((r) => row(r.date, r.sleep_hours * 60, r)) },
+  sleep: { topic: 'sleep', how: 'last', max: 600, rows: (d) => of(d, 'CheckIn').filter((r) => r.sleep_hours != null).map((r) => row(r.date, r.sleep_hours * 60, r)) },
   mood: { topic: 'health', how: 'mean', min: 1, max: 10, rows: (d) => of(d, 'CheckIn').filter((r) => r.mood != null).map((r) => row(r.date, r.mood, r)) },
   energy: { topic: 'health', how: 'mean', min: 1, max: 10, rows: (d) => of(d, 'CheckIn').filter((r) => r.energy != null).map((r) => row(r.date, r.energy, r)) },
-  calories: { topic: 'health', how: 'daily', rows: (d) => of(d, 'FoodEntry').map((r) => row(r.date, r.calories ?? 0, r)) },
+  calories: { topic: 'health', how: 'daily', rows: (d) => of(d, 'FoodEntry').map((r) => row(r.date, r.calories ?? null, r)) },
   study: { topic: 'learning', how: 'sum', rows: (d) => of(d, 'LearningSession').map((r) => row(r.date, r.duration ?? 0, r)) },
   workout: { topic: 'workout', how: 'sum', rows: (d) => of(d, 'WorkoutSession').map((r) => row(r.date, r.duration ?? 0, r)) },
   done: { topic: 'tasks', how: 'sum', rows: (d) => of(d, 'Task').filter((r) => r.status === 'done' && r.done_at).map((r) => row(r.done_at, 1, r)) },
@@ -25,18 +27,28 @@ export const METRICS = {
 /* Expenses in other currencies are never added up with the main one: they are only in the list */
 export const inOtherCurrencies = (data) => of(data, 'Transaction').filter((r) => r.currency !== data.currency).map((r) => row(r.date, r.amount, r))
 
-export const rowsOf = (data, metric) => METRICS[metric].rows(data).sort((a, b) => (a.at < b.at ? 1 : -1))
+/* The newest first. A record about a past day has no time: it was written after that day, so it is the last one there */
+const time = ({ at }) => (at.length > 10 ? at : `${at}T24`)
+export const newest = (rows) => rows.sort((a, b) => (time(a) < time(b) ? 1 : -1))
+export const rowsOf = (data, metric) => newest(METRICS[metric].rows(data))
 
 const sum = (values) => values.reduce((a, b) => a + b, 0)
 const mean = (values) => (values.length ? sum(values) / values.length : null)
 
+/* { day: value }. A value that is not known does not count */
+function daily(rows, how) {
+  const found = {}
+  for (const r of rows) if (r.value !== null) (found[r.day] ??= []).push(r.value)
+  const one = { mean, last: ([latest]) => latest }[how] ?? sum
+  return Object.fromEntries(Object.entries(found).map(([day, values]) => [day, one(values)]))
+}
+
 /* One point a day. A day without records is 0 in a sum and a gap in a mean */
 export function byDay(rows, how, last, days) {
-  const found = {}
-  for (const r of rows) (found[r.day] ??= []).push(r.value)
+  const found = daily(rows, how)
   return Array.from({ length: days }, (_, i) => {
     const day = addDays(last, i - days + 1)
-    return { day, value: how === 'mean' ? mean(found[day] ?? []) : how === 'daily' && !found[day] ? null : sum(found[day] ?? []) }
+    return { day, value: found[day] ?? (how === 'sum' ? 0 : null) }
   })
 }
 
@@ -54,7 +66,10 @@ export function period(data, metric, unit, back = 0, today = isoDay()) {
   const days = DAYS[unit]
   const last = addDays(today, -back * days)
   const first = addDays(last, 1 - days)
-  const points = unit === 'day' ? byHour(rows, last) : byDay(rows, how, last, days)
+  let points = unit === 'day' ? byHour(rows, last) : byDay(rows, how, last, days)
+  // Half a day of food is not a day: today is drawn pale and stays out of the mean
+  const over = how === 'daily' ? points.filter((p) => p.day !== today && p.value !== null) : []
+  if (over.length) points = points.map((p) => (p.day === today && p.value !== null ? { ...p, pale: true } : p))
   const earlier = byDay(rows, how, addDays(first, -1), days)
   const covered = how === 'sum'
     ? rows.some((r) => r.day <= earlier[0].day)
@@ -62,8 +77,8 @@ export function period(data, metric, unit, back = 0, today = isoDay()) {
   return {
     first, last, points,
     rows: rows.filter((r) => r.day >= first && r.day <= last),
-    value: inOne(unit === 'day' ? byDay(rows, how, last, 1) : points, how),
-    before: covered && earlier[0].day > addDays(today, -WINDOW) ? inOne(earlier, how) : null,
+    value: inOne(unit === 'day' ? byDay(rows, how, last, 1) : over.length ? over : points, how),
+    before: covered && earlier[0].day > addDays(today, -WINDOW) && (how !== 'daily' || over.length) ? inOne(earlier, how) : null,
     hasEarlier: rows.some((r) => r.day < first),
   }
 }
@@ -77,8 +92,8 @@ export function groups(rows, key) {
 
 /* How much higher the mood is after 7 hours of sleep and more. Null when there is too little to compare */
 export function moodAfterSleep(data) {
-  const nights = of(data, 'CheckIn').filter((r) => r.mood != null && r.sleep_hours != null)
-  const [long, short] = [true, false].map((enough) => nights.filter((r) => (r.sleep_hours * 60 >= ENOUGH_SLEEP) === enough).map((r) => r.mood))
+  const [slept, moods] = ['sleep', 'mood'].map((metric) => daily(rowsOf(data, metric), METRICS[metric].how))
+  const [long, short] = [true, false].map((enough) => Object.keys(slept).filter((day) => day in moods && (slept[day] >= ENOUGH_SLEEP) === enough).map((day) => moods[day]))
   if (long.length < 5 || short.length < 5) return null
   const by = Math.round((mean(long) - mean(short)) * 10) / 10
   return by >= 0.5 ? by : null
@@ -132,6 +147,9 @@ export function highlights(data, metric, unit, back = 0, today = isoDay()) {
   }
   return said
 }
+
+/* The bars of the next 30 days. `light` is the everyday part, the payment of a month stands on it, so the bars add up to the total */
+export const forecastPoints = (days) => days.map(({ date, amount, regular }) => ({ day: date, value: amount + regular, light: amount }))
 
 /* The six cards of the main screen: the last 7 days, the number of the topic and what was added today */
 export function cards(data, today = isoDay()) {
@@ -188,5 +206,5 @@ const FEED = { Transaction: 'money', CheckIn: 'health', FoodEntry: 'health', Lea
 export function feed(data, day = isoDay()) {
   const rows = Object.entries(FEED).flatMap(([type, topic]) => of(data, type).map((record) => ({ id: record.id, topic, type, at: record.date, record })))
   const tasks = of(data, 'Task').map((record) => ({ id: record.id, topic: 'tasks', type: 'Task', at: record.done_at || record.created_at, record }))
-  return [...rows, ...tasks].filter(({ at }) => at?.slice(0, 10) === day).sort((a, b) => (a.at < b.at ? 1 : -1))
+  return newest([...rows, ...tasks].filter(({ at }) => at?.slice(0, 10) === day))
 }

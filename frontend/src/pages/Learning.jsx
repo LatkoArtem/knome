@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck } from 'lucide-react'
-import { dayName, words } from '../format'
+import { dayName } from '../format'
 import { change, useAnswer } from '../records'
+import RecordForm from '../components/RecordForm'
 import Sheet, { FormSheet } from '../components/Sheet'
 import TopicPage from '../components/Topic'
 import { AddButton, Editable, Row, Rows, Section } from '../components/ui'
@@ -30,7 +31,7 @@ function Review({ topics, onClose }) {
           <div className="card rows overflow-hidden">
             {MARKS.map(([quality, key]) => <button key={key} type="button" disabled={busy} onClick={() => answer(quality)} className="row justify-center font-semibold text-topic">{t(`learning.review_${key}`)}</button>)}
           </div>
-          <p className="mt-3 text-center text-sm text-dim">{topic.repetitions ? t('learning.flash_stats', { reps: topic.repetitions, days: topic.interval_days }) : t('learning.flash_first')}</p>
+          <p className="mt-3 text-center text-sm text-dim">{topic.repetitions ? t('learning.flash_stats', { reps: topic.repetitions, days: t('time.days', { count: topic.interval_days }) }) : t('learning.flash_first')}</p>
         </div>
       ) : (
         <div className="fade-in flex flex-col items-center pt-4 pb-2 text-center">
@@ -77,12 +78,7 @@ export default function Learning() {
         <FormSheet topic="learning" title={t('learning.goal_form_title')} onClose={() => setForm(null)} onSave={(v) => change('POST', '/learning/goal/{u}', v)}
           fields={[{ name: 'description', type: 'title', label: t('learning.goal_placeholder'), required: true }]} />
       )}
-      {form === 'session' && (
-        <FormSheet topic="learning" title={t('learning.session_form_title')} onClose={() => setForm(null)} onSave={(v) => change('POST', '/learning/session/{u}', v)} fields={[
-          [{ name: 'topic', type: 'title', label: t('learning.session_placeholder') }],
-          [{ name: 'duration_min', type: 'range', label: t('learning.session_duration'), min: 5, max: 180, step: 5, value: 30, say: (v) => words('study', v) }],
-        ]} />
-      )}
+      {form === 'session' && <RecordForm type="LearningSession" onClose={() => setForm(null)} />}
     </>
   )
 }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addDays } from './dates.js'
-import { byDay, cards, changes, dayHighlights, feed, groups, highlights, moodAfterSleep, period } from './stats.js'
+import { byDay, cards, changes, dayHighlights, feed, forecastPoints, groups, highlights, moodAfterSleep, period } from './stats.js'
 
 const TODAY = '2026-12-31'
 const ago = (days, hour = '12') => `${addDays(TODAY, -days)}T${hour}:00:00+02:00`
@@ -31,6 +31,41 @@ test('nights are averaged, not added up', () => {
   const week = period(data({ CheckIn: [night(0, 6), night(1, 8), night(8, 7), night(9, 7), night(10, 7)] }), 'sleep', 'week', 0, TODAY)
   assert.deepEqual([week.value, week.before], [420, 420])
   assert.equal(period(data({ CheckIn: [night(0, 6)] }), 'sleep', 'week', 0, TODAY).before, null)
+})
+
+test('a night has one length, the last that was written', () => {
+  const again = { ...night(1, 7), id: 'again', date: ago(1, '21') }
+  const later = { ...night(2, 8), id: 'later', date: ago(2).slice(0, 10) } // written on another day: it has no time
+  const all = data({ CheckIn: [night(1, 5.4, 8), again, later, night(2, 4, 6), night(3, 6)] })
+  const week = period(all, 'sleep', 'week', 0, TODAY)
+  assert.deepEqual(week.points.slice(-4, -1).map((p) => p.value), [360, 480, 420])
+  assert.equal(cards(all, TODAY).sleep.value, 420) // the card and the page say the same
+  assert.equal(week.value, 420)
+  assert.equal(week.rows[0].id, 'again')
+  // and the mood of that day stands next to that night
+  const nights = (n, hours, mood) => [...Array(5)].flatMap((_, i) => [night(i + n, hours, mood)])
+  const corrected = nights(0, 4, 8).flatMap((r) => [r, { ...r, id: `${r.id}b`, date: r.date.replace('T07', 'T20'), sleep_hours: 8, mood: null }])
+  assert.equal(moodAfterSleep(data({ CheckIn: [...corrected, ...nights(20, 5, 6)] })), 2)
+})
+
+test('the food of today waits for the evening, and a food without calories is not zero', () => {
+  const ate = (days, calories) => ({ id: `f${days}${calories}`, date: ago(days), name: 'x', calories })
+  const before = [ate(7, 2000), ate(8, 2000), ate(9, 2000)]
+  const all = data({ FoodEntry: [ate(0, 400), ate(1, 1900), ate(2, 2100), { ...ate(3), calories: undefined }, ...before] })
+  const week = period(all, 'calories', 'week', 0, TODAY)
+  assert.deepEqual([week.value, week.before], [2000, 2000])
+  assert.deepEqual(week.points.slice(-4).map(({ value, pale }) => [value, pale]), [[null, undefined], [2100, undefined], [1900, undefined], [400, true]])
+  assert.equal(week.rows.length, 4) // the list has it, with a dash
+  assert.equal(highlights(all, 'calories', 'week', 0, TODAY)[0].key, 'calories_same')
+  const first = period(data({ FoodEntry: [ate(0, 400), ...before] }), 'calories', 'week', 0, TODAY)
+  assert.deepEqual([first.value, first.before], [400, null]) // one unfinished day is shown and not compared
+})
+
+test('the bars of the forecast add up to its total', () => {
+  const days = [{ date: '2027-01-04', amount: 430, regular: 0 }, { date: '2027-01-05', amount: 430, regular: 6500 }]
+  const points = forecastPoints(days)
+  assert.equal(points.reduce((all, { value }) => all + value, 0), 7360)
+  assert.deepEqual(points.map(({ light }) => light), [430, 430])
 })
 
 test('a sentence says what the numbers say', () => {

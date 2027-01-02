@@ -24,7 +24,7 @@ def format_context(ctx: dict) -> str:
     if health:
         parts = []
         if health.get("avg_sleep"):
-            parts.append(f"avg sleep {health['avg_sleep']}h")
+            parts.append(f"avg sleep {health['avg_sleep']:.1f}h")
         if health.get("avg_mood"):
             parts.append(f"avg mood {health['avg_mood']}/10")
         if health.get("last_sleep") and health.get("last_sleep") != health.get("avg_sleep"):

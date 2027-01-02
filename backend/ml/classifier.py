@@ -13,6 +13,7 @@ import logging
 import re
 from typing import Optional
 
+from integrations.food import is_food
 from lang import say
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ _RULES: dict[str, list[str]] = {
         "макдональдс", "mcdonald", "kfc", "(?:cheese|ham)?burger", "(?:чіз|гам)?бургер", "суші", "sushi",
         "продукт(?!ив)", "супермаркет", "supermarket", "атб", "atb", "сільпо", "silpo", r"фор[ауиі]\b", r"fora\b",
         "novus", "новус", "варус", "varus", "ашан", "auchan",
+        r"(?:spent|bought|витратив|витратила|купив|купила)\b.*\b(?:water|вод[уи])\b",  # "paid for water" is a bill
         "delivery", "доставк", "glovo", "uklon food", "bolt food", "meest",
         "пекарн", "bakery", "снек", "snack", "морозив", "ice cream",
         "шаурм", "shawarma", r"суп(?:и|у|ом|ів)?\b", "борщ", "хліб", "молок", "м['’ʼ]яс", "овоч", "фрукт",
@@ -65,7 +67,7 @@ _RULES: dict[str, list[str]] = {
         "gym", "спортзал", "фітнес", "fitness", "yoga", r"йог(?:а|у|и|ою)\b",
         "здоров", "health", "стоматолог", "dentist", "окуліст",
         "аналіз", "analysis", "лабораторі", r"labs?\b", "мрт", r"узд\b",
-        "вітамін", "vitamin", "протеїн", "protein", "supplement",
+        "зубн", "toothpaste", "вітамін", "vitamin", "протеїн", "protein", "supplement",
     ],
     "комунальні": [
         "комунал", "utilit", "інтернет", "internet", "wi-?fi",
@@ -79,6 +81,8 @@ _RULES: dict[str, list[str]] = {
         "одяг", "clothes", "clothing", "взутт", "shoe", "шопінг", "shopping",
         "zara", "h&m", r"hm\b", "uniqlo", "reserved", "lcwaikiki",
         "футбол(?:к|ок)", "джинс", "jeans", "курт(?:к|ок|ц)", "jacket", "пальто", "coat",
+        "кросівк", "кросівок", "светр", "сороч", "штан", "сукн", "шкарпет", "черевик", "чоб[іо]т",
+        "sneaker", "sweater", r"(?:t-?)?shirts?\b", r"dress(?:es)?\b", "trousers", r"pants\b", "socks", r"boots?\b",
         "сум(?:к|ок|ц)", r"bags?\b", "аксесуар", "accessor",
     ],
 }
@@ -123,7 +127,7 @@ def classify_rule(description: str) -> tuple[str, float]:
             scores[cat] = hits
 
     if not scores:
-        return DEFAULT_CATEGORY, 0.0
+        return ("їжа", 0.5) if is_food(text) else (DEFAULT_CATEGORY, 0.0)
 
     best_cat = max(scores, key=lambda c: scores[c])
     best_hits = scores[best_cat]

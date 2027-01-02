@@ -1,22 +1,30 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 from graph.queries import (
     add_checkin, add_food_entry, average, days_ago, get_recent_checkins, get_recent_food_entries, user_exists,
 )
+from integrations.food import nutrition_of
 
 router = APIRouter()
 
 
 class CheckInRequest(BaseModel):
-    sleep_hours: float
-    mood: int
-    energy: int
+    """A value that the person did not name stays empty."""
+    sleep_hours: float | None = Field(None, ge=0, le=24)
+    mood: int | None = Field(None, ge=1, le=10)
+    energy: int | None = Field(None, ge=1, le=10)
     notes: str = ""
+
+    @model_validator(mode="after")
+    def says_something(self):
+        if self.sleep_hours is self.mood is self.energy is None and not self.notes.strip():
+            raise ValueError("Name the sleep, the mood or the energy, or write a note")
+        return self
 
 
 class FoodEntryRequest(BaseModel):
-    name: str
-    calories: float = 0.0
+    name: str = Field(min_length=1, max_length=200)
+    calories: float | None = Field(None, ge=0)
 
 
 @router.get("/health-domain/summary/{user_id}")
@@ -25,10 +33,11 @@ async def health_summary(user_id: str):
         raise HTTPException(status_code=404, detail="User not found")
     checkins = get_recent_checkins(user_id, since=days_ago(6))
     food = get_recent_food_entries(user_id, limit=1000, since=days_ago(6))
-    days_with_food = len({f["date"][:10] for f in food})
+    counted = [f for f in food if f["calories"] is not None]
+    days_with_food = len({f["date"][:10] for f in counted})
     return {
         "recent_checkins": checkins,
-        "avg_calories_7d": round(sum(f["calories"] for f in food) / days_with_food) if food else None,
+        "avg_calories_7d": round(sum(f["calories"] for f in counted) / days_with_food) if counted else None,
         "avg_mood_7d": average(checkins, "mood"),
         "avg_sleep_7d": average(checkins, "sleep_hours"),
         "checkin_count": len(checkins),
@@ -47,5 +56,7 @@ async def log_checkin(user_id: str, body: CheckInRequest):
 async def log_food(user_id: str, body: FoodEntryRequest):
     if not user_exists(user_id):
         raise HTTPException(status_code=404, detail="User not found")
-    fid = add_food_entry(user_id, body.name, body.calories)
+    macros = {"calories": body.calories} if body.calories is not None else await nutrition_of(body.name, body.name) or {}
+    macros.pop("grams", None)
+    fid = add_food_entry(user_id, body.name, **macros)
     return {"food_entry_id": fid}

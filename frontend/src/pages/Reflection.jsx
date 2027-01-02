@@ -27,7 +27,7 @@ export default function Reflection() {
 
   return (
     <>
-      <PanelPage topic="journal" title={t('reflection.title')} sub={t('reflection.subtitle')} panels={[
+      <PanelPage topic="journal" panels={[
         { key: 'journal', title: t('reflection.tab_journal'), add: () => setForm('journal'), empty: [t('reflection.journal_empty_title'), t('reflection.journal_empty_sub')],
           body: list(journal, journal?.entries, (r) => (
             <Row record={{ id: r.id, name: r.text }} title={<>{day(r)}<span className="block mt-0.5 whitespace-pre-wrap">{r.text}</span></>}

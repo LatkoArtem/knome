@@ -12,12 +12,13 @@ import agents.relationships as relationships_agent
 import agents.career as career_agent
 import agents.goals as goals_agent
 import agents.home as home_agent
-from agents.facts import told
+from agents.facts import BOUNDARY, DAY_WORDS, clauses, is_plain, not_understood, told
 from graph.queries import commit_updates, get_user_context
-from lang import count, counted, say
+from lang import count, counted, decimal, lasting, say
 from llm.client import llm_respond
 from llm.prompts import GENERAL_SYSTEM
 from llm.context import format_context
+from ml.classifier import classify_sync
 
 
 class KnomeState(TypedDict):
@@ -37,7 +38,7 @@ _LEARNING_KW = [
 ]
 _FINANCE_KW = [
     "витрат", "куп", "заплат", "гроші", "бюджет", "транзакц",
-    "spent", "spend", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
+    "потрат", "витрач", "придба", "bought", "spent", "spend", "paid", "money", "budget", "finance", "грн", "uah", "usd", "$",
 ]
 _HEALTH_KW = [
     "спав", "спала", "сон", "настрій", "їжа", "здоров",
@@ -118,6 +119,8 @@ def _classify_domain(text: str) -> str:
     if _TO_BUY.match(text_lower):
         return "home"
     text_lower = told(text_lower, workout_agent._LOG)  # "не потренувався, спав 7 годин" is about sleep
+    if health_agent.mentions_food(text_lower):
+        text_lower = health_agent.PRICE.sub(" ", text_lower)  # "з'їв піцу за 300 грн" is about a meal
     scores = {
         "learning": sum(1 for w in _LEARNING_KW if w in text_lower) + learning_agent.is_session(text),
         "finance": sum(1 for w in _FINANCE_KW if w in text_lower),
@@ -132,6 +135,111 @@ def _classify_domain(text: str) -> str:
     }
     best = max(scores, key=scores.get)
     return best if scores[best] > 0 else "workout" if workout_agent.is_missed(text) else "general"
+
+
+# What one message can hold side by side: the area, how to know its record and the words it is known by.
+# A task and a purchase may stand next to them too, see _split_off
+_AREAS = {
+    "finance": (financial_agent.is_expense, financial_agent._SPENT_RE),
+    "workout": (workout_agent.is_record, workout_agent._LOG),
+    "health": (health_agent.is_record, health_agent._FACTS),
+    "learning": (learning_agent.is_session, learning_agent._STUDIED),
+}
+
+
+# Part of a message about something that none of these areas saves: "подзвонив мамі", "cleaned the kitchen", "idea: new app".
+# It is known by its own verb or by a name with a colon. "Milk, bread and eggs" goes on with the expense, and so do the nouns
+# that look like a verb
+_ELSE = re.compile(
+    rf"\W*(?:(?:{DAY_WORDS}|я|ми|ще|також|нарешті|i|we|also|just|finally)\s+)*(?:[^\W\d]+(?:\s+[^\W\d]+)?\s*:(?!\d)|"
+    r"(?!приправ|страв|вистав|рукав|чорнил|дзеркал|покривал|перил|слив|олив)(?:\w{2,}(?:[аияу]в|[аиіяу]ла|вс[яь]|лас[яь])|\w*[йі]ш(?:ов|ла)|зустрів|був|була|вдячн\w+)\b|"
+    r"(?:called|talked|met|wrote|saw|went|came|made(?!\s+in\b)|took|got|had|felt|did|finished|grateful|thankful)\b|[a-z]{3,}ed\s+(?:the|my|our|an?|to|with|some)\b)",
+    re.I,
+)
+_TAIL = re.compile(r"(?:[\s,.;]|\b(?:and|then|і|й|та|потім)\b)+$", re.I)  # what is left at the end of a part that was cut off
+
+
+def _is_record(part: str) -> bool:
+    return any(is_record(part) for is_record, _ in _AREAS.values())
+
+
+def _is_other(part: str) -> bool:
+    """The part is about something else. "Products: milk" is not: its name belongs to a category of expenses."""
+    return bool(_ELSE.match(part)) and not _area(part) and (":" not in part or classify_sync(part.split(":")[0]) == "інше")
+
+
+def _area(part: str) -> str:
+    """The area that saves this part of a message, or else the one it talks about."""
+    return next((area for area, (is_record, _) in _AREAS.items() if is_record(part)), "") or next(
+        (area for area, (_, words) in _AREAS.items() if words.search(told(part, words))), ""
+    )
+
+
+def _split_off(text: str) -> tuple[str, list[str]]:
+    """The message without its tasks and purchases, and each of them with all its words up to the next record."""
+    rest, todo, inside = "", [], ""
+    for part, end in clauses(text):
+        if productivity_agent.is_task(part.strip()):
+            inside = "task"
+            todo.append("")
+        elif inside != "task" and _TO_BUY.match(part.lower() + end):
+            inside = "purchase"
+            todo.append("")
+        elif _is_record(part):
+            inside = ""
+        if inside:
+            todo[-1] += part + end
+        else:
+            rest += part + end
+    return rest, todo
+
+
+def split_events(text: str) -> tuple[list[str], list[str]]:
+    """"Spent 250 on groceries, slept 8 hours, task: call the bank" as a message for each agent, and the parts that nobody saves.
+
+    A message about one thing stays whole.
+    """
+    rest, todo = _split_off(text)
+    alone = not re.search(r"\w", rest)
+    if not todo or not (alone or _is_record(rest) or any(productivity_agent.is_task(piece.strip()) for piece in todo)):
+        return _split_areas(text)  # "should I save money, buy nothing" has no purchase
+    if alone and len(todo) < 2:
+        return [text], []
+    events, unsaved = ([], []) if alone else _split_areas(rest)
+    if not alone and _classify_domain(rest) == "general":  # "подзвонив мамі", but not "Привіт!"
+        events, unsaved = [], [] if _GREETING.search(rest) or _NO_RECORD.search(rest) else [_TAIL.sub("", rest.strip())]
+    return [_TAIL.sub("", piece.strip()) for piece in events + todo], unsaved
+
+
+def _split_areas(text: str) -> tuple[list[str], list[str]]:
+    if _classify_domain(text) not in _AREAS:
+        return [text], []
+    parts = BOUNDARY.split(text) + [""] if is_plain(text) else [piece for clause in clauses(text) for piece in clause]
+    groups: dict[str, list[str]] = {}
+    before: list[str] = []
+    last = day = ""
+    for part, end in zip(parts[::2], parts[1::2]):
+        last = _area(part) or last
+        if named := re.search(DAY_WORDS, part, re.I):
+            day = named.group() + " "
+        elif last and last not in groups:
+            part = day + part.lstrip()  # "yesterday spent 250 on groceries and slept 8 hours": both were yesterday
+        if last:
+            groups.setdefault(last, before).append(part + end)
+            before = []
+        else:
+            before.append(part + end)
+    others = []
+    for area in groups:
+        if area not in ("finance", "learning"):  # the other records keep such words in their note
+            continue
+        others += [part for part in groups[area] if _is_other(part)]
+        groups[area] = [part for part in groups[area] if part not in others]
+    pieces = {area: _TAIL.sub("", "".join(said).strip()) for area, said in groups.items()}
+    saved = [area for area in groups if _AREAS[area][0](pieces[area])]
+    if not saved or len(groups) < 2 and not others:
+        return [text], []
+    return [pieces[area] for area in saved], [pieces[area] for area in groups if area not in saved] + [_TAIL.sub("", part.strip()) for part in others]
 
 
 async def classify_intent(state: KnomeState) -> dict:
@@ -214,6 +322,7 @@ _WEEKLY_KW = [
     "загалом", "аналіз мого тижн", "тижневий", "як мої справи", "підсумок тижн", "покажи аналіз",
     "my week", "this week", "weekly summary", "how am i doing",
 ]
+_NO_RECORD = re.compile(r"\?|^\W*(?:дякую|спасибі|добре|ок|thanks|thank you|ok|okay|help|допоможи)\b", re.I)  # a question or a courtesy
 _GREETING = re.compile(r"\b(?:привіт|хай|вітаю|доброго|добрий (?:ранок|вечір|день)|hello|hi|hey|good (?:morning|evening))\b", re.I)
 
 
@@ -280,9 +389,9 @@ async def run_general(state: KnomeState) -> dict:
         try:
             checkins = get_recent_checkins(uid, since=week)
             avg_sleep, avg_mood = average(checkins, "sleep_hours"), average(checkins, "mood")
-            health = [say(f"сон {avg_sleep} год", f"sleep {avg_sleep} h")] if avg_sleep is not None else []
+            health = [say("сон", "sleep") + f" {lasting(avg_sleep * 60)}"] if avg_sleep is not None else []
             if avg_mood is not None:
-                health.append(say(f"настрій {avg_mood}/10", f"mood {avg_mood}/10"))
+                health.append(say("настрій", "mood") + f" {decimal(avg_mood)}/10")
             if health:
                 domain_parts.append(say("Здоров'я", "Health") + f": {', '.join(health)}")
         except Exception:
@@ -300,8 +409,8 @@ async def run_general(state: KnomeState) -> dict:
             if sessions:
                 total_min = sum(s["duration"] for s in sessions)
                 domain_parts.append(say(
-                    f"Навчання: {total_min} хв ({count(len(sessions), 'сесія', 'сесії', 'сесій')})",
-                    f"Study: {total_min} min ({counted(len(sessions), 'session')})",
+                    f"Навчання: {lasting(total_min)} ({count(len(sessions), 'заняття', 'заняття', 'занять')})",
+                    f"Study: {lasting(total_min)} ({counted(len(sessions), 'session')})",
                 ))
         except Exception:
             pass
@@ -344,18 +453,22 @@ async def run_general(state: KnomeState) -> dict:
     prompt = "\n\n".join(parts)
 
     response = await llm_respond(GENERAL_SYSTEM, prompt)
+    unclear = not (_GREETING.search(text_lower) or _NO_RECORD.search(text_lower))
+    if response and unclear:
+        response = f"{not_understood()}\n\n{response}"
 
     if not response:
         greeting = f"{user_name}, " if user_name else ""
+        intro = greeting + say("напиши, що сталося, і я це збережу:", "write what happened, and it will be saved:")
+        if unclear:
+            intro = f"{not_understood()} " + say("Спробуй так:", "Try it like this:")
         response = (
-            greeting + say(
-                "напиши, що сталося, і я це збережу:\n"
+            f"{intro}\n" + say(
                 "• «витратив 200 грн на каву»\n"
                 "• «спав 7 годин, настрій 8»\n"
                 "• «позаймався Python 30 хвилин»\n"
                 "• «потренувався, жим 80кг 4×5»\n"
                 "• «задача: зробити X»",
-                "write what happened, and it will be saved:\n"
                 "• «spent 200 UAH on coffee»\n"
                 "• «slept 7 hours, mood 8»\n"
                 "• «studied Python for 30 minutes»\n"

@@ -7,7 +7,7 @@ from typing import Dict, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from agents.onboarding import create_onboarding_agent, initial_greeting
-from agents.orchestrator import create_orchestrator
+from agents.orchestrator import create_orchestrator, split_events
 from auth.security import decode_token
 from graph.queries import get_user, set_user_language, user_exists
 from lang import language, say, use_language
@@ -146,15 +146,22 @@ async def _onboard(websocket: WebSocket, user_id: str, user_text: str) -> None:
 
 
 async def _answer(websocket: WebSocket, user_id: str, user_text: str) -> None:
-    result = await _get_orchestrator().ainvoke({
-        "user_id": user_id,
-        "user_message": user_text,
-        "domain": "",
-        "graph_context": {},
-        "response": "",
-        "graph_updates": [],
-    })
-    await _stream_text(websocket, result["response"])
+    events, unsaved = split_events(user_text)
+    answers = []
+    for event in events:
+        result = await _get_orchestrator().ainvoke({
+            "user_id": user_id,
+            "user_message": event,
+            "domain": "",
+            "graph_context": {},
+            "response": "",
+            "graph_updates": [],
+        })
+        answers.append(result["response"])
+    if unsaved:
+        said = ", ".join(f"«{part}»" for part in unsaved)
+        answers.append(say(f"Не записано: {said}. Напиши це окремо й докладніше.", f"Not saved: {said}. Write it separately, with more detail."))
+    await _stream_text(websocket, "\n".join(answers))
 
 
 @router.websocket("/ws/chat/{user_id}")

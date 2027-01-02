@@ -42,7 +42,7 @@ export default function NetWorth() {
 
   return (
     <>
-      <PanelPage topic="networth" title={t('networth.title')} sub={t('networth.subtitle')}
+      <PanelPage topic="networth"
         top={assets && debts && Object.keys(totals).length > 0 && <div className="grid gap-4">{Object.entries(totals).map(([code, sums]) => <Total key={code} currency={code} {...sums} />)}</div>}
         panels={[
           { key: 'assets', title: t('networth.tab_assets'), add: () => setForm('asset'), empty: [t('networth.asset_empty_title'), t('networth.asset_empty_sub')],
@@ -50,10 +50,12 @@ export default function NetWorth() {
           { key: 'debts', title: t('networth.tab_debts'), add: () => setForm('debt'), empty: [t('networth.debt_empty_title'), t('networth.debt_empty_sub')],
             body: listOf(debts, debts, (rows) => (
               <Rows>
+                {/* On a phone the button takes the place of the sum, so the sum stands under the name */}
                 {rows.map((d) => (
-                  <Row key={d.id} record={{ id: d.id, name: d.name }} title={d.name} value={`${number(d.amount)} ${d.currency}`}
+                  <Row key={d.id} record={{ id: d.id, name: d.name }} value={<span className="max-sm:hidden">{number(d.amount)} {d.currency}</span>}
+                    title={<>{d.name}<span className="sm:hidden block font-semibold tabular-nums">{number(d.amount)} {d.currency}</span></>}
                     sub={[category(d.category), d.interest_rate > 0 && `${number(d.interest_rate, 1)}%`, d.due_date && t('goals.until', { day: shortDate(d.due_date) })].filter(Boolean).join(', ')}
-                    end={<button type="button" onClick={() => change('PATCH', `/networth/debt/${d.id}/paid`)} aria-label={t('action.paid', { name: d.name })} className="btn-text mr-2">{t('networth.debt_btn_paid')}</button>} />
+                    end={<button type="button" onClick={() => change('PATCH', `/networth/debt/${d.id}/paid`)} aria-label={t('action.paid', { name: d.name })} className="btn-soft mr-3">{t('networth.debt_btn_paid')}</button>} />
                 ))}
               </Rows>
             )) },

@@ -50,9 +50,11 @@ export async function sendChange(method, path, body) {
   return Boolean(res?.ok)
 }
 
+/* The page is closed for the eyes at once, the cookie goes with the request */
 export async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+  const answer = fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
   endSession()
+  await answer
 }
 
 export function openChatSocket(userId) {

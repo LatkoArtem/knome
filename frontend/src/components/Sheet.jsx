@@ -1,20 +1,39 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
+import { useStore } from '../store'
 import Toast from './Toast'
 
+const sheetsOpen = () => window.history.state?.sheet ?? 0
+
 /* A dialog: from the bottom on a phone, in the middle of a wide screen. The browser keeps the focus inside and closes it with Esc.
+   An open sheet has its own entry in the history, so the button or the gesture "Back" closes the sheet and the page stays.
    `children` may be a function: it gets `close`, which plays the movement back before the sheet is gone */
 export default function Sheet({ title, topic, wide, onClose, head, children }) {
   const { t } = useTranslation()
   const dialog = useRef(null)
   const drag = useRef(null)
+  const level = useRef(0) // one sheet may open another
   const titleId = useId()
+  const saveFailed = useStore((s) => s.saveFailed)
   const close = () => dialog.current?.close()
+  const closed = () => {
+    if (sheetsOpen() >= level.current) window.history.back() // it was closed by its own button: its entry goes too
+    useStore.setState({ saveFailed: false }) // the person has seen it in the form
+    setTimeout(onClose, 340)
+  }
+
+  useEffect(() => {
+    const back = () => { if (sheetsOpen() < level.current) close() }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
 
   useEffect(() => {
     if (dialog.current.open) return
     dialog.current.showModal()
+    level.current = sheetsOpen() + 1
+    window.history.pushState({ ...window.history.state, sheet: level.current }, '')
     // With a mouse the first field is ready for typing; on a phone the keyboard would cover the form
     if (matchMedia('(hover: hover)').matches) dialog.current.querySelector('input, textarea')?.focus()
   }, [])
@@ -40,7 +59,7 @@ export default function Sheet({ title, topic, wide, onClose, head, children }) {
 
   return (
     <dialog ref={dialog} data-topic={topic} aria-labelledby={titleId} className={`sheet ${wide ? 'wide' : ''}`}
-      onClose={(e) => { if (e.target === dialog.current) setTimeout(onClose, 340) }}
+      onClose={(e) => { if (e.target === dialog.current) closed() }}
       onClick={(e) => { if (e.target === dialog.current) close() }}>
       <div {...pull} className="shrink-0 touch-none">
         <span aria-hidden="true" className="sm:hidden block w-9 h-1 mx-auto mt-2 rounded-full bg-press" />
@@ -51,11 +70,12 @@ export default function Sheet({ title, topic, wide, onClose, head, children }) {
           </div>
         )}
       </div>
+      {saveFailed && <p role="alert" className="fade-in shrink-0 px-5 pb-3 text-sm font-medium text-bad">{t('error.not_saved')}</p>}
       {/* A form scrolls with its fields; a sheet without them, like the conversation, needs the focus itself */}
       <div {...(head ? {} : { role: 'group', 'aria-labelledby': titleId, tabIndex: 0 })} className="flex-1 min-h-0 overflow-y-auto -outline-offset-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         {typeof children === 'function' ? children(close) : children}
       </div>
-      <Toast />{/* the one of the page is behind the sheet */}
+      <Toast inSheet />{/* the one of the page is behind the sheet */}
     </dialog>
   )
 }
@@ -64,8 +84,9 @@ const HIDE = 'flex-1 min-w-0 text-right bg-transparent focus:outline-none'
 
 /* One field of a form as a row: the name on the left, the value on the right */
 function Field({ field, value, set }) {
+  const { t } = useTranslation()
   const id = useId()
-  const { type = 'text', label, options, required, min, max, step, placeholder, unit, say = String } = field
+  const { type = 'text', label, options, required, min, max, step, placeholder, unit, optional, say = String } = field
   const common = { id, required, value: value ?? '', onChange: (e) => set(e.target.value) }
 
   if (type === 'switch') {
@@ -80,11 +101,14 @@ function Field({ field, value, set }) {
     )
   }
   if (type === 'range') {
+    const least = optional ? min - step : min // the first place of an optional slider means "not set", null
+    const at = value ?? least
+    const text = value === null ? t('ui.not_set') : say(value)
     return (
       <label className="block px-4 pt-2.5 pb-1.5">
-        <span className="flex justify-between gap-3">{label}<span aria-hidden="true" className="font-semibold tabular-nums">{say(value)}</span></span>
-        <input {...common} type="range" aria-label={label} min={min} max={max} step={step} aria-valuetext={say(value)} onChange={(e) => set(Number(e.target.value))}
-          style={{ '--part': `${((value - min) / (max - min)) * 100}%` }} />
+        <span className="flex justify-between gap-3">{label}<span aria-hidden="true" className={`tabular-nums ${value === null ? 'text-dim' : 'font-semibold'}`}>{text}</span></span>
+        <input {...common} type="range" aria-label={label} min={least} max={max} step={step} value={at} aria-valuetext={text}
+          onChange={(e) => set(Number(e.target.value) < min ? null : Number(e.target.value))} style={{ '--part': `${((at - least) / (max - least)) * 100}%` }} />
       </label>
     )
   }
@@ -115,14 +139,15 @@ function Field({ field, value, set }) {
 }
 
 /* A sheet with a form. `fields`: groups of { name, label, type, ... }, each group is a card.
-   `onSave` answers whether the record is saved. If not, the sheet stays open with everything that was typed */
-export function FormSheet({ title, topic, fields, start = {}, saveText, onSave, onClose, note, children }) {
+   `onSave` answers whether the record is saved. If not, the sheet stays open with everything that was typed.
+   `ready`: whether there is something to save, when that is more than the required fields */
+export function FormSheet({ title, topic, fields, start = {}, saveText, onSave, onClose, ready: enough, note, children }) {
   const { t } = useTranslation()
   const all = fields.flat().filter(Boolean)
-  const [values, setValues] = useState(() => Object.fromEntries(all.map((f) => [f.name, start[f.name] ?? f.value ?? (f.options ? f.options[0][0] : '')])))
+  const [values, setValues] = useState(() => Object.fromEntries(all.map((f) => [f.name, start[f.name] ?? f.value ?? (f.options ? f.options[0][0] : f.optional ? null : '')])))
   const [busy, setBusy] = useState(false)
   const formId = useId()
-  const ready = all.every((f) => !f.required || String(values[f.name] ?? '').trim())
+  const ready = all.every((f) => !f.required || String(values[f.name] ?? '').trim()) && (enough?.(values) ?? true)
 
   const submit = async (e, close) => {
     e.preventDefault()
@@ -148,8 +173,8 @@ export function FormSheet({ title, topic, fields, start = {}, saveText, onSave, 
               {group.filter(Boolean).map((field) => <Field key={field.name} field={field} value={values[field.name]} set={(value) => setValues((v) => ({ ...v, [field.name]: value }))} />)}
             </div>
           ))}
-          {children?.(values, setValues)}
-          {note && <p className="px-4 text-xs text-dim">{note}</p>}
+          {note && <p className="px-4 text-sm text-dim">{note}</p>}
+          {children?.(values, close)}
         </form>
       )}
     </Sheet>
